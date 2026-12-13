@@ -1,0 +1,6 @@
+interface:
+  display_name: "Drum Tighten"
+  short_description: "Review live drum timing and deliver aligned dry stems"
+  default_prompt: "Use $drum-tighten to compare my drums with the band, rank the passages worth hearing, and wait for my choices before editing."
+policy:
+  allow_implicit_invocation: true

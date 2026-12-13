@@ -1,0 +1,292 @@
+#plot {
+  position: relative;
+  margin-top: 10px;
+  overflow: hidden;
+  background: #0c1317;
+  border: 1px solid #334149;
+  border-radius: 10px;
+}
+#waves {
+  display: block;
+  width: 100%;
+  height: 259px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+#needle {
+  position: absolute;
+  width: 1.5px;
+  background: white;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  box-shadow: 0 0 6px #ffffff7d;
+}
+#needle:before {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 0;
+  left: -4px;
+  border: 5px solid transparent;
+  border-top-color: white;
+}
+#legend {
+  gap: 14px;
+  font-size: 12px;
+  margin: 6px 0;
+  color: #adbec5;
+}
+#legend span:last-child {
+  margin-left: auto;
+}
+.mint {
+  color: #82efc4;
+}
+.amber {
+  color: #ffba83;
+}
+#hit {
+  background: #10191e;
+  border-radius: 8px;
+  color: #d8e6ea;
+  padding: 9px 12px;
+  gap: 6px 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#hit b {
+  font-size: 14px;
+}
+#hit button {
+  margin-left: auto;
+}
+#compare {
+  margin-top: 8px;
+}
+#compare .row {
+  display: grid;
+  grid-template-columns: 110px repeat(3, 1fr);
+  text-align: center;
+  gap: 4px;
+  padding: 3px 0;
+  align-items: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#compare .row span:nth-child(2) {
+  background: #2b3b3e;
+  border-radius: 5px;
+}
+#compare .row:first-child {
+  color: #b5c5cb;
+  font-size: 12px;
+}
+#hoverBox {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  padding: 7px 10px;
+  border: 1px solid #5d777e;
+  border-radius: 8px;
+  background: rgba(9, 20, 25, 0.97);
+  box-shadow: 0 5px 16px #0008;
+  color: white;
+  line-height: 1.6;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#hoverBox b {
+  font-size: 13px;
+}
+#marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#marks i {
+  position: absolute;
+  width: 2px;
+}
+#marks i:first-child {
+  background: #ffb67d;
+}
+#marks i:nth-child(2) {
+  background: #76eabb;
+}
+#marks i:nth-child(3) {
+  background: #a2d8cb29;
+}
+#blade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #fff;
+  width: 2px;
+  pointer-events: none;
+  z-index: 2;
+}
+#blade:after {
+  position: absolute;
+  content: "◀ ▶";
+  top: 45%;
+  left: -17px;
+  background: white;
+  color: #173033;
+  font-weight: 800;
+  font-size: 11px;
+  border-radius: 20px;
+  width: 35px;
+  line-height: 26px;
+  text-align: center;
+}
+#slide:not([hidden]) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+#slide input {
+  flex: 1;
+  margin: 8px 0;
+  cursor: ew-resize;
+}
+#slide span {
+  font-size: 12px;
+}
+#hitActions {
+  margin: 7px 0;
+  align-items: center;
+}
+#hitActions button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+#hitActions small {
+  font-size: 12px;
+}
+#hitActions[hidden] {
+  display: none;
+}
+#compare .row span {
+  border-radius: 6px;
+  font-size: 13px;
+}
+#compare .row .touch {
+  outline: 1px solid #76eabb;
+  background: #263d3e;
+}
+#compare .row .touch i {
+  font-style: normal;
+}
+#compare .row span em {
+  font: 500 11px system-ui;
+  color: #b6cbcc;
+  margin-left: 5px;
+}
+#compare .row:not(:first-child) span {
+  padding: 5px;
+  cursor: pointer;
+}
+#compare .row:not(:first-child) span:hover {
+  background: #3b5152;
+}
+#plot #waves {
+  touch-action: pan-y;
+}
+#plot.wiping #waves {
+  cursor: ew-resize;
+  touch-action: none;
+}
+#overview {
+  height: 52px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #0c1317;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+#mini {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#viewport,
+#miniHead,
+#boxZoom {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+#viewport,
+#boxZoom {
+  background: #76eabb12;
+  border: 1px solid #76eabb;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2000px #040b10a6;
+}
+#viewport:after,
+#viewport:before {
+  content: "";
+  position: absolute;
+  top: 32%;
+  height: 36%;
+  width: 3px;
+  background: #76eabb;
+  border-radius: 2px;
+}
+#viewport:after {
+  right: 1px;
+}
+#viewport:before {
+  left: 1px;
+}
+#miniHead {
+  width: 2px;
+  background: white;
+}
+#boxZoom {
+  background: #76eabb29;
+}
+#plot {
+  user-select: none;
+}
+#plot:not(.wiping) #waves.pan {
+  cursor: grab;
+}
+#plot:not(.wiping) #waves.pan:active {
+  cursor: grabbing;
+}
+#scope button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (max-width: 600px) {
+  #compare .row {
+    grid-template-columns: 64px repeat(3, 1fr);
+    font-size: 11px;
+  }
+  #compare .row span,
+  #compare button {
+    font-size: 11px;
+    padding: 2px;
+  }
+  #compare em {
+    display: block;
+  }
+}
+#hoverBox {
+  max-width: 95%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+@media (max-width: 620px) {
+  #legend {
+    gap: 6px;
+    font-size: 11px;
+  }
+}

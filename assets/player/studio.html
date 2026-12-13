@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="{{locale}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drum Tighten</title>
+<style>/* CSS */</style>
+</head>
+<body>
+<header id="topbar">
+ <div class="wrap">
+ <div class="row heading">
+  <button id="menu" aria-haspopup="dialog" aria-controls="sections" aria-expanded="false" aria-label="{{Sections}}" title="{{Sections}}">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg><span></span>
+  </button>
+  <div class="identity">
+   <div class="eyebrow"><b id="song"></b><span id="bpm"></span></div>
+   <h1><span id="bars"></span><span id="sectionName"></span></h1>
+  </div>
+  <span id="decision" role="status"></span>
+  <div id="arrows">
+   <a id="prev" title="{{Previous section}}" aria-label="{{Previous section}}"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a>
+   <a id="next" title="{{Next section}}" aria-label="{{Next section}}"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+  </div>
+  <button id="help" aria-label="{{Help}}" title="{{Help}}">?</button>
+ </div>
+ <div id="deck" hidden>
+  <section id="transport" aria-label="{{Playback}}">
+   <button id="reset" title="{{Restart}}" aria-label="{{Restart}}"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 8 12l11-7Z"/></svg></button>
+   <button id="play" title="{{Play}}" aria-label="{{Play}}"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></svg></button>
+   <button id="loop" class="on" aria-pressed="true" title="{{Loop}}" aria-label="{{Loop}}"><svg viewBox="0 0 24 24"><path d="M3 11V9a4 4 0 0 1 4-4h13m-3-3 3 3-3 3m4 5v2a4 4 0 0 1-4 4H4m3 3-3-3 3-3"/></svg></button>
+   <output id="time" aria-live="off"></output>
+  </section>
+  <section id="ab" aria-label="{{Versions}}"></section>
+  <span id="monitor"></span>
+  <div class="row panels">
+   <button data-panel="mixer" aria-label="{{Mixer}}" title="{{Mixer}}"><svg viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h8m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg><span>{{Mixer}}</span></button>
+   <button data-panel="inspector" aria-label="{{Hits}}" title="{{Hits}}"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg><span>{{Hits}}</span></button>
+   <button data-panel="notes" aria-label="{{Details}}" title="{{Details}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg><span>{{Details}}</span></button>
+  </div>
+ </div>
+ </div>
+</header>
+<dialog id="sections" aria-labelledby="sectionTitle">
+ <div class="drawerHead"><b id="sectionTitle">{{Sections}}</b><form method="dialog"><button aria-label="{{Close sections}}">×</button></form></div>
+ <nav aria-label="{{Sections}}"></nav>
+</dialog>
+<p id="loading" role="status">{{Loading audio…}}</p>
+<div id="workspace" class="wrap"><main hidden>
+ <!-- SCOPE -->
+ <section id="review" hidden>
+  <small id="progress"></small>
+  <small id="unknown" hidden>{{Check the previous approval}}</small>
+  <small id="saveError" role="alert" hidden>{{Could not save. Check browser storage.}}</small>
+  <button id="flag">{{Revisit}}</button>
+  <button id="recall" hidden></button>
+  <button id="done">{{Approve}}</button>
+ </section>
+</main>
+<dialog id="drawer" aria-labelledby="panelTitle">
+ <div class="drawerHead"><div><b id="panelTitle"></b><small id="toolContext"></small></div><small id="toolVersion"></small><button id="toolPlay" aria-label="{{Play}}">▶</button><button id="closePanel" aria-label="{{Close tools}}">×</button></div>
+ <div id="mobileTabs"></div>
+ <div id="mixer" class="panel" hidden>
+  <section id="parts"><button id="solo">{{Drums only}}</button></section>
+  <div id="level"><label for="volume">{{Vocals}}</label><input id="volume" type="range" min="-12" max="6" step="1" value="0"><output id="read"></output><span id="voice"></span></div>
+  <section id="focus"><button id="kit">{{Full kit}}</button></section>
+  <details id="lanePicker"><summary>{{Visible waveforms}}</summary><section id="laneOptions"></section></details>
+  <div id="status"></div>
+ </div>
+ <div id="inspector" class="panel" hidden>
+  <div id="hit"></div>
+  <section id="hitActions"><button id="prevHit">{{Previous edit}}</button><button id="zoomHit">{{Zoom to hit}}</button><button id="nextHit">{{Next edit}}</button><button id="edges">{{Show fades}}</button></section>
+  <details id="stepList"><summary>{{Edit points}}</summary><div id="steps"></div></details>
+ </div>
+ <div id="notes" class="panel" hidden>
+  <p id="context"></p><p id="note"></p><section id="cues"></section><small id="source"></small>
+  <div id="records" hidden><b>{{Decision history}}</b><ol id="history"></ol><button id="export">{{Export decisions}}</button></div>
+ </div>
+</dialog></div>
+<dialog id="guide"><div class="row"><b>{{Shortcuts}}</b><form method="dialog"><button aria-label="{{Close help}}">×</button></form></div>
+ <dl><dt>Space</dt><dd>{{Play or pause}}</dd><dt>← →</dt><dd>{{Change section}}</dd><dt>Shift + ← →</dt><dd>{{Find an edit}}</dd><dt>Esc</dt><dd>{{Close panel}}</dd></dl>
+ <p>{{Drag across the waveform to zoom. Drag the overview to move the window. Zooming keeps your loop.}}</p>
+ <p id="reviewHelp">{{Press a version letter to listen. Orange shows the original, mint the comparison. A check marks the approval. Revisit is independent. Export decisions from Details.}}</p>
+ <p>{{Times follow the song grid. Negative offsets are early. Hat and ride markers can include cymbal bleed.}}</p>
+</dialog>
+<script>/* ENGINE */</script>
+</body></html>

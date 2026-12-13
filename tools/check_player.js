@@ -1,0 +1,146 @@
+// Run in a fresh browser tab on section 1 of a synthetic demo only.
+// The caller supplies a Playwright-compatible page. Reload after the test.
+async function checkPlayer(page) {
+  await page.locator("main:not([hidden])").waitFor({ timeout: 10000 });
+  if (!(await page.evaluate(() => project.synthetic === true))) throw Error("Use a demo");
+  // A real pointer gesture grants Web Audio activation in a fresh tab.
+  await page.locator("#menu").click();
+  await page.locator("#sections button").click();
+  return page.evaluate(async () => {
+    if (!project.synthetic || n !== 1 || !location.hostname.match(/^(localhost|127\.0\.0\.1)$/))
+      throw Error("Use the synthetic demo on localhost");
+    const test = (ok, label) => {
+      if (!ok) throw Error(label);
+    };
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const click = async (s) => {
+      const el = document.querySelector(s);
+      test(el && !el.disabled, s);
+      el.click();
+      await frame();
+    };
+    const box = (s) => document.querySelector(s).getBoundingClientRect();
+    const key = reviewKey(n),
+      saved = localStorage.getItem(key);
+    const Native = window.AudioContext,
+      starts = [],
+      gains = [];
+    let context;
+    // Send every source through a silent output without changing system volume.
+    window.AudioContext = class extends Native {
+      constructor() {
+        super();
+        context = this;
+        this.sink = super.createGain();
+        this.sink.gain.value = 0;
+        this.sink.connect(super.destination);
+      }
+      get destination() {
+        return this.sink;
+      }
+      createGain() {
+        const g = super.createGain();
+        gains.push(g);
+        return g;
+      }
+      createBufferSource() {
+        const s = super.createBufferSource(),
+          start = s.start.bind(s);
+        s.start = (...args) => {
+          starts.push(args);
+          start(...args);
+        };
+        return s;
+      }
+    };
+    try {
+      test(document.documentElement.scrollWidth <= innerWidth, "horizontal overflow");
+      test(box("#menu").left < box("#bars").left, "menu alignment");
+      await click("#menu");
+      test(box("#sections").left === 0 && document.querySelector("nav .on"), "left drawer");
+      document.querySelector("#sections").close();
+      await frame();
+      test(document.activeElement.id === "menu", "focus return");
+      await click('[data-panel="mixer"]');
+      test(box("#drawer").right >= innerWidth * 0.85, "tools on right");
+      await click("#mono");
+      await click("#closePanel");
+      await click("#plus");
+      test(parseFloat(document.querySelector("#factor").textContent) > 1, "zoom");
+      await click("#resetView");
+      await click("#windowLoop");
+      window.scrollTo(0, document.body.scrollHeight);
+      await frame();
+      test(box("#topbar").top === 0 && box("#bars").bottom <= innerHeight, "sticky context");
+      window.scrollTo(0, 0);
+      if (project.mode === "review") {
+        await click("#C");
+        await click('[data-panel="inspector"]');
+        test(
+          document.querySelector("#hit").textContent.includes("+13 ms"),
+          "variant-specific hit timing",
+        );
+        await click("#closePanel");
+        await click("#A");
+        test(document.querySelector("#legend").textContent.includes("A ↔ C"), "keep comparison");
+        await click("#wipe");
+        test(!document.querySelector("#slide").hidden, "swipe enabled");
+        await click("#stack");
+        test(document.querySelector("#slide").hidden, "overlay restored");
+        const last = document.querySelector("#ab").lastElementChild;
+        await click("#" + last.id);
+        test(box("#" + last.id).right <= box("#ab").right + 1, "selected version visible");
+        await click("#A");
+        if (document.querySelector("#done").getAttribute("aria-pressed") === "true")
+          await click("#done");
+        await click("#done");
+        test(snapshot().saved[1].sha256 === project.hashes[1].A, "hashed approval");
+        await click("#B");
+        test(snapshot().saved[1].approved === "A", "audition independent of approval");
+        await click("#done");
+        test(snapshot().saved[1].history.at(-1).before === "A", "history");
+        await click("#done");
+        test(snapshot().saved[1].approved === null, "approval undo");
+        await click("#flag");
+        test(snapshot().saved[1].flag, "flag");
+        await click("#A");
+      } else {
+        test(!box("#review").width && !box("#ab").width && !box("#wipe").width, "final view");
+        test(localStorage.getItem(key) === saved, "read-only final");
+      }
+      await click("#play");
+      await new Promise((r) => setTimeout(r, 150));
+      test(context.state === "running", "Web Audio requires a browser gesture");
+      test(
+        starts.length === info.tracks.length && new Set(starts.map((a) => a.join())).size === 1,
+        "synchronized starts",
+      );
+      if (project.mode === "review") {
+        test(gains[1].gain.value > 0.99 && gains[2].gain.value < 0.01, "A routing");
+        await click("#B");
+        await new Promise((r) => setTimeout(r, 120));
+        test(
+          gains[1].gain.value < 0.01 &&
+            gains[2].gain.value > 0.99 &&
+            starts.length === info.tracks.length,
+          "B routing without restart",
+        );
+      }
+      await click("#play");
+      return {
+        width: innerWidth,
+        mode: project.mode,
+        layers: starts.length,
+        versions: document.querySelectorAll("#ab button").length,
+        ok: true,
+      };
+    } finally {
+      if (context) await context.close();
+      window.AudioContext = Native;
+      if (project.mode === "review") {
+        if (saved == null) localStorage.removeItem(key);
+        else localStorage.setItem(key, saved);
+      }
+    }
+  });
+}

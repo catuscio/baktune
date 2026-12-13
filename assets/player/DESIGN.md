@@ -1,0 +1,26 @@
+# Player design
+
+The player should answer three questions at a glance. Where am I in the song? Which audio is playing? Which version did I approve?
+
+## Layout
+
+| Area | Keep visible | Show on demand |
+| --- | --- | --- |
+| Header | Left section button, range, title, approval, previous and next | Section list from the left |
+| Transport | Play, repeat, song time, playing bar and beat, active version | Mixer, Hits and Details on the right |
+| Timeline | Waveforms, zoom, visible range and overview | Individual offsets, fade spans and optional loops |
+| Decision row | Progress, revisit, approval or undo | Full decision history and JSON export |
+
+Pin the header and transport together. Keep the review range fixed while the clock follows contextual bars. Keep trigger and panel on the same side. At desktop widths, dock tools to the right without covering the waveform. On narrow screens show a modal drawer with section context and playback. Esc and backdrop clicks close it. Restore focus to the trigger.
+
+The selected audio has a filled button. Approval has a check and a version-specific action. The two states can differ. A never changes the comparison target until a different edit is selected. Show long version lists as a horizontally scrollable strip and bring the current selection into view. Final mode displays one drum waveform and a final label. Suppress approval, variant and swipe controls there.
+
+## Visual system
+
+Use the CSS tokens in `studio.css`. Dark neutral surfaces frame amber originals, mint edits and lavender alternatives. Blue, gold and lavender distinguish backing lanes. Use both text and shape for status. Keep body copy at 14 px, button labels at 13 px and supporting data at 12 px. Use tabular numerals and a monospaced playback clock. Use visible focus rings, descriptive names and reduced-motion support.
+
+Show up to three backing lanes by default. A hidden waveform can still be audible. Keep playback selection independent of zoom, lane visibility and approval. Fix the scale across the two drum versions. Scale backing lanes independently for timing review, never for judging their relative volume. The mini-map follows the current comparison. A vertical white line shows transport position.
+
+## Test the rendered page
+
+Use a generated demo and the [browser checks](../../tools/check_player.js). Verify both modes, many versions, a small viewport, keyboard movement, modal focus, a nonzero time origin and a section with no optional stems. Check the actual project read-only before handoff. Confirm the current range, version names, selected WAV, audio routing and loop boundaries. A screenshot alone cannot establish what is playing.

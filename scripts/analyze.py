@@ -1,0 +1,300 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "soundfile>=0.12,<1"]
+# ///
+"""Local constant-tempo, common-origin stem screening. No DAW writes."""
+
+import argparse
+import csv
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from scipy import fft, signal
+
+
+def check(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def events(path, role):
+    # Process bounded chunks with overlap. Preserve channel energy on stereo sources.
+    peaks = []
+    with sf.SoundFile(path) as f:
+        sr = f.samplerate
+        step = round(0.002 * sr)
+        w = step * 8
+        for start in range(0, len(f), 12 * sr):
+            a = max(0, start - sr)
+            f.seek(a)
+            x = f.read(14 * sr, dtype="float32", always_2d=True)
+            if len(x) < w * 3 or np.max(np.abs(x)) < 1e-5:
+                continue
+            frames = np.lib.stride_tricks.sliding_window_view(x, w, axis=0)[::step]
+            z = np.abs(
+                fft.rfft(frames * np.hanning(w).astype("f"), axis=-1, workers=2)
+            ).mean(axis=1)
+            freq = np.fft.rfftfreq(w, 1 / sr)
+            low, high = {
+                "oh": (7500, 16000),
+                "hat": (5500, 16000),
+                "bass": (40, 2400),
+                "kick": (40, 4200),
+                "snare": (500, 8500),
+                "tom": (60, 3500),
+            }.get(role, (100, 10500))
+            z = np.sqrt(z[:, (freq >= low) & (freq <= high)])
+            strength = np.maximum(z[3:] - z[:-3], 0).sum(1)
+            if not strength.size:
+                continue
+            for j in signal.find_peaks(
+                strength, distance=32, prominence=max(0.00001, 0.03 * strength.max())
+            )[0]:
+                time = (a + (j + 3) * step + w / 2) / sr
+                if start / sr <= time < start / sr + 12:
+                    peaks.append((time, float(strength[j])))
+    if not peaks:
+        return []
+    top = np.percentile([v for _, v in peaks], 97)
+    return [(t, v / top) for t, v in peaks if v >= 0.48 * top and v > 1e-5]
+
+
+def phase(p, q, hits, band, sr):
+    # Paired zero-lag sum vs difference in the original relative gain.
+    values = []
+    with sf.SoundFile(p) as x, sf.SoundFile(q) as y:
+        sos = signal.butter(3, band, fs=sr, btype="bandpass", output="sos")
+        for t in hits:
+            start = round((t - 0.02) * sr)
+            size = round(0.12 * sr)
+            if start < 0 or start + size > min(len(x), len(y)):
+                continue
+            x.seek(start)
+            y.seek(start)
+            v = signal.sosfiltfilt(sos, np.stack([x.read(size), y.read(size)]))[
+                :, round(0.02 * sr) : round(0.09 * sr)
+            ]
+            if min(np.std(v, axis=1)) < 1e-6:
+                continue
+            a, b = v
+            values.append(
+                10
+                * np.log10(
+                    (np.mean((a - b) ** 2) + 1e-15) / (np.mean((a + b) ** 2) + 1e-15)
+                )
+            )
+    return [
+        len(values),
+        round(float(np.median(values)), 2) if values else None,
+        int(sum(v > 0 for v in values)),
+    ]
+
+
+def analyze(config, out):
+    c = json.loads(config.read_text(encoding="utf-8"))
+    bpm = float(c["bpm"])
+    beats = c.get("beats", 4)
+    origin = float(c["downbeat_sec"])
+    check(
+        math.isfinite(origin)
+        and 0 < bpm < 400
+        and type(beats) is int
+        and 1 <= beats <= 32,
+        "Check fixed BPM, downbeat_sec and quarter-note count",
+    )
+    roles = {}
+    meta = {}
+    files = set()
+    for role, paths in c["tracks"].items():
+        check(role in "kick snare bottom tom hat oh rhythm lead bass".split(), role)
+        check(isinstance(paths, list) and paths, "Expected nonempty file list")
+        if role in ("kick", "snare", "bottom", "bass"):
+            check(len(paths) == 1, "Pick one reference per " + role)
+        roles[role] = []
+        for name in paths:
+            p = (config.parent / name).resolve(strict=True)
+            info = sf.info(p)
+            check(p not in files, "Duplicate input " + name)
+            files.add(p)
+            check(
+                info.channels in (1, 2)
+                and info.samplerate >= 22050
+                and info.frames > 0,
+                "Check channel count/rate/length",
+            )
+            meta[p] = info
+            roles[role].append(p)
+    check("kick" in roles or "snare" in roles, "Need kick or snare")
+    drums = [
+        p for r, v in roles.items() if r not in ("rhythm", "lead", "bass") for p in v
+    ]
+    check(
+        len({(meta[p].samplerate, meta[p].frames) for p in drums}) == 1,
+        "Drum sample rates or lengths differ. Check alignment and export common boundaries.",
+    )
+    sr = meta[drums[0]].samplerate
+    check(origin < meta[drums[0]].duration, "Downbeat outside recording")
+    step = 60 / bpm / 4
+    window = min(0.085, 0.45 * step)
+    out.mkdir(parents=True, exist_ok=False)
+    refs = {}
+    hits = []
+    names = {}
+    warnings = []
+    for role, paths in roles.items():
+        for i, p in enumerate(paths, 1):
+            tag = role + str(i)
+            names[tag] = str(p)
+            if role == "bottom" or (role == "oh" and "hat" in roles):
+                continue
+            found = events(p, role)
+            if not found:
+                warnings.append(tag + " no clear attacks")
+            for t, v in found:
+                j = round((t - origin) / step)
+                if role in ("rhythm", "lead", "bass"):
+                    if abs(t - origin - j * step) <= window:
+                        refs.setdefault((role, j), []).append((v, t, tag))
+                else:
+                    hits.append((t, role, tag, v))
+    strong = np.array(
+        sorted(t for t, r, _, v in hits if r in ("kick", "snare", "tom") and v >= 0.55)
+    )
+    rows = []
+    last = -1
+    ranking = {}
+    # Bleed across microphones must not multiply votes. Review rolls separately.
+    slots = {}
+    for t, r, tag, v in hits:
+        if r in ("kick", "snare", "tom"):
+            slots.setdefault(round((t - origin) / step), []).append(t)
+    for t, r, tag, v in sorted(hits):
+        if r == "oh":
+            if t - last < 0.04 or np.any(np.abs(strong - t) < 0.05):
+                continue
+            last = t
+        j = round((t - origin) / step)
+        bar, k = divmod(j, beats * 4)
+        bar += 1
+        off = round((t - origin - j * step) * 1000, 1)
+        flags = []
+        values = []
+        diffs = []
+        if abs(off) >= step * 400:
+            flags.append("edge")
+        if r in ("kick", "snare", "tom") and max(slots[j]) - min(slots[j]) > 0.035:
+            flags.append("multiple_hits")
+        if r == "oh":
+            flags.append("cymbal_only")
+        for role in ["rhythm", "lead", "bass"]:
+            options = refs.get((role, j), [])
+            if not options:
+                values.extend(["", ""])
+                diffs.append(None)
+                continue
+            _, u, ref = max(options)
+            if max(a[1] for a in options) - min(a[1] for a in options) > 0.025:
+                flags.append(role + "_spread")
+            diff = round(1000 * (t - u), 1)
+            diffs.append(diff)
+            values.extend([ref, diff])
+        a, b, z = diffs
+        if a is not None and b is not None:
+            if abs(a - b) > 25:
+                flags.append("guitars_split")
+            elif (
+                r in ("kick", "snare", "tom")
+                and min(abs(a), abs(b)) >= 35
+                and a * b > 0
+            ):
+                if r == "kick" and z is not None and abs(z) <= 15:
+                    flags.append("bass_locked")
+                if not flags:
+                    flags.append("listen")
+                    ranking.setdefault(bar, set()).add(k)
+        rows.append(
+            [
+                round(t, 4),
+                bar,
+                k // 4 + 1,
+                ["1", "e", "&", "a"][k % 4],
+                tag,
+                off,
+                *values,
+                ",".join(flags),
+            ]
+        )
+    with (out / "hits.csv").open("x", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(
+            [
+                "seconds",
+                "bar",
+                "beat",
+                "sub",
+                "source",
+                "vs_grid_ms",
+                "rhythm",
+                "vs_rhythm_ms",
+                "lead",
+                "vs_lead_ms",
+                "bass",
+                "vs_bass_ms",
+                "flags",
+            ]
+        )
+        w.writerows(rows)
+    pairs = []
+    for role, band in [("snare", [130, 350]), ("kick", [45, 115])]:
+        if role not in roles:
+            continue
+        main = roles[role][0]
+        times = [t for t, r, _, v in hits if r == role and v >= 0.75]
+        for other in (["bottom"] if role == "snare" else []) + ["oh"]:
+            for i, p in enumerate(roles.get(other, []), 1):
+                if meta[p].channels != 1 or meta[main].channels != 1:
+                    warnings.append(
+                        "Phase pair skipped (stereo) " + role + "/" + other + str(i)
+                    )
+                    continue
+                pairs.append(
+                    [role + "1", other + str(i), band, *phase(main, p, times, band, sr)]
+                )
+    summary = dict(
+        config=c,
+        sources=names,
+        frames=meta[drums[0]].frames,
+        sample_rate=sr,
+        candidates=len(rows),
+        listen_bars=sorted(
+            ((bar, len(v)) for bar, v in ranking.items()), key=lambda x: -x[1]
+        ),
+        polarity_columns=[
+            "reference",
+            "comparison",
+            "Hz",
+            "n",
+            "median_inverted_minus_original_dB",
+            "inversion_louder_count",
+        ],
+        polarity=pairs,
+        warnings=warnings,
+    )
+    (out / "summary.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    print(len(rows), "candidates;", summary["listen_bars"][:10], warnings)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("out", type=Path)
+    args = parser.parse_args()
+    try:
+        analyze(args.config, args.out)
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError) as e:
+        parser.error(str(e))

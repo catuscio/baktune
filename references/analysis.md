@@ -1,0 +1,39 @@
+# Analyze a constant-tempo performance
+
+Start with common-origin exports from the current arrangement. Check region offsets, leading silence, file lengths, sample rates and a known shared transient. Equal lengths alone cannot confirm alignment. Keep the input JSON and the new output directory outside this repository.
+
+```json
+{
+  "bpm": 96,
+  "beats": 4,
+  "downbeat_sec": 0.5,
+  "tracks": {
+    "kick": ["Kick.wav"],
+    "snare": ["Snare Top.wav"],
+    "bottom": ["Snare Bottom.wav"],
+    "tom": ["Floor.wav"],
+    "oh": ["OH L.wav", "OH R.wav"],
+    "rhythm": ["Rhythm.wav"],
+    "lead": ["Lead.wav"],
+    "bass": ["Bass.wav"]
+  }
+}
+```
+
+Paths resolve relative to the JSON file. Omit absent roles. At least one kick or snare is required. Use a single reference file per kick, snare, snare bottom and bass. Add `hat` for a dedicated microphone. Put multiple guitar layers in the array for their actual role. All drum sources must have identical rates and frame counts.
+
+`beats` counts quarter notes per bar. `downbeat_sec` is the file time of bar 1, even when drums enter much later. For changing tempo, compound meter or swing, work from real beat locations instead of scoring a fixed grid.
+
+```sh
+python scripts/analyze.py /path/to/song.json /path/to/new-analysis
+```
+
+## Read the output
+
+Check `sources` and `warnings` in `summary.json` first. In `hits.csv`, seconds are file time, bars and beats start at one, and `sub` is 1/e/&/a. For eighth notes start with 1 and &. `vs_grid_ms` refers to the closest sixteenth. Other signed differences subtract the reference attack from the drum attack.
+
+The detector uses band-limited spectral changes about 2 ms apart. It looks for the strongest reference near the same grid point, within 85 ms or 45% of a sixteenth, whichever is smaller. Inspect events at grid boundaries, wide double tracks and split guitars. Bass within 15 ms of the kick is a reason to check their relationship.
+
+`listen_bars` ranks distinct sixteenth positions where the two guitar references agree within 25 ms and drums differ from both by at least 35 ms in the same direction. Inspect multiple attacks separately. These are screening defaults. When a guitar is absent, inspect the remaining references even if the ranking is empty.
+
+`cymbal_only` marks overhead high-frequency candidates away from prominent close hits. Weak ghosts can disappear and bleed can look like an extra stroke. Compare the timbre and repeated pattern. For mono pairs, `polarity` summarizes band energy after strong attacks with the comparison channel inverted versus unchanged. Positive means more energy after inversion. Report band, sample count, median and count of increases. Zero observations give no verdict. Follow [polarity listening](logic.md).

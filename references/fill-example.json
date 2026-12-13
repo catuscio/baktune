@@ -1,0 +1,103 @@
+{
+  "bpm": 108,
+  "simultaneous_ms": 12,
+  "tolerance_ms": 5,
+  "min_hits": 3,
+  "run_gap_beats": 0.42,
+  "change_pct": 20,
+  "min_change_ms": 6,
+  "lanes": {
+    "kick": {
+      "index": 0,
+      "band": [
+        40,
+        240
+      ],
+      "gap": 34,
+      "floor": 0.18
+    },
+    "snare": {
+      "index": 1,
+      "band": [
+        1300,
+        9500
+      ],
+      "gap": 21,
+      "floor": 0.095
+    },
+    "tom": {
+      "index": 2,
+      "band": [
+        1500,
+        9500
+      ],
+      "gap": 23,
+      "floor": 0.135
+    },
+    "floor": {
+      "index": 3,
+      "band": [
+        1500,
+        9500
+      ],
+      "gap": 23,
+      "floor": 0.13
+    },
+    "ohL": {
+      "index": 4,
+      "band": [
+        5000,
+        15000
+      ],
+      "gap": 24,
+      "floor": 0.13,
+      "sequence": false
+    },
+    "ohR": {
+      "index": 5,
+      "band": [
+        5000,
+        15000
+      ],
+      "gap": 24,
+      "floor": 0.13,
+      "sequence": false
+    }
+  },
+  "motifs": [
+    {
+      "name": "tom_pair_floor_pair",
+      "lanes": [
+        "tom",
+        "tom",
+        "floor",
+        "floor"
+      ],
+      "beats": [
+        0.125,
+        0.125,
+        0.125
+      ],
+      "tolerance_beats": 0.045
+    },
+    {
+      "name": "sixteenth_triplets",
+      "beats": [
+        0.16666666666666666,
+        0.16666666666666666,
+        0.16666666666666666
+      ],
+      "tolerance_beats": 0.025
+    },
+    {
+      "name": "kick_interleave",
+      "lanes": [
+        "*",
+        "kick",
+        "*",
+        "kick",
+        "*"
+      ]
+    }
+  ]
+}

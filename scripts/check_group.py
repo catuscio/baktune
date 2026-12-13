@@ -1,0 +1,113 @@
+"""Check dry PCM slices against a shared sample edit map. No DAW writes."""
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+
+def check(path):
+    path = Path(path)
+    spec = json.loads(path.read_text())
+    start, length, rate = (spec[k] for k in ("start", "frames", "rate"))
+    pairs = spec["pairs"]
+    if (
+        not all(type(i) is int for i in (start, length, rate))
+        or start < 0
+        or min(length, rate) < 1
+        or len(pairs) < 2
+    ):
+        raise ValueError("Invalid range or insufficient mic pairs")
+    spans = []
+    last = delay = 0
+    for entry in spec["edits"]:
+        j, new, size = entry[:3]
+        curve = entry[3] if len(entry) == 4 else "linear_sum"
+        if len(entry) not in (3, 4) or curve not in ("linear_sum", "half", "power"):
+            raise ValueError("Unknown curve")
+        if (
+            not all(type(i) is int for i in (j, new, size))
+            or not last <= j < j + size <= length
+            or size < 2
+        ):
+            raise ValueError("Invalid or overlapping fade")
+        spans.extend([(last, j, delay, None, None), (j, j + size, delay, new, curve)])
+        last, delay = j + size, new
+    spans.append((last, length, delay, None, None))
+    results = []
+    seen = [set(), set()]
+    for src, dst in pairs:
+        files = [(path.parent / p).resolve() for p in (src, dst)]
+        for group, p in zip(seen, files):
+            if p in group:
+                raise ValueError("Duplicate mic path")
+            group.add(p)
+        with sf.SoundFile(files[0]) as x, sf.SoundFile(files[1]) as y:
+            if (
+                x.samplerate != rate
+                or y.samplerate != rate
+                or len(y) != length
+                or x.channels != y.channels
+                or x.subtype != y.subtype
+                or x.subtype not in ("PCM_16", "PCM_24")
+            ):
+                raise ValueError("Check format, rate and length: " + dst)
+            unit = 2 ** (int(y.subtype[-2:]) - 1)
+            errors = 0
+            peak = 0
+            first = None
+            for a, b, d, e, curve in spans:
+                for j in range(a, b, 65536):
+                    n = min(b - j, 65536)
+
+                    def source(shift):
+                        loc = start + j - shift
+                        if loc < 0 or loc + n > len(x):
+                            raise ValueError("Edit outside source")
+                        x.seek(loc)
+                        return x.read(n, always_2d=True)
+
+                    expected = source(d)
+                    if e is not None:
+                        f = (
+                            0.5
+                            - 0.5
+                            * np.cos(np.pi * np.arange(j - a, j - a + n) / (b - a - 1))
+                        )[:, None]
+                        norm = ((1 - f) ** 2 + f**2) ** {
+                            "linear_sum": 0,
+                            "half": 0.25,
+                            "power": 0.5,
+                        }[curve]
+                        expected = (expected * (1 - f) + source(e) * f) / norm
+                    diff = np.abs(y.read(n, always_2d=True) - expected) * unit
+                    bad = np.flatnonzero(
+                        diff.max(axis=1) > (0 if e is None else 1.000001)
+                    )
+                    if len(bad) and first is None:
+                        first = j + int(bad[0])
+                    errors += len(bad)
+                    peak = max(peak, float(diff.max()))
+            results.append(
+                dict(
+                    file=dst,
+                    bad_frames=errors,
+                    first_bad_frame=first,
+                    max_error_lsb=peak,
+                )
+            )
+    return dict(
+        map_match=not any(r["bad_frames"] for r in results),
+        fades=len(spec["edits"]),
+        tracks=results,
+    )
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("Usage: python check_group.py manifest.json")
+    report = check(sys.argv[1])
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    sys.exit(0 if report["map_match"] else 1)

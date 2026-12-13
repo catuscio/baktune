@@ -1,0 +1,801 @@
+const $ = (s) => document.querySelector(s);
+const tr = (key) => localeStrings[key] ?? key;
+const ko = project.locale === "ko";
+const barText = (v) => (ko ? v + "마디" : "Bar " + v);
+const barRange = (v) => (/^-?\d+$/.test(v) ? barText(v) : ko ? v + "마디" : "Bars " + v);
+const beatText = (v) => (ko ? v + "박" : "beat " + v);
+const pad = (i) => String(i).padStart(2, "0");
+const n = project.ranges[Number(location.search.slice(1)) - 1]
+  ? Number(location.search.slice(1))
+  : 1;
+const count = project.ranges.length;
+const isFinal = project.mode === "final";
+const storage = project.storage || "drum-review:" + project.song;
+const reviewKey = (i) => storage + ":version:" + i;
+const validVersion = (v) => typeof v === "string" && /^[A-Z]$/.test(v);
+const approvalText = (v) => (ko ? v + " 승인" : "Approved " + v);
+const titleFor = (i) => project.titles?.[i] || "";
+const ranges = (i) => barRange(project.ranges[i - 1]);
+const menu = $("#menu");
+document.title = project.song + " · " + ranges(n);
+$("#song").textContent = project.song;
+$("#bpm").textContent = project.bpm + " BPM";
+$("#bars").textContent = ranges(n);
+$("#sectionName").textContent = titleFor(n);
+menu.querySelector("span").textContent = pad(n) + " / " + pad(count);
+menu.setAttribute("aria-label", tr("Sections") + " " + pad(n) + " / " + pad(count));
+$("#arrows").hidden = count === 1;
+$("#next").href = "?" + ((n % count) + 1);
+$("#prev").href = "?" + (n === 1 ? count : n - 1);
+$("#source").textContent = project.source || "";
+$("#help").onclick = () => $("#guide").showModal();
+$("#reviewHelp").hidden = isFinal;
+menu.onclick = () => {
+  $("#sections").showModal();
+  menu.setAttribute("aria-expanded", "true");
+  const current = $("nav .on");
+  current?.focus({ preventScroll: true });
+  current?.scrollIntoView({ block: "center" });
+};
+$("#sections").onclose = () => {
+  menu.setAttribute("aria-expanded", "false");
+  menu.focus({ preventScroll: true });
+};
+new ResizeObserver(() =>
+  document.documentElement.style.setProperty("--head", $("#topbar").offsetHeight + "px"),
+).observe($("#topbar"));
+for (const dialog of document.querySelectorAll("dialog")) {
+  dialog.addEventListener("click", (e) => {
+    if (e.target !== dialog || !dialog.matches(":modal")) return;
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      dialog.close();
+  });
+}
+
+function readSaved(i) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(reviewKey(i)));
+    if (
+      saved &&
+      typeof saved === "object" &&
+      !Array.isArray(saved) &&
+      (saved.approved == null || validVersion(saved.approved))
+    )
+      return saved;
+    if (saved != null) throw Error("Invalid review");
+    return null;
+  } catch {
+    return { unknown: true, invalid: true };
+  }
+}
+function readReview(i) {
+  if (isFinal) return {};
+  const saved = readSaved(i);
+  if (saved) return saved;
+  let old;
+  try {
+    old = JSON.parse(localStorage.getItem(storage))?.[i];
+  } catch {}
+  const known = project.confirmed?.[i];
+  return {
+    approved: validVersion(known) ? known : null,
+    unknown: old === "done" && !known,
+    flag: old === "flag",
+  };
+}
+function snapshot() {
+  return {
+    schema: 2,
+    project: storage,
+    mode: project.mode,
+    saved: Object.fromEntries(project.ranges.map((_, i) => [i + 1, readSaved(i + 1)])),
+    confirmed: project.confirmed || {},
+  };
+}
+let ratings = project.ranges.map((_, i) => readReview(i + 1));
+let refreshReview = () => {};
+let currentDigests = null;
+function changed(r, i) {
+  if (!r.approved) return false;
+  if (i === n && currentDigests && (info.dryHashes?.[r.approved] ?? null) !== (r.drySha256 ?? null))
+    return true;
+  const hashes = i === n && currentDigests ? currentDigests : project.hashes?.[i];
+  return !!hashes && (!hashes[r.approved] || r.sha256 !== hashes[r.approved]);
+}
+function statuses() {
+  $("nav").replaceChildren();
+  project.ranges.forEach((name, i) => {
+    const a = document.createElement("a");
+    a.href = "?" + (i + 1);
+    const number = document.createElement("span"),
+      state = document.createElement("small"),
+      label = document.createElement("div");
+    number.textContent = pad(i + 1);
+    const r = ratings[i];
+    state.textContent = [
+      changed(r, i + 1) || r.unknown ? tr("Check") : r.approved ? approvalText(r.approved) : "",
+      r.flag ? tr("Revisit") : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    label.textContent = barRange(name);
+    if (titleFor(i + 1)) {
+      const title = document.createElement("strong");
+      title.textContent = titleFor(i + 1);
+      label.append(title);
+    }
+    a.append(number, label, state);
+    if (i + 1 === n) a.setAttribute("aria-current", "page");
+    a.classList.toggle("on", i + 1 === n);
+    $("nav").append(a);
+  });
+  $("#progress").textContent =
+    ratings.filter((r, i) => r.approved && !changed(r, i + 1) && !r.flag && !r.unknown).length +
+    " / " +
+    count +
+    " " +
+    tr("approved");
+  refreshReview();
+}
+window.addEventListener("storage", (e) => {
+  if (e.key === null || e.key === storage || e.key.startsWith(storage + ":version:")) {
+    ratings = project.ranges.map((_, i) => readReview(i + 1));
+    statuses();
+  }
+});
+statuses();
+const script = document.createElement("script");
+script.src = pad(n) + "/data.js";
+script.onerror = () => {
+  $("#loading").hidden = false;
+  $("#loading").textContent = tr("Cannot load this section. Check the audio files.");
+};
+script.onload = () =>
+  init().catch((err) => {
+    script.onerror();
+    console.error(err);
+  });
+document.head.append(script);
+async function init() {
+  const {
+    lo,
+    hi,
+    first,
+    title,
+    desc,
+    steps = [],
+    cues = [],
+    tracks,
+    frames,
+    rate,
+    active = [],
+  } = info;
+  const bar = (60 * project.beats) / project.bpm,
+    dur = frames / rate,
+    vol = $("#volume");
+  const versions = new Set(tracks.filter((t) => t.version).map((t) => t.key));
+  const playable = [...versions].filter(validVersion).sort();
+  if (
+    (isFinal
+      ? playable.length !== 1 || versions.size !== 1
+      : !versions.has("A") || !versions.has("B")) ||
+    !frames ||
+    !rate ||
+    audio.length !== tracks.length ||
+    new Set(tracks.map((t) => t.key)).size !== tracks.length ||
+    (info.n != null && Number(info.n) !== n)
+  )
+    throw Error("Invalid section");
+  const parts = tracks.filter((t) => !t.version);
+  const alternatives = info.alternatives || {};
+  const variants = playable.filter((k) => !["A", "B", "C"].includes(k));
+  const bytes = (v) => {
+    const binary = atob(v),
+      out = new Uint8Array(binary.length);
+    for (let i = 0; i < out.length; i++) out[i] = binary.charCodeAt(i);
+    return out;
+  };
+  if (!isFinal && globalThis.crypto?.subtle) {
+    currentDigests = {};
+    for (const id of playable) {
+      const index = tracks.findIndex((t) => t.key === id);
+      const digest = await crypto.subtle.digest("SHA-256", bytes(audio[index]));
+      currentDigests[id] = Array.from(new Uint8Array(digest), (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join("");
+    }
+  }
+  const legacy = { vox: "vocal", tick: "click" };
+  for (const t of parts) {
+    t.role =
+      t.role ??
+      info.roles?.[t.key] ??
+      project.roles?.[t.key] ??
+      (Object.hasOwn(legacy, t.key) ? legacy[t.key] : "part");
+    t.defaultOn = t.enabled ?? t.role !== "click";
+  }
+  const vocals = parts.filter((t) => t.role === "vocal");
+  const vox = vocals[0];
+  const available = new Map(parts.map((t) => [t.key, t]));
+  const defaults = parts
+    .filter((t) => !["vocal", "click"].includes(t.role))
+    .slice(0, 3)
+    .map((t) => ({ key: t.key }));
+  const configured = info.lanes ?? project.lanes ?? defaults;
+  const catalog = new Map(configured.map((l, index) => [l.key, { ...l, index }]));
+  for (const t of parts)
+    if (!catalog.has(t.key)) catalog.set(t.key, { key: t.key, visible: false, index: -1 });
+  const choices = [...catalog.values()]
+    .filter((l) => available.has(l.key))
+    .map((l, i) => {
+      const label = l.label || available.get(l.key).label;
+      return { ...l, label, short: l.short || label, visible: l.visible ?? i < 3 };
+    });
+  let lanes = choices.filter((l) => l.visible);
+  $("#lanePicker").hidden = !choices.length;
+  for (const lane of choices) {
+    const el = document.createElement("button");
+    el.textContent = lane.label;
+    function refresh() {
+      el.classList.toggle("on", lane.visible);
+      el.setAttribute("aria-pressed", lane.visible);
+    }
+    el.onclick = () => {
+      lane.visible = !lane.visible;
+      refresh();
+      lanes = choices.filter((l) => l.visible);
+      scope.paint();
+    };
+    refresh();
+    $("#laneOptions").append(el);
+  }
+  const legacyPairs = [
+    { id: "oh", label: tr("Overheads"), a: "ohA", b: "ohB" },
+    { id: "tom", label: tr("Toms"), a: "tomA", b: "tomB" },
+  ];
+  const pairs = (info.pairs ?? project.pairs ?? legacyPairs).filter(
+    (p) => versions.has(p.a) && versions.has(p.b) && p.a !== p.b,
+  );
+  const groups = new Map();
+  const viewPair = () => groups.get(mode);
+  const key = "drum-player:" + project.song;
+  try {
+    vol.value = localStorage.getItem(key) ?? 0;
+  } catch {}
+  const sectionTitle =
+    titleFor(n) || (title && title !== tr("Final") && title !== tr("Approved master") ? title : "");
+  $("#sectionName").textContent = sectionTitle;
+  $("#toolContext").textContent = [ranges(n), sectionTitle].filter(Boolean).join(" · ");
+  $("#toolPlay").onclick = () => $("#play").click();
+  $("#context").textContent = [ranges(n), sectionTitle].filter(Boolean).join(" · ");
+  $("#bars").title = $("#context").textContent;
+  $("#note").hidden = !project.notes?.[n] && desc === project.source;
+  $("#review").hidden =
+    $("#records").hidden =
+    $("#ab").hidden =
+    $("#stack").hidden =
+    $("#wipe").hidden =
+      isFinal;
+  $("#note").textContent = [desc, project.notes?.[n]].filter(Boolean).join(" ");
+  $("#stepList").hidden = !steps.length;
+  for (const [b, q, d] of steps) {
+    const row = document.createElement("div");
+    row.textContent =
+      barText(b) +
+      " " +
+      beatText(1 + q / 4) +
+      "  " +
+      (d ? (d > 0 ? "+" : "") + d + " ms" : tr("Unchanged"));
+    $("#steps").append(row);
+  }
+  const drawer = $("#drawer"),
+    compact = matchMedia("(max-width:1079px)");
+  let current = null;
+  const triggers = [...document.querySelectorAll("[data-panel]")];
+  for (const btn of triggers) {
+    const tab = document.createElement("button");
+    tab.textContent = btn.textContent;
+    tab.onclick = () => panel(btn.dataset.panel);
+    $("#mobileTabs").append(tab);
+  }
+  function panel(id) {
+    const previous = current;
+    current = id;
+    const trigger = triggers.find((btn) => btn.dataset.panel === id);
+    if (trigger) {
+      $("#panelTitle").textContent = trigger.textContent;
+      if (!drawer.open) {
+        if (compact.matches) drawer.showModal();
+        else drawer.show();
+      }
+      if (previous !== id) drawer.scrollTop = 0;
+    } else if (drawer.open) {
+      drawer.close();
+      triggers.find((btn) => btn.dataset.panel === previous)?.focus({ preventScroll: true });
+    }
+    for (const [i, tab] of [...$("#mobileTabs").children].entries()) {
+      tab.classList.toggle("on", triggers[i] === trigger);
+      tab.setAttribute("aria-pressed", triggers[i] === trigger);
+    }
+    document.body.classList.toggle("docked", !!id && !compact.matches);
+
+    for (const btn of document.querySelectorAll("[data-panel]")) {
+      const on = btn.dataset.panel === id;
+      btn.setAttribute("aria-expanded", on);
+      btn.classList.toggle("on", on);
+      $("#" + btn.dataset.panel).hidden = !on;
+    }
+  }
+  for (const btn of document.querySelectorAll("[data-panel]")) {
+    const id = btn.dataset.panel;
+    btn.setAttribute("aria-controls", id);
+    btn.onclick = () => panel($("#" + id).hidden ? id : null);
+  }
+  $("#closePanel").onclick = () => panel(null);
+  drawer.onclose = () => {
+    if (!drawer.open && current) panel(null);
+  };
+  compact.onchange = () => {
+    if (current) {
+      drawer.close();
+      panel(current);
+    }
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && current && !$("dialog:modal")) panel(null);
+  });
+  panel(null);
+  $("#focus").hidden = !pairs.length && !versions.has("invB");
+  $("#solo").hidden = !parts.length;
+  $("#edges").hidden = !(info.localCuts ?? timing.cuts).length;
+  function playIcon(on) {
+    const label = on ? tr("Pause") : tr("Play");
+    $("#toolPlay").setAttribute("aria-label", label);
+    $("#toolPlay").textContent = on ? "Ⅱ" : "▶";
+    $("#play").title = label;
+    $("#play").setAttribute("aria-label", label);
+    $("#play path").setAttribute("d", on ? "M6 5h4v14H6zM14 5h4v14h-4z" : "M6 4v16l13-8Z");
+  }
+  function button(parent, id, label, fn) {
+    const el = document.createElement("button");
+    el.id = id;
+    el.textContent = label;
+    el.onclick = fn;
+    $(parent).append(el);
+    return el;
+  }
+  const preferred =
+    !changed(ratings[n - 1], n) && playable.includes(ratings[n - 1].approved)
+      ? ratings[n - 1].approved
+      : project.preferred?.[n];
+  let mode = "kit",
+    version = isFinal ? playable[0] : playable.includes(preferred) ? preferred : "B",
+    ctx,
+    buf,
+    src = [],
+    gain = [],
+    start = 0,
+    pos = 0,
+    playing = false,
+    repeat = true,
+    master;
+  let lastComparison = version === "A" ? "B" : version;
+  $("#kit").onclick = () => {
+    mode = "kit";
+    mix();
+  };
+  for (const [i, p] of pairs.entries()) {
+    const id = ["oh", "tom"].includes(p.id) && !groups.has(p.id) ? p.id : "mic-" + i;
+    groups.set(id, p);
+    button("#focus", id, p.label, () => {
+      mode = mode === id ? "kit" : id;
+      if (!["A", "B"].includes(version)) version = "B";
+      mix();
+    });
+  }
+  if (versions.has("invB"))
+    button("#focus", "inv", tr("Flip snare bottom"), () => {
+      mode = mode === "inv" ? "kit" : "inv";
+      version = "B";
+      mix();
+    });
+  const review = () => ratings[n - 1];
+  const done = $("#done"),
+    flag = $("#flag"),
+    recall = $("#recall");
+  function saveReview(change) {
+    if (isFinal) return;
+    const previous = readReview(n);
+    if (previous.invalid || JSON.stringify(previous) !== JSON.stringify(review())) {
+      $("#saveError").hidden = false;
+      ratings[n - 1] = previous;
+      statuses();
+      return;
+    }
+    const next = { ...previous, ...change };
+    const event = {
+      at: new Date().toISOString(),
+      before: previous.approved ?? null,
+      beforeSha256: previous.sha256 ?? null,
+      approved: next.approved ?? null,
+      sha256: next.sha256 ?? null,
+      drySha256: next.drySha256 ?? null,
+      flag: !!next.flag,
+    };
+    next.history = [...(previous.history || []), event];
+    try {
+      localStorage.setItem(reviewKey(n), JSON.stringify(next));
+    } catch {
+      $("#saveError").hidden = false;
+      return;
+    }
+    $("#saveError").hidden = true;
+    ratings[n - 1] = next;
+    statuses();
+  }
+  refreshReview = () => {
+    const r = review(),
+      approved = r.approved,
+      stale = changed(r, n);
+    const active = approved === version && !stale;
+    const badge = $("#decision");
+    badge.textContent = isFinal
+      ? "✓ " + tr("Final")
+      : stale || r.unknown
+        ? tr("Check")
+        : approved
+          ? "✓ " + approvalText(approved)
+          : tr("Pending");
+    badge.classList.toggle("ready", isFinal || (!!approved && !stale));
+    badge.classList.toggle("warn", !!stale || !!r.unknown);
+    $("#toolVersion").textContent = isFinal ? tr("Final") : version + " · " + badge.textContent;
+    if (isFinal) return;
+    for (const el of $("#ab").children) {
+      const chosen = el.id === approved && !stale;
+      el.classList.toggle("approved", chosen);
+      el.setAttribute("aria-label", el.title + (chosen ? " · " + tr("approved") : ""));
+    }
+    recall.hidden = !approved || active || stale;
+    recall.disabled = !playable.includes(approved);
+    recall.textContent = approved ? tr("Hear") + " " + approved : "";
+    done.disabled = mode !== "kit" || !currentDigests || !!r.invalid;
+    done.classList.toggle("on", active);
+    done.setAttribute("aria-pressed", active);
+    done.textContent = done.disabled
+      ? mode !== "kit"
+        ? tr("Return to full kit")
+        : tr("Approval unavailable")
+      : active
+        ? tr("Undo") + " " + version
+        : approved && !stale
+          ? approved + " → " + version + " " + tr("Approve")
+          : tr("Approve") + " " + version;
+    done.title = done.textContent;
+    flag.classList.toggle("on", !!r.flag);
+    flag.setAttribute("aria-pressed", !!r.flag);
+    $("#unknown").hidden = !r.unknown && !stale && !!currentDigests;
+    $("#unknown").textContent = !currentDigests
+      ? tr("Use localhost to verify audio.")
+      : stale
+        ? tr("Audio changed or unverified. Listen again.")
+        : tr("Check the previous approval");
+    $("#history").replaceChildren();
+    for (const item of [...(r.history || [])].reverse()) {
+      const row = document.createElement("li");
+      row.textContent =
+        new Date(item.at).toLocaleString(project.locale) +
+        " · " +
+        (item.before || "–") +
+        " → " +
+        (item.approved || "–") +
+        (item.flag ? " · " + tr("Revisit") : "");
+      row.title = item.sha256 || "";
+      $("#history").append(row);
+    }
+  };
+  done.onclick = () => {
+    const undo = review().approved === version && !changed(review(), n);
+    saveReview({
+      approved: undo ? null : version,
+      sha256: undo ? null : currentDigests[version],
+      drySha256: undo ? null : (info.dryHashes?.[version] ?? null),
+      unknown: false,
+    });
+  };
+  flag.onclick = () => saveReview({ flag: !review().flag });
+  recall.onclick = () => {
+    if (playable.includes(review().approved)) $("#ab #" + review().approved)?.click();
+  };
+  $("#export").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify(snapshot(), null, 2)], { type: "application/json" }),
+    );
+    a.download = "snapshot.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  let snapshotMix = null;
+  if (!isFinal)
+    for (const id of playable) {
+      const t = tracks.find((t) => t.version && t.key === id);
+      const label =
+        t.label && t.label !== id
+          ? t.label
+          : { A: tr("Original"), B: tr("Edit"), C: tr("Previous") }[id] || "";
+      t.el = button("#ab", id, id, () => {
+        version = id;
+        if (mode === "inv" || !["A", "B"].includes(id)) mode = "kit";
+        mix();
+      });
+      if (label) {
+        const span = document.createElement("span");
+        span.textContent = label;
+        t.el.append(span);
+      }
+      t.el.title = id + " " + label;
+    }
+  for (const [i, t] of parts.entries()) {
+    t.on = t.defaultOn;
+    t.el = button("#parts", "part-" + i, t.label, () => {
+      snapshotMix = null;
+      t.on = !t.on;
+      mix();
+    });
+  }
+  $("#ab").classList.toggle("many", playable.length > 3);
+  const mono = button("#parts", "mono", tr("Mono"), () => {
+    mono.classList.toggle("on");
+    mix();
+  });
+  for (const [i, [label, sec]] of cues.entries())
+    button("#cues", "fill" + (i + 1), "▶ " + label, () => {
+      jump(sec);
+      if (!playing) run();
+    });
+  $("#solo").onclick = () => {
+    if (parts.some((t) => t.on)) {
+      snapshotMix = parts.map((t) => t.on);
+      parts.forEach((t) => (t.on = false));
+    } else {
+      parts.forEach((t, i) => (t.on = snapshotMix?.[i] ?? t.defaultOn));
+      snapshotMix = null;
+    }
+    mix();
+  };
+  $("#level").style.display = vox ? "flex" : "none";
+  if (vox) vol.max = Math.min(...vocals.map((t) => t.boost ?? 0));
+  vol.oninput = () => {
+    if (!vocals.some((t) => t.on)) vocals.forEach((t) => (t.on = true));
+    snapshotMix = null;
+    try {
+      localStorage.setItem(key, vol.value);
+    } catch {}
+    mix();
+  };
+  function mix() {
+    refreshReview();
+    const db = Number(vol.value),
+      focus = viewPair();
+    if (version !== "A") lastComparison = version;
+    const selected = focus
+      ? version === "A"
+        ? focus.a
+        : focus.b
+      : mode === "inv"
+        ? "invB"
+        : version;
+    for (const el of $("#focus").children) el.classList.toggle("on", mode === el.id);
+    const silent = vox && !vocals.some((t) => t.on);
+    $("#monitor").textContent = [
+      mode === "kit"
+        ? parts.length && parts.every((t) => !t.on)
+          ? tr("Drums only")
+          : silent
+            ? tr("Vocals muted")
+            : ""
+        : $("#" + mode).textContent,
+      mono.classList.contains("on") ? tr("Mono") : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    $("#status").textContent = focus
+      ? tr("Isolated microphones")
+      : mode === "inv"
+        ? tr("Snare bottom inverted")
+        : "";
+    $("#solo").disabled = vol.disabled = !!focus;
+    parts.forEach((t) => (t.el.disabled = !!focus));
+    $("#read").textContent = (db > 0 ? "+" : "") + db + " dB";
+    $("#solo").classList.toggle(
+      "on",
+      parts.every((t) => !t.on),
+    );
+    for (const el of document.querySelectorAll("#focus button,#mono,#solo"))
+      el.setAttribute("aria-pressed", el.classList.contains("on"));
+    if (vox)
+      $("#voice").textContent = focus
+        ? ""
+        : silent
+          ? tr("Vocals muted")
+          : vocals.length > 1
+            ? tr("Vocals") + " " + vocals.filter((t) => t.on).length + " / " + vocals.length
+            : active.length
+              ? tr("Orange marks vocal bars")
+              : "";
+    if (ctx) master.channelCount = mono.classList.contains("on") ? 1 : 2;
+    tracks.forEach((t, i) => {
+      const on = t.version ? t.key === selected : t.on && !focus;
+      if (t.el) {
+        const enabled = t.version ? t.key === version : on;
+        t.el.classList.toggle("on", enabled);
+        t.el.setAttribute("aria-pressed", enabled);
+      }
+      if (ctx)
+        gain[i].gain.setTargetAtTime(
+          on ? (t.role === "vocal" ? 10 ** (db / 20) : 1) : 0,
+          ctx.currentTime,
+          0.004,
+        );
+    });
+    const activeButton = $("#ab .on");
+    if (activeButton) {
+      const strip = $("#ab"),
+        a = activeButton.getBoundingClientRect(),
+        b = strip.getBoundingClientRect();
+      if (a.left < b.left || a.right > b.right)
+        strip.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
+    }
+  }
+  let begin = 0,
+    finish = dur;
+  function now() {
+    if (!playing) return pos;
+    const t = Math.max(begin, ctx.currentTime - start);
+    return t < finish ? t : begin + ((t - begin) % (finish - begin));
+  }
+  function stop() {
+    pos = now();
+    playing = false;
+    src.forEach((s) => s.stop());
+    src = [];
+    playIcon(false);
+  }
+  function run() {
+    if (!ctx) {
+      ctx = new AudioContext();
+      master = ctx.createGain();
+      master.channelCountMode = "explicit";
+      master.connect(ctx.destination);
+      buf = audio.map((v) => {
+        const pcm = scope.pcm(v),
+          channels = pcm.length / frames;
+        const x = ctx.createBuffer(channels, frames, rate);
+        for (let c = 0; c < channels; c++) {
+          const a = x.getChannelData(c);
+          for (let i = 0; i < frames; i++) a[i] = pcm[i * channels + c] / 32768;
+        }
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        g.connect(master);
+        gain.push(g);
+        return x;
+      });
+    }
+    ctx.resume();
+    mix();
+    if (pos >= dur) pos = 0;
+    [begin, finish] = scope.range(pos);
+    const at = ctx.currentTime + 0.02;
+    start = at - pos;
+    src = buf.map((v, i) => {
+      const s = ctx.createBufferSource();
+      s.buffer = v;
+      s.loop = repeat;
+      s.loopStart = begin;
+      s.loopEnd = finish;
+      s.connect(gain[i]);
+      if (repeat) s.start(at, pos);
+      else s.start(at, pos, finish - pos);
+      return s;
+    });
+    playing = true;
+    playIcon(true);
+  }
+  function jump(t) {
+    const live = playing;
+    stop();
+    pos = Math.max(0, Math.min(dur, t));
+    scope.follow(pos);
+    if (live) run();
+  }
+  $("#play").onclick = () => (playing ? stop() : run());
+  $("#reset").onclick = () => jump(0);
+  $("#loop").onclick = (e) => {
+    repeat = !repeat;
+    e.currentTarget.setAttribute("aria-pressed", repeat);
+    e.currentTarget.classList.toggle("on", repeat);
+    if (playing) {
+      stop();
+      run();
+    }
+  };
+  document.onkeydown = (e) => {
+    if (
+      e.repeat ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.isComposing ||
+      $("dialog:modal") ||
+      e.target.matches("input,select,textarea,summary,[contenteditable]")
+    )
+      return;
+    if (!e.shiftKey && ["ArrowLeft", "ArrowRight"].includes(e.key) && count > 1) {
+      e.preventDefault();
+      $(e.key === "ArrowLeft" ? "#prev" : "#next").click();
+      return;
+    }
+    if (e.code === "Space") {
+      if (e.target.matches("button:focus-visible")) return;
+      e.preventDefault();
+      $("#play").click();
+      return;
+    }
+    if (e.key === "?") {
+      $("#help").click();
+      return;
+    }
+    const id = e.code.match(/^Key([A-Z])$/)?.[1];
+    if (!isFinal && playable.includes(id)) {
+      e.preventDefault();
+      $("#" + id).click();
+      return;
+    }
+    if (id === "V" && vox && !viewPair()) {
+      const on = !vocals.some((t) => t.on);
+      vocals.forEach((t) => (t.on = on));
+      snapshotMix = null;
+      mix();
+    }
+  };
+  /* WAVES */
+  let last = "";
+  const clock = document.createTextNode(""),
+    position = document.createElement("span");
+  $("#time").append(clock, position);
+  function frame() {
+    if (playing && !repeat && ctx.currentTime - start >= finish) {
+      stop();
+      pos = begin;
+    }
+    const t = now();
+    scope.update(t);
+    const absolute = t + (info.originSec ?? (first - 1) * bar);
+    const ms = Math.round(Math.abs(absolute) * 1000);
+    const label =
+      (absolute < 0 ? "−" : "") +
+      pad(Math.floor(ms / 60000)) +
+      ":" +
+      pad(Math.floor(ms / 1000) % 60) +
+      "." +
+      String(ms % 1000).padStart(3, "0");
+    if (label !== last) {
+      clock.data = last = label;
+      const location =
+        barText(first + Math.floor(t / bar)) +
+        " · " +
+        beatText(1 + Math.floor(((t % bar) * project.beats) / bar));
+      if (position.textContent !== location) position.textContent = location;
+    }
+    requestAnimationFrame(frame);
+  }
+  statuses();
+  mix();
+  $("#loading").hidden = true;
+  $("main").hidden = $("#deck").hidden = false;
+  scope.mount();
+  if (location.hash === "#pair" && !$("#pair").hidden) $("#pair").click();
+  frame();
+}

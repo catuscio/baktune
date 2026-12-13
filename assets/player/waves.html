@@ -1,0 +1,20 @@
+<div id="scope">
+ <section id="tools">
+  <button id="stack" class="on">{{Overlay}}</button>
+  <button id="wipe">{{Swipe}}</button><button id="pair"></button>
+  <div id="zoomTools">
+   <button id="resetView" title="{{Entire section}}">{{Fit}}</button>
+   <button id="minus" aria-label="{{Zoom out}}">−</button><input id="scale" aria-label="{{Horizontal zoom}}" type="range" min="0" max="1000" value="0"><button id="plus" aria-label="{{Zoom in}}">＋</button>
+   <b id="factor"></b>
+  </div>
+ </section>
+ <div id="plot"><div id="boxZoom" hidden></div><canvas id="waves" aria-label="{{Drum and backing waveforms}}"></canvas><div id="blade" hidden></div><div id="marks" hidden><i></i><i></i><i></i></div><div id="hoverBox" hidden></div><div id="needle"></div></div>
+ <div id="slide" hidden><span class="amber">{{Original}}</span><input id="split" aria-label="{{Comparison boundary}}" type="range" min="0" max="1000" value="500"><span class="mint">{{Edit}}</span></div>
+ <div id="timeline">
+  <div id="overview" title="{{Drag to select or resize. Click to seek.}}">
+   <canvas id="mini" aria-label="{{Section overview}}"></canvas><div id="viewport"></div><div id="miniHead"></div>
+  </div>
+ </div>
+ <div id="compare" hidden></div>
+ <div id="legend"><span class="mint"></span><span id="axis"></span><span id="windowTitle"></span></div>
+</div>

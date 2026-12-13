@@ -1,0 +1,348 @@
+"""Assemble approved mono PCM24 edits and audit the dry WAVs and ZIP."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+import unicodedata
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from audition import render
+from check_group import check
+from review_plan import boundaries, decode, ownership
+
+
+def digest(stream):
+    h = hashlib.sha256()
+    for block in iter(lambda: stream.read(1024 * 1024), b""):
+        h.update(block)
+    return h.hexdigest()
+
+
+def sha(path):
+    with Path(path).open("rb") as stream:
+        return digest(stream)
+
+
+def codes(samples):
+    if (
+        samples.ndim != 2
+        or not np.isfinite(samples).all()
+        or samples.min() < -1
+        or samples.max() >= 1
+    ):
+        raise ValueError("Invalid or clipped render")
+    rounded = np.rint(samples * 8388608)
+    if rounded.max() > 8388607:
+        raise ValueError("Positive PCM24 overload")
+    return rounded.astype("<i4")
+
+
+def dry_hash(samples):
+    """Hash frame-major signed 24-bit codes in little-endian int32 containers."""
+    return hashlib.sha256(codes(samples).tobytes()).hexdigest()
+
+
+def safe_names(names):
+    if len(names) < 2 or len(
+        {unicodedata.normalize("NFC", v).casefold() for v in names}
+    ) != len(names):
+        raise ValueError("Need distinct microphone names")
+    for v in names:
+        if not re.fullmatch(r"[^/\\:\x00-\x1f]+\.wav", v, re.I) or v.startswith("."):
+            raise ValueError("Expected a plain WAV filename")
+
+
+def mono_info(path):
+    m = sf.info(path)
+    if (
+        m.channels != 1
+        or m.subtype != "PCM_24"
+        or m.frames < 1
+        or m.format not in ("WAV", "WAVEX")
+    ):
+        raise ValueError("Expected mono PCM24 WAV")
+    return m.samplerate, m.frames
+
+
+def inspect(group, archive):
+    """Verify an existing dry group and byte-for-byte archive, without extracting."""
+    group, archive = Path(group), Path(archive)
+    spec = json.loads(group.read_text())
+    names = [b for _, b in spec["pairs"]]
+    safe_names(names)
+    if not check(group)["map_match"]:
+        raise ValueError("PCM differs from the shared edit map")
+    files = {}
+    with zipfile.ZipFile(archive) as z:
+        if z.namelist() != names:
+            raise ValueError("Unexpected ZIP file list or channel order")
+        for name in names:
+            path = group.parent / name
+            if path.is_symlink() or mono_info(path) != (spec["rate"], spec["frames"]):
+                raise ValueError("Output format or length mismatch")
+            if z.getinfo(name).file_size != path.stat().st_size:
+                raise ValueError("Archived size mismatch")
+            files[name] = sha(path)
+            with z.open(name) as entry:
+                if digest(entry) != files[name]:
+                    raise ValueError("Archived file mismatch")
+    return dict(
+        rate=spec["rate"],
+        frames=spec["frames"],
+        channels=len(files),
+        files=files,
+        zip_sha256=sha(archive),
+        map_verified=True,
+    )
+
+
+def selection(plan_path, snapshot_path):
+    """Reconstruct every selected window before resolving edit ownership."""
+    plan_path = Path(plan_path)
+    base = plan_path.parent
+    plan = json.loads(plan_path.read_text())
+    state = json.loads(Path(snapshot_path).read_text())
+    studio = base / plan["studio"]
+    project = json.JSONDecoder().raw_decode(
+        (studio / "index.html").read_text().split("const project=", 1)[1]
+    )[0]
+    if (
+        not plan["project"]
+        or plan["project"] != state.get("project")
+        or project.get("storage") != plan["project"]
+        or state.get("mode") != "review"
+        or project.get("mode") != "review"
+        or state.get("schema") != 2
+    ):
+        raise ValueError("Wrong project, mode or snapshot schema")
+    sections = plan["sections"]
+    expected = {str(n + 1) for n in range(len(project["ranges"]))}
+    if (
+        not sections
+        or set(sections) != expected
+        or set(state["saved"]) != expected
+        or {
+            p.parent.name for p in studio.glob("*/data.js") if p.parent.name.isdecimal()
+        }
+        != {f"{int(i):02}" for i in expected}
+    ):
+        raise ValueError("Incomplete section list")
+    sources = plan["sources"]
+    names = [entry["name"] for entry in sources]
+    safe_names(names)
+    paths = [(base / row["file"]).resolve(strict=True) for row in sources]
+    if len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(paths):
+        raise ValueError("Duplicate microphone source")
+    rate, frames = mono_info(paths[0])
+    for path, entry in zip(paths, sources, strict=True):
+        if mono_info(path) != (rate, frames) or sha(path) != entry["sha256"]:
+            raise ValueError("Source format or hash changed")
+    for part in plan.get("parts", []):
+        if sha(base / part["file"]) != part["sha256"]:
+            raise ValueError("Backing source changed")
+    matrix = np.asarray(plan["matrix"], dtype=float)
+    if (
+        matrix.shape not in [(len(paths), 1), (len(paths), 2)]
+        or not np.isfinite(matrix).all()
+        or not np.all(matrix.any(axis=1))
+    ):
+        raise ValueError("Invalid monitor matrix")
+    claims = []
+    choices = {}
+    maps = {}
+    for i, row in sections.items():
+        saved = state["saved"][i] or {}
+        v = saved.get("approved")
+        if (
+            not isinstance(v, str)
+            or not re.fullmatch("[A-Z]", v)
+            or v not in row["versions"]
+            or saved.get("flag")
+            or saved.get("unknown")
+            or saved.get("invalid")
+        ):
+            raise ValueError("Missing, unresolved or flagged approval in section " + i)
+        meta, preview, h = decode(studio / f"{int(i):02}" / "data.js", v)
+        if h != saved.get("sha256") or h != project["hashes"][i][v]:
+            raise ValueError("Preview changed in section " + i)
+        a, b = row["start"], row["end"]
+        left, right = row.get("take", [a, b])
+        if (
+            any(type(t) is not int for t in (a, b, left, right))
+            or not 0 <= a <= left < right <= b <= frames
+            or meta["n"] != int(i)
+            or meta["rate"] != rate
+            or meta["frames"] != b - a
+            or meta.get("sourceStart") != a
+            or not np.isfinite(meta["gain"])
+            or meta["gain"] <= 0
+        ):
+            raise ValueError("Invalid section range or metadata")
+        edits = row["versions"][v]
+        if v == "A" and edits:
+            raise ValueError("Original A cannot contain edits")
+        if any(len(e) != 4 or not all(type(k) is int for k in e[:3]) for e in edits):
+            raise ValueError("Expected integer sample edits and a curve")
+        x = np.column_stack([sf.read(p, start=a, stop=b)[0] for p in paths])
+        z = render(x, edits) if edits else x
+        dry = dry_hash(z)
+        if dry != saved.get("drySha256") or dry != meta.get("dryHashes", {}).get(v):
+            raise ValueError("Dry microphone audio changed in section " + i)
+        listening = z @ matrix * meta["gain"]
+        if (
+            listening.shape != preview.shape
+            or not np.isfinite(listening).all()
+            or np.max(abs(listening - preview)) * 32768 > 1.00001
+        ):
+            raise ValueError("Preview does not match dry mix in section " + i)
+        claim = dict(
+            id=i, start=left, end=right, sha256=dry_hash(z[left - a : right - a])
+        )
+        absolute = [[a + j, d, size, c] for j, d, size, c in edits]
+        if boundaries(absolute, [claim]):
+            raise ValueError("Section cuts through a shift or fade")
+        maps[i] = [e for e in absolute if left <= e[0] < right]
+        claims.append(claim)
+        choices[i] = dict(
+            version=v,
+            sha256=h,
+            drySha256=dry,
+            ownedSha256=claim["sha256"],
+            take=[left, right],
+            history=saved.get("history", []),
+        )
+    order = ownership(claims)
+    if order["conflicts"]:
+        raise ValueError("Overlapping claims need explicit disjoint take ranges")
+    edits = [e for claim in order["unique"] for e in maps[claim["id"]]]
+    spec = dict(rate=rate, start=0, frames=frames, edits=edits)
+    if "groups" in plan:
+        spec["groups"] = plan["groups"]
+    return spec, paths, names, choices
+
+
+def write_mic(source, target, spec):
+    """Stream unchanged audio directly, rendering each closed edit interval once."""
+    with (
+        sf.SoundFile(source) as src,
+        sf.SoundFile(
+            target,
+            "x",
+            samplerate=spec["rate"],
+            channels=1,
+            subtype="PCM_24",
+            format="WAV",
+        ) as dst,
+    ):
+
+        def copy_to(end):
+            while src.tell() < end:
+                block = src.read(min(65536, end - src.tell()), dtype="int32")
+                if not len(block):
+                    raise ValueError("Truncated source")
+                dst.write(block)
+
+        group = []
+        for j, d, size, c in spec["edits"]:
+            if not group:
+                anchor = j
+                copy_to(anchor)
+            group.append([j - anchor, d, size, c])
+            if not d:
+                # Read handles outside the edit interval for both sides of each fade.
+                radius = max(abs(row[1]) for row in group)
+                start = max(0, anchor - radius)
+                stop = min(len(src), j + size + radius)
+                src.seek(start)
+                x = src.read(stop - start, always_2d=True)
+                z = render(x, [[k + anchor - start, *args] for k, *args in group])
+                dst.write(codes(z[anchor - start : j + size - start]) << 8)
+                src.seek(j + size)
+                group = []
+        if group:
+            raise ValueError("Unclosed edit")
+        copy_to(spec["frames"])
+
+
+def build(plan, snapshot, dest):
+    dest = Path(dest)
+    if dest.exists() or dest.is_symlink():
+        raise FileExistsError(dest)
+    plan_hash, snapshot_hash = sha(plan), sha(snapshot)
+    spec, paths, names, choices = selection(plan, snapshot)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".dry-") as tmp:
+        root = Path(tmp)
+        folder = root / "Drums"
+        folder.mkdir()
+        pairs = []
+        for path, name in zip(paths, names, strict=True):
+            write_mic(path, folder / name, spec)
+            pairs.append([os.path.relpath(path, folder.resolve()), name])
+        for choice in choices.values():
+            start, end = choice["take"]
+            result_pcm = np.column_stack(
+                [sf.read(folder / name, start=start, stop=end)[0] for name in names]
+            )
+            if dry_hash(result_pcm) != choice["ownedSha256"]:
+                raise ValueError(
+                    "Rendered WAVs differ from the approved microphone samples"
+                )
+        group = folder / "group.json"
+        group.write_text(json.dumps(dict(spec, pairs=pairs), indent=2))
+        archive = root / "Drums.zip"
+        with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as z:
+            for name in names:
+                z.write(folder / name, name)
+        result = inspect(group, archive)
+        if sha(plan) != plan_hash or sha(snapshot) != snapshot_hash:
+            raise ValueError("Plan or snapshot changed during render")
+        for path, row in zip(
+            paths, json.loads(Path(plan).read_text())["sources"], strict=True
+        ):
+            if sha(path) != row["sha256"]:
+                raise ValueError("Source changed during render")
+        result.update(
+            choices=choices, plan_sha256=plan_hash, snapshot_sha256=snapshot_hash
+        )
+        (root / "receipt.json").write_text(json.dumps(result, indent=2))
+        dest.mkdir()
+        for file in (folder, root / "receipt.json", archive):
+            shutil.move(file, dest / file.name)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    create = commands.add_parser(
+        "build", help="Check approvals and write a new directory"
+    )
+    create.add_argument("plan", type=Path)
+    create.add_argument("snapshot", type=Path)
+    create.add_argument("destination", type=Path)
+    verify = commands.add_parser("verify", help="Check existing WAVs and archive")
+    verify.add_argument("group", type=Path)
+    verify.add_argument("archive", type=Path)
+    verify.add_argument("--receipt", type=Path)
+    args = parser.parse_args()
+    if args.action == "build":
+        result = build(args.plan, args.snapshot, args.destination)
+    else:
+        result = inspect(args.group, args.archive)
+        if args.receipt:
+            previous = json.loads(args.receipt.read_text())
+            if any(result[k] != previous.get(k) for k in result):
+                parser.error("Receipt mismatch")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()

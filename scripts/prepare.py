@@ -1,0 +1,178 @@
+"""Build a review studio and a delivery plan from confirmed mic assignments."""
+
+import argparse
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from audition import render as apply_map
+from delivery import dry_hash, mono_info, safe_names, sha
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "assets" / "player"))
+from build import render
+from section import write_section
+
+
+def prepare(config, dest, *, synthetic=False):
+    config, dest = Path(config), Path(dest)
+    if dest.exists() or dest.is_symlink():
+        raise FileExistsError(dest)
+    cfg = json.loads(config.read_text(encoding="utf8"))
+    if (
+        cfg.get("aligned") is not True
+        or not cfg.get("project")
+        or cfg.get("beats", 4) != 4
+    ):
+        raise ValueError("Confirm alignment, a unique project ID and fixed 4/4")
+    bpm = cfg["bpm"]
+    if not 0 < bpm < 400:
+        raise ValueError("Invalid BPM")
+    sources = cfg["sources"]
+    safe_names([row["name"] for row in sources])
+    all_rows = sources + cfg.get("parts", [])
+    paths = [(config.parent / row["file"]).resolve(strict=True) for row in all_rows]
+    if len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(paths):
+        raise ValueError("Duplicate input")
+    rate, frames = mono_info(paths[0])
+    for i, (path, row) in enumerate(zip(paths, all_rows, strict=True)):
+        if i < len(sources) and mono_info(path) != (rate, frames):
+            raise ValueError("Drum formats differ")
+        m = sf.info(path)
+        if m.samplerate != rate or m.frames != frames or m.channels not in (1, 2):
+            raise ValueError("Unaligned tracks")
+        h = sha(path)
+        if row.get("sha256", h) != h:
+            raise ValueError("Input digest changed")
+        row.update(file=os.path.relpath(path, dest.resolve()), sha256=h)
+    matrix = np.asarray(cfg["matrix"], dtype=float)
+    if (
+        matrix.shape not in ((len(sources), 1), (len(sources), 2))
+        or not np.isfinite(matrix).all()
+        or not np.all(matrix.any(axis=1))
+    ):
+        raise ValueError("Expected one nonzero row per microphone")
+    parts = cfg.get("parts", [])
+    roles = {f"part{i}": p.get("role", "part") for i, p in enumerate(parts)}
+    if set(roles.values()) - {"part", "click", "vocal"}:
+        raise ValueError("Unknown backing role")
+    project = dict(
+        song=cfg["song"],
+        bpm=bpm,
+        beats=4,
+        locale=cfg.get("locale", "en"),
+        storage=cfg["project"],
+        titles={},
+        ranges=[],
+        hashes={},
+        roles=roles,
+        synthetic=synthetic,
+    )
+    sections = cfg["sections"]
+    if not sections or set(sections) != {str(i + 1) for i in range(len(sections))}:
+        raise ValueError("Use consecutive section numbers starting at 1")
+    bar = 240 * rate / bpm
+    origin = cfg.get("downbeatFrame", 0)
+    if type(origin) is not int:
+        raise ValueError("Expected an integer downbeatFrame")
+    dest.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".review-") as tmp:
+        root = Path(tmp)
+        studio = root / "studio"
+        for idx in range(1, len(sections) + 1):
+            i = str(idx)
+            row = sections[i]
+            start, end = row["start"], row["end"]
+            if (
+                type(start) is not int
+                or type(end) is not int
+                or not 0 <= start < end <= frames
+            ):
+                raise ValueError("Invalid sample range")
+            first = 1 + round((start - origin) / bar)
+            last = 1 + int(np.floor((end - origin - 1) / bar))
+            if start - origin != round((first - 1) * bar):
+                raise ValueError("Start each listening window on a bar")
+            lo, hi = row.get("bars", [first, last])
+            if not first <= lo <= hi <= last:
+                raise ValueError("Review bars outside audio")
+            project["ranges"].append(f"{lo}–{hi}" if hi != lo else str(lo))
+            project["titles"][i] = row.get("title", "")
+            x = np.column_stack(
+                [sf.read(p, start=start, stop=end)[0] for p in paths[: len(sources)]]
+            )
+            options = row["versions"]
+            if not {"A", "B"} <= options.keys() or options["A"]:
+                raise ValueError("Provide unedited A and at least B")
+            layers = []
+            hashes = {}
+            cuts = {}
+            for key, edits in options.items():
+                if not re.fullmatch("[A-Z]", key) or any(
+                    len(e) != 4 or any(type(t) is not int for t in e[:3]) for e in edits
+                ):
+                    raise ValueError("Check version ID and edit samples")
+                z = apply_map(x, edits) if edits else x
+                hashes[key] = dry_hash(z)
+                cuts[key] = [
+                    [j / rate, size / rate, d * 1000 / rate, curve]
+                    for j, d, size, curve in edits
+                ]
+                layers.append((key, row.get("labels", {}).get(key, key), z @ matrix))
+            backing = []
+            for k, part in enumerate(parts):
+                pcm = sf.read(
+                    paths[len(sources) + k], start=start, stop=end, always_2d=True
+                )[0]
+                backing.append(
+                    (
+                        f"part{k}",
+                        part["label"],
+                        pcm,
+                        6 if roles[f"part{k}"] == "vocal" else 0,
+                    )
+                )
+            info = dict(
+                sourceStart=start,
+                dryHashes=hashes,
+                first=first,
+                lo=lo,
+                hi=hi,
+                title=project["titles"][i],
+                desc=row.get("desc", ""),
+                originSec=start / rate,
+                localCuts=cuts["B"],
+                alternatives={
+                    k: dict(cuts=v) for k, v in cuts.items() if k not in ("A", "B")
+                },
+            )
+            for field in ("cues", "loopWindow", "active"):
+                if field in row:
+                    info[field] = row[field]
+            project["hashes"][i] = write_section(
+                studio, idx, rate, info, layers, backing
+            )
+        (studio / "index.html").write_text(
+            render(project, cfg.get("timing")), encoding="utf8"
+        )
+        cfg["studio"] = "studio"
+        (root / "plan.json").write_text(json.dumps(cfg, indent=2, allow_nan=False))
+        if any(sha(p) != r["sha256"] for p, r in zip(paths, all_rows, strict=True)):
+            raise ValueError("Source changed while preparing")
+        dest.mkdir()
+        (root / "plan.json").rename(dest / "plan.json")
+        studio.rename(dest / "studio")
+    return cfg
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("config", type=Path)
+    cli.add_argument("destination", type=Path)
+    args = cli.parse_args()
+    prepare(args.config, args.destination)
+    print(args.destination / "studio" / "index.html")
