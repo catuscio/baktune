@@ -14,7 +14,7 @@ The player should answer three questions at a glance. Where am I in the song? Wh
 
 Pin the header and monitor strip together. Keep a single draggable comparison boundary on the waveform. Keep the review range fixed while the clock follows contextual bars. Keep trigger and panel on the same side. At desktop widths, dock tools to the right without covering the waveform. On narrow screens show a modal drawer with section context and playback. Esc and backdrop clicks close it. Restore focus to the trigger.
 
-The selected audio has a filled button. Approval has a check and a version-specific action. The two states can differ. A never changes the comparison target until a different edit is selected. Show long version lists as a horizontally scrollable strip and bring the current selection into view. Final mode displays one drum waveform and a final label. Suppress approval, variant and swipe controls there.
+The selected audio has an underlined button and a persistent listening label. Approval has a check and a version-specific action. The two states can differ. A never changes the comparison target until a different edit is selected. Show long version lists as a horizontally scrollable strip and reveal the selection on a version change or resize. Let a listener scroll away to browse without changing the listening label. Final mode displays one drum waveform and a final label. Suppress approval, variant and swipe controls there.
 
 ## Visual system
 
@@ -25,3 +25,14 @@ Show up to three backing lanes by default. A hidden waveform can still be audibl
 ## Test the rendered page
 
 Use a generated demo and the [browser checks](../../tools/check_player.js). Verify both modes, many versions, a small viewport, keyboard movement, modal focus, a nonzero time origin and a section with no optional stems. Check the actual project read-only before handoff. Confirm the current range, version names, selected WAV, audio routing and loop boundaries. A screenshot alone cannot establish what is playing.
+
+
+## Repeatable interface review
+
+Apply the [StyleGallery craft review](https://github.com/changeroa/StyleGallery/blob/main/design-engineering/interface-craft.md) and the [baseline-ui checklist](https://github.com/ibelick/skills/tree/main/skills/baseline-ui) to the standalone player. These are review references. Keep the player offline with native controls, CSS and JavaScript.
+
+1. Define a task and a failure before styling. For example, select R, resize to phone width, listen to A and verify that R remains the visual comparison. Approval must stay independent.
+2. Run the [browser protocol](../../tools/README.md) on synthetic audio. Test manual strip scrolling, keyboard input, compact playback, Escape and focus return. Check the loading state and retry path with a missing demo section.
+3. Capture desktop, narrow and landscape views with long names and many versions. Compare the same states before and after. Confirm that the header leaves room for the drum lane, and that every lane and action can be reached by scrolling. Check optional mixer rows, browser zoom and safe areas.
+4. Use the shared layer and color tokens. Reserve green checks for decisions, amber and blue for audio identity. Keep numeric columns stable. Avoid decorative animation. Move playheads with transforms and schedule updates only for playback or a view change. Use native dialogs and range inputs.
+5. Report observed behavior, measurements and any untested conditions separately. Record device, viewport, state, expected result, observed failure and retest. Screenshots cannot certify keyboard access, physical touch targets, screen readers or audio routing. Keep private sessions out of published examples.

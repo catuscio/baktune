@@ -29,6 +29,8 @@ $("#next").href = "?" + ((n % count) + 1);
 $("#prev").href = "?" + (n === 1 ? count : n - 1);
 $("#source").textContent = project.source || "";
 $("#help").onclick = () => $("#guide").showModal();
+$("#mobileHelp").onclick = $("#help").onclick;
+$("#retry").onclick = () => location.reload();
 $("#reviewHelp").hidden = isFinal;
 menu.onclick = () => {
   $("#sections").showModal();
@@ -149,7 +151,8 @@ const script = document.createElement("script");
 script.src = pad(n) + "/data.js";
 script.onerror = () => {
   $("#loading").hidden = false;
-  $("#loading").textContent = tr("Cannot load this section. Check the audio files.");
+  $("#retry").hidden = false;
+  $("#loading span").textContent = tr("Cannot load this section. Check the audio files.");
 };
 script.onload = () =>
   init().catch((err) => {
@@ -286,7 +289,7 @@ async function init() {
     titleFor(n) || (title && title !== tr("Final") && title !== tr("Approved master") ? title : "");
   $("#sectionName").textContent = sectionTitle;
   $("#toolContext").textContent = [ranges(n), sectionTitle].filter(Boolean).join(" · ");
-  $("#toolPlay").onclick = () => $("#play").click();
+  $("#compactPlay").onclick = $("#toolPlay").onclick = () => $("#play").click();
   $("#context").textContent = [ranges(n), sectionTitle].filter(Boolean).join(" · ");
   $("#bars").title = $("#context").textContent;
   $("#note").hidden = !project.notes?.[n] && desc === project.source;
@@ -370,8 +373,10 @@ async function init() {
   $("#edges").hidden = !(info.localCuts ?? timing.cuts).length;
   function playIcon(on) {
     const label = on ? tr("Pause") : tr("Play");
-    $("#toolPlay").setAttribute("aria-label", label);
-    $("#toolPlay").textContent = on ? "Ⅱ" : "▶";
+    for (const btn of [$("#compactPlay"), $("#toolPlay")]) {
+      btn.setAttribute("aria-label", label);
+      btn.textContent = on ? "Ⅱ" : "▶";
+    }
     $("#play").title = label;
     $("#play").setAttribute("aria-label", label);
     $("#play path").setAttribute("d", on ? "M6 5h4v14H6zM14 5h4v14h-4z" : "M6 4v16l13-8Z");
@@ -468,7 +473,11 @@ async function init() {
           : tr("Pending");
     badge.classList.toggle("ready", isFinal || (!!approved && !stale));
     badge.classList.toggle("warn", !!stale || !!r.unknown);
-    $("#toolVersion").textContent = isFinal ? tr("Final") : version + " · " + badge.textContent;
+    const listening = tr("Listening") + " " + version;
+    $("#toolVersion").textContent = isFinal ? tr("Final") : listening + " · " + badge.textContent;
+    $("#audition").hidden = isFinal;
+    $("#audition span").textContent = listening;
+    $("#audition").classList.toggle("amber", version === "A");
     if (isFinal) return;
     for (const el of $("#ab").children) {
       const chosen = el.id === approved && !stale;
@@ -544,6 +553,7 @@ async function init() {
           ? t.label
           : { A: tr("Original"), B: tr("Edit"), C: tr("Previous") }[id] || "";
       t.el = button("#ab", id, id, () => {
+        if (version === id) revealVersion();
         version = id;
         if (mode === "inv" || !["A", "B"].includes(id)) mode = "kit";
         mix();
@@ -583,7 +593,7 @@ async function init() {
     }
     mix();
   };
-  $("#level").style.display = vox ? "flex" : "none";
+  $("#level").hidden = !vox;
   if (vox) vol.max = Math.min(...vocals.map((t) => t.boost ?? 0));
   vol.oninput = () => {
     if (!vocals.some((t) => t.on)) vocals.forEach((t) => (t.on = true));
@@ -593,6 +603,21 @@ async function init() {
     } catch {}
     mix();
   };
+  const strip = $("#ab");
+  let shownVersion;
+  function revealVersion() {
+    const current = strip.querySelector(".on");
+    if (!current || !strip.clientWidth) return;
+    const a = current.getBoundingClientRect(), b = strip.getBoundingClientRect();
+    if (a.left < b.left + 2 || a.right > b.right - 2)
+      strip.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
+  }
+  if (!isFinal) {
+    const resizeStrip = new ResizeObserver(revealVersion);
+    resizeStrip.observe(strip);
+    window.addEventListener("resize", revealVersion);
+  }
+
   function mix() {
     refreshReview();
     const db = Number(vol.value),
@@ -627,6 +652,7 @@ async function init() {
     $("#solo").disabled = vol.disabled = !!focus;
     parts.forEach((t) => (t.el.disabled = !!focus));
     $("#read").textContent = (db > 0 ? "+" : "") + db + " dB";
+    vol.setAttribute("aria-valuetext", $("#read").textContent);
     $("#solo").classList.toggle(
       "on",
       parts.every((t) => !t.on),
@@ -666,14 +692,11 @@ async function init() {
           0.004,
         );
     });
-    const activeButton = $("#ab .on");
-    if (activeButton) {
-      const strip = $("#ab"),
-        a = activeButton.getBoundingClientRect(),
-        b = strip.getBoundingClientRect();
-      if (a.left < b.left || a.right > b.right)
-        strip.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
+    if (version !== shownVersion) {
+      shownVersion = version;
+      revealVersion();
     }
+    requestPaint();
   }
   let begin = 0,
     finish = dur;
@@ -688,6 +711,7 @@ async function init() {
     src.forEach((s) => s.stop());
     src = [];
     playIcon(false);
+    requestPaint();
   }
   function run() {
     if (!ctx) {
@@ -749,6 +773,7 @@ async function init() {
     });
     playing = true;
     playIcon(true);
+    requestPaint();
   }
   function jump(t) {
     const live = playing;
@@ -807,12 +832,19 @@ async function init() {
       mix();
     }
   };
+  // Audio runs on its own clock. Coalesce view changes and stop polling when paused.
+  let pending = null;
+  function requestPaint() {
+    if (pending === null && !document.hidden) pending = requestAnimationFrame(frame);
+  }
+  document.addEventListener("visibilitychange", requestPaint);
   /* WAVES */
   let last = "";
   const clock = document.createTextNode(""),
     position = document.createElement("span");
   $("#time").append(clock, position);
   function frame() {
+    pending = null;
     if (playing && !repeat && ctx.currentTime - start >= finish) {
       stop();
       pos = begin;
@@ -836,7 +868,7 @@ async function init() {
         beatText(1 + Math.floor(((t % bar) * project.beats) / bar));
       if (position.textContent !== location) position.textContent = location;
     }
-    requestAnimationFrame(frame);
+    if (playing) requestPaint();
   }
   statuses();
   mix();
@@ -844,5 +876,5 @@ async function init() {
   $("main").hidden = $("#deck").hidden = false;
   scope.mount();
   if (location.hash === "#pair" && !$("#pair").hidden) $("#pair").click();
-  frame();
+  requestPaint();
 }

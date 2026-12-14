@@ -13,6 +13,9 @@
   cursor: crosshair;
   touch-action: pan-y;
 }
+#miniHead, #needle {
+  left: 0;
+}
 #needle {
   position: absolute;
   width: 1.5px;
@@ -83,7 +86,7 @@
 }
 #hoverBox {
   position: absolute;
-  z-index: 5;
+  z-index: var(--z-tip);
   pointer-events: none;
   padding: 7px 10px;
   border: 1px solid var(--bar);
@@ -124,7 +127,7 @@
   background: #fff;
   width: 2px;
   pointer-events: none;
-  z-index: 2;
+  z-index: var(--z-local);
 }
 #blade:after {
   position: absolute;

@@ -57,10 +57,10 @@ Open [the player](http://127.0.0.1:18775/index.html?1). The server listens on lo
 
 ## Controls and decisions
 
-- Restart, play and loop are centered below the overview. In Swipe mode, drag the waveform divider or focus it with Tab and press the arrow keys. Shift moves it in larger steps.
+- Restart, play and loop are centered below the overview. Short screens also have a play button next to the clock. Open Details for Help on phones. In Swipe mode, drag the waveform divider or focus it with Tab and press the arrow keys. Shift moves it in larger steps.
 - In Mixer, toggle Metronome or move its level slider to enable it. The setting follows the project across sections. A mapped click uses the recorded audio. Sections without a click use the fixed quarter-note grid with an accented downbeat. The metronome stays independent of backing tracks and never enters the delivery.
 - Select a section at top left or use the arrow keys. Shift plus left or right visits a timing change. Space plays or pauses when a button or input does not own the key.
-- Press an available version letter to switch in place. V toggles vocals when V is unused. The A button changes what you hear while the overlay retains the last comparison. Swipe reveals each side of the same timeline. Original is amber, comparison is blue.
+- Press an available version letter to switch in place. V toggles vocals when V is unused. The header shows the listening version even when its button scrolls out of view. The A button changes what you hear while the overlay retains the last comparison. Swipe reveals each side of the same timeline. Original is amber, comparison is blue.
 - Drag a range on the main plot, use the zoom controls, or drag the overview and its handles. Fit returns to the full window. The overview's orange line marks bars flagged for vocal activity.
 - Mixer changes listening levels and visible lanes independently. Check drums alone, add bass, guitars and vocals, then listen in mono. Monitoring settings never change the dry export.
 - Approve records one choice per section, including A. Changing the listening selection leaves the approval in place. Use Undo to cancel, or Revisit to flag independently. Open Details for decision history and a JSON export. Export before clearing browser data.

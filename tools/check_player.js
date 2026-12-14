@@ -99,6 +99,7 @@ async function checkPlayer(page) {
         );
         await click("#closePanel");
         await click("#A");
+        test(document.querySelector("#audition").innerText.endsWith("A"), "audition A");
         test(document.querySelector("#legend").textContent.includes("A ↔ C"), "keep comparison");
         await click("#wipe");
         test(!document.querySelector("#slide") && !document.querySelector("#blade").hidden, "single swipe control");
@@ -152,6 +153,13 @@ async function checkPlayer(page) {
         );
       }
       await click("#play");
+      const clock = document.querySelector("#time");
+      const paused = clock.textContent;
+      await frame();
+      test(clock.textContent === paused, "paused clock");
+      test(document.querySelector("#needle").style.transform.includes("translateX"), "playhead");
+      await click("#reset");
+      test(clock.textContent !== paused, "paused seek");
       return {
         width: innerWidth,
         mode: project.mode,
@@ -170,4 +178,53 @@ async function checkPlayer(page) {
       }
     }
   });
+}
+
+// Use a fresh many-version demo. Only change the selection, never the saved decision.
+async function checkResponsive(page) {
+  await page.locator("main:not([hidden])").waitFor();
+  if (!(await page.evaluate(() => project.synthetic && !!document.querySelector("#R"))))
+    throw Error("Use the many-version demo");
+  const initial = page.viewportSize();
+  const sizes = [[1440, 900], [1080, 600], [768, 370], [640, 320], [390, 844], [320, 568]];
+  try {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.keyboard.press("r");
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({width, height});
+      await page.evaluate(async () => {
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const rect = s => document.querySelector(s).getBoundingClientRect();
+        const strip = rect("#ab"), current = rect("#R");
+        const check = (ok, label) => {
+          if (!ok) throw Error(innerWidth + "x" + innerHeight + " " + label);
+        };
+        check(document.documentElement.scrollWidth <= innerWidth, "overflow");
+        check(current.left >= strip.left - 1 && current.right <= strip.right + 1, "R clipped");
+        check(document.querySelector("#audition").innerText.endsWith("R"), "incorrect version");
+        check(rect("#topbar").height < innerHeight / 2, "header too tall");
+        check(rect("#play").bottom <= innerHeight || rect("#compactPlay").width, "no play control");
+        check(rect("#plot").bottom <= rect("#done").top, "covered waveform");
+      });
+    }
+    await page.locator("#ab").evaluate(el => { el.scrollLeft = 0; });
+    if (!(await page.locator("#audition").innerText()).endsWith("R"))
+      throw Error("Browsing the strip changed the listening label");
+    await page.keyboard.press("a");
+    await page.locator("#ab").evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    if (!(await page.locator("#audition").innerText()).endsWith("A") ||
+        !(await page.locator("#legend").innerText()).includes("A ↔ R"))
+      throw Error("Lost original or comparison");
+    await page.locator("[data-panel=notes]").first().click();
+    await page.locator("#mobileHelp").click();
+    await page.locator("#guide[open]").waitFor();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.locator("#drawer[open]").waitFor({state: "detached"});
+    if (!(await page.evaluate(() => document.activeElement.dataset.panel === "notes")))
+      throw Error("Missing focus return");
+    return {sizes, ok: true};
+  } finally {
+    if (initial) await page.setViewportSize(initial);
+  }
 }

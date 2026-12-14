@@ -31,7 +31,7 @@ Run commands from the skill root with `uv run --locked --no-dev` and absolute pa
 
 ## Review and deliver
 
-1. Use [Studio](assets/player/STUDIO.md) and its [design notes](assets/player/DESIGN.md) for interactive review. Check the real artifact with the user's preferred browser. Verify displayed range, playback source, level, zoom, drawers, keyboard, narrow screens and approval persistence. Keep the final player read-only.
+1. Use [Studio](assets/player/STUDIO.md) and its [design notes](assets/player/DESIGN.md) for interactive review. Check the real artifact with the user's preferred browser. Verify displayed range, playback source, level, zoom, drawers, keyboard, narrow screens and approval persistence. Keep the final player read-only. For player changes, follow the [interface review](assets/player/DESIGN.md#repeatable-interface-review) and run the [synthetic checks](tools/README.md) before inspecting a private session.
 2. Treat the musician's choice as authoritative. A preferred startup version, a warning-free report and an approval are three different things. Export decisions and follow [preflight](references/preflight.md). Resolve overlapping edits with explicit evidence. Hold changed, missing, ambiguous or flagged choices for review.
 3. Verify delivered files against the common edit map, section hashes and archive. Hand off dry microphones separately from preview mixes. State whether the current DAW mix was actually bounced and checked in mono. Never promise absolute phase safety from a metric.
 4. Preserve the original, selected audio, decisions, edit maps, checksums and recovery dependencies. Use [retention planning](references/preflight.md#retention) before cleanup. Report what was verified, what needs listening and what remains untouched.

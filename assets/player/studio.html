@@ -2,7 +2,7 @@
 <html lang="{{locale}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Drum Tighten</title>
 <style>/* CSS */</style>
 </head>
@@ -17,7 +17,10 @@
    <div class="eyebrow"><b id="song"></b><span id="bpm"></span></div>
    <h1><span id="bars"></span><span id="sectionName"></span></h1>
   </div>
-  <span id="decision" role="status"></span>
+  <div class="reviewState">
+   <span id="audition" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4M3 14h4v7H5a2 2 0 0 1-2-2zm18 0h-4v7h2a2 2 0 0 0 2-2z"/></svg><span></span></span>
+   <span id="decision" role="status"></span>
+  </div>
   <div id="arrows">
    <a id="prev" title="{{Previous section}}" aria-label="{{Previous section}}"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a>
    <a id="next" title="{{Next section}}" aria-label="{{Next section}}"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
@@ -25,7 +28,9 @@
   <button id="help" aria-label="{{Help}}" title="{{Help}}">?</button>
  </div>
  <div id="deck" hidden>
-   <output id="time" aria-live="off"></output>
+   <div class="clock"><output id="time" aria-live="off"></output>
+    <button id="compactPlay" aria-label="{{Play}}">▶</button>
+   </div>
   <section id="ab" aria-label="{{Versions}}"></section>
   <span id="monitor"></span>
   <div class="row panels">
@@ -40,7 +45,10 @@
  <div class="drawerHead"><b id="sectionTitle">{{Sections}}</b><form method="dialog"><button aria-label="{{Close sections}}">×</button></form></div>
  <nav aria-label="{{Sections}}"></nav>
 </dialog>
-<p id="loading" role="status">{{Loading audio…}}</p>
+<div id="loading" class="wrap" role="status">
+ <span>{{Loading audio…}}</span>
+ <button id="retry" hidden>{{Retry}}</button>
+</div>
 <div id="workspace" class="wrap"><main hidden>
  <!-- SCOPE -->
  <div class="playbackBar">
@@ -71,7 +79,7 @@
    <output id="clickRead" for="clickVolume"></output>
    <input id="clickVolume" aria-label="{{Metronome volume}}" type="range" min="-48" max="0" value="-6" step="1">
   </section>
-  <div id="level"><label for="volume">{{Vocals}}</label><input id="volume" type="range" min="-12" max="6" step="1" value="0"><output id="read"></output><span id="voice"></span></div>
+  <div id="level"><label for="volume">{{Vocals}}</label><output id="read" for="volume"></output><input id="volume" type="range" min="-12" max="6" step="1" value="0"><span id="voice"></span></div>
   <section id="focus"><button id="kit">{{Full kit}}</button></section>
   <details id="lanePicker"><summary>{{Visible waveforms}}</summary><section id="laneOptions"></section></details>
   <div id="status"></div>
@@ -82,11 +90,12 @@
   <details id="stepList"><summary>{{Edit points}}</summary><div id="steps"></div></details>
  </div>
  <div id="notes" class="panel" hidden>
+  <button id="mobileHelp">{{Help}}</button>
   <p id="context"></p><p id="note"></p><section id="cues"></section><small id="source"></small>
   <div id="records" hidden><b>{{Decision history}}</b><ol id="history"></ol><button id="export">{{Export decisions}}</button></div>
  </div>
 </dialog></div>
-<dialog id="guide"><div class="row"><b>{{Shortcuts}}</b><form method="dialog"><button aria-label="{{Close help}}">×</button></form></div>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="row"><b id="guideTitle">{{Shortcuts}}</b><form method="dialog"><button aria-label="{{Close help}}">×</button></form></div>
  <dl><dt>Space</dt><dd>{{Play or pause}}</dd><dt>← →</dt><dd>{{Change section}}</dd><dt>Shift + ← →</dt><dd>{{Find an edit}}</dd><dt>Esc</dt><dd>{{Close panel}}</dd></dl>
  <p>{{Drag across the waveform to zoom. Drag the overview to move the window. Zooming keeps your loop.}}</p>
  <p id="reviewHelp">{{Press a version letter to listen. Orange shows the original, blue the comparison. A check marks the approval. Revisit is independent. Export decisions from Details.}}</p>

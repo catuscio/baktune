@@ -260,6 +260,7 @@ const scope = (() => {
   }
   function draw() {
     if (!mounted || plot.clientWidth < 96) return;
+    requestPaint();
     clearHover();
     for (const id of ["stack", "wipe", "pair", "edges"]) {
       const el = $("#" + id);
@@ -495,7 +496,7 @@ const scope = (() => {
       refreshVersion();
       paint();
     }
-    if (!pair) $("#miniHead").style.left = (100 * t) / dur + "%";
+    if (!pair) miniHead.style.transform = "translateX(" + (overviewWidth * t) / dur + "px)";
     if (!pair && !gesture && !detached && playing && !between(t)) {
       center(t);
       selection = nearest(t);
@@ -516,7 +517,7 @@ const scope = (() => {
       }
     }
     needle.style.display = posX >= left && posX <= right ? "block" : "none";
-    needle.style.left = posX + "px";
+    needle.style.transform = "translateX(" + posX + "px)";
     needle.style.top = top + "px";
     needle.style.bottom = bottom + "px";
   }
@@ -712,7 +713,9 @@ const scope = (() => {
     });
     paint();
   }
+  let overviewWidth = 0;
   const mini = $("#mini"),
+    miniHead = $("#miniHead"),
     overview = $("#overview"),
     viewport = $("#viewport"),
     box = $("#boxZoom");
@@ -728,6 +731,7 @@ const scope = (() => {
     if (pair) return;
     const width = overview.clientWidth,
       dpr = devicePixelRatio || 1;
+    overviewWidth = width;
     const z = dur / span;
     scale.value = logRange ? (1000 * Math.log(z)) / logRange : 0;
     $("#factor").textContent = z.toFixed(1) + "×";
