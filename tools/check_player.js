@@ -59,9 +59,11 @@ async function checkPlayer(page) {
     try {
       test(document.documentElement.scrollWidth <= innerWidth, "horizontal overflow");
       test(box("#menu").left < box("#bars").left, "menu alignment");
+      const arrow = document.querySelector("#reset polygon");
+      test(arrow?.isPointInFill(new DOMPoint(15, 12)) && !arrow.isPointInFill(new DOMPoint(10, 6)), "restart arrow");
       test(box("#play").top > box("#mini").bottom, "play below overview");
       test(Math.abs(box("#play").left + box("#play").width / 2 - box("#plot").left - box("#plot").width / 2) < 2, "centered transport");
-      for (const token of ["a", "b", "lane1", "lane2", "lane3", "muted"]) {
+      for (const token of ["original", "edit", "lane1", "lane2", "lane3", "muted-foreground"]) {
         const value = getComputedStyle(document.documentElement).getPropertyValue("--" + token);
         test(/^#[0-9a-f]{6}$/i.test(value.trim()), "canvas color " + token);
       }

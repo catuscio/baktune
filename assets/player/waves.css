@@ -2,9 +2,9 @@
   position: relative;
   margin-top: 10px;
   overflow: hidden;
-  background: var(--well);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  background: var(--wave-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
 }
 #waves {
   display: block;
@@ -19,7 +19,7 @@
 #needle {
   position: absolute;
   width: 1.5px;
-  background: white;
+  background: var(--foreground);
   top: 0;
   bottom: 0;
   pointer-events: none;
@@ -31,27 +31,27 @@
   top: 0;
   left: -4px;
   border: 5px solid transparent;
-  border-top-color: white;
+  border-top-color: var(--foreground);
 }
 #legend {
   gap: 14px;
   font-size: 12px;
   margin: 6px 0;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 #legend span:last-child {
   margin-left: auto;
 }
 .edited {
-  color: var(--b);
+  color: var(--edit);
 }
 .amber {
-  color: var(--a);
+  color: var(--original);
 }
 #hit {
-  background: var(--well);
-  border-radius: 8px;
-  color: var(--text);
+  background: var(--wave-surface);
+  border-radius: var(--radius-md);
+  color: var(--foreground);
   padding: 9px 12px;
   gap: 6px 14px;
   font-size: 13px;
@@ -77,11 +77,11 @@
   font-variant-numeric: tabular-nums;
 }
 #compare .row span:nth-child(2) {
-  background: var(--control);
+  background: var(--secondary);
   border-radius: 5px;
 }
 #compare .row:first-child {
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 #hoverBox {
@@ -90,10 +90,10 @@
   pointer-events: none;
   padding: 7px 10px;
   border: 1px solid var(--bar);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 5px 16px #0008;
-  color: white;
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  box-shadow: var(--shadow);
+  color: var(--popover-foreground);
   line-height: 1.6;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -112,19 +112,19 @@
   width: 2px;
 }
 #marks i:first-child {
-  background: var(--a);
+  background: var(--original);
 }
 #marks i:nth-child(2) {
-  background: var(--b);
+  background: var(--edit);
 }
 #marks i:nth-child(3) {
-  background: color-mix(in srgb, var(--b) 16%, transparent);
+  background: color-mix(in srgb, var(--edit) 16%, transparent);
 }
 #blade {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: #fff;
+  background: var(--foreground);
   width: 2px;
   pointer-events: none;
   z-index: var(--z-local);
@@ -134,8 +134,8 @@
   content: "◀ ▶";
   top: 45%;
   left: -17px;
-  background: white;
-  color: var(--well);
+  background: var(--foreground);
+  color: var(--wave-surface);
   font-weight: 800;
   font-size: 11px;
   border-radius: 20px;
@@ -144,7 +144,7 @@
   text-align: center;
 }
 #blade:focus-visible:after {
-  outline: 3px solid var(--b);
+  outline: 3px solid var(--ring);
 }
 #hitActions {
   margin: 7px 0;
@@ -161,19 +161,19 @@
   display: none;
 }
 #compare .row span {
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 13px;
 }
 #compare .row .touch {
-  outline: 1px solid var(--b);
-  background: var(--selected);
+  outline: 1px solid var(--edit);
+  background: var(--accent);
 }
 #compare .row .touch i {
   font-style: normal;
 }
 #compare .row span em {
   font: 500 11px system-ui;
-  color: var(--muted);
+  color: var(--muted-foreground);
   margin-left: 5px;
 }
 #compare .row:not(:first-child) span {
@@ -181,7 +181,7 @@
   cursor: pointer;
 }
 #compare .row:not(:first-child) span:hover {
-  background: var(--hover);
+  background: var(--accent);
 }
 #plot #waves {
   touch-action: pan-y;
@@ -194,8 +194,8 @@
   height: 52px;
   position: relative;
   overflow: hidden;
-  border-radius: 6px;
-  background: var(--well);
+  border-radius: var(--radius-sm);
+  background: var(--wave-surface);
   touch-action: none;
   user-select: none;
   cursor: crosshair;
@@ -215,10 +215,10 @@
 }
 #viewport,
 #boxZoom {
-  background: color-mix(in srgb, var(--b) 5%, transparent);
+  background: color-mix(in srgb, var(--edit) 5%, transparent);
   border: 1px solid var(--bar);
   border-radius: 4px;
-  box-shadow: 0 0 0 2000px #08090bbd;
+  box-shadow: 0 0 0 2000px var(--wave-mask);
 }
 #viewport:after,
 #viewport:before {
@@ -227,7 +227,7 @@
   top: 32%;
   height: 36%;
   width: 3px;
-  background: var(--b);
+  background: var(--edit);
   border-radius: 2px;
 }
 #viewport:after {
@@ -238,10 +238,10 @@
 }
 #miniHead {
   width: 2px;
-  background: white;
+  background: var(--foreground);
 }
 #boxZoom {
-  background: color-mix(in srgb, var(--b) 16%, transparent);
+  background: color-mix(in srgb, var(--edit) 16%, transparent);
 }
 #plot {
   user-select: none;

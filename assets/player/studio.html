@@ -10,7 +10,7 @@
 <header id="topbar">
  <div class="wrap">
  <div class="row heading">
-  <button id="menu" aria-haspopup="dialog" aria-controls="sections" aria-expanded="false" aria-label="{{Sections}}" title="{{Sections}}">
+  <button id="menu" data-variant="outline" aria-haspopup="dialog" aria-controls="sections" aria-expanded="false" aria-label="{{Sections}}" title="{{Sections}}">
    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg><span></span>
   </button>
   <div class="identity">
@@ -22,64 +22,64 @@
    <span id="decision" role="status"></span>
   </div>
   <div id="arrows">
-   <a id="prev" title="{{Previous section}}" aria-label="{{Previous section}}"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a>
-   <a id="next" title="{{Next section}}" aria-label="{{Next section}}"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+   <a id="prev" data-variant="ghost" title="{{Previous section}}" aria-label="{{Previous section}}"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a>
+   <a id="next" data-variant="ghost" title="{{Next section}}" aria-label="{{Next section}}"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
   </div>
-  <button id="help" aria-label="{{Help}}" title="{{Help}}">?</button>
+  <button id="help" data-variant="ghost" aria-label="{{Help}}" title="{{Help}}">?</button>
  </div>
  <div id="deck" hidden>
    <div class="clock"><output id="time" aria-live="off"></output>
-    <button id="compactPlay" aria-label="{{Play}}">▶</button>
+    <button id="compactPlay" data-variant="default" aria-label="{{Play}}">▶</button>
    </div>
-  <section id="ab" aria-label="{{Versions}}"></section>
+  <section class="segments" id="ab" aria-label="{{Versions}}"></section>
   <span id="monitor"></span>
   <div class="row panels">
-   <button data-panel="mixer" aria-label="{{Mixer}}" title="{{Mixer}}"><svg viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h8m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg><span>{{Mixer}}</span></button>
-   <button data-panel="inspector" aria-label="{{Hits}}" title="{{Hits}}"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg><span>{{Hits}}</span></button>
-   <button data-panel="notes" aria-label="{{Details}}" title="{{Details}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg><span>{{Details}}</span></button>
+   <button data-variant="ghost" data-panel="mixer" aria-label="{{Mixer}}" title="{{Mixer}}"><svg viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h8m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg><span>{{Mixer}}</span></button>
+   <button data-variant="ghost" data-panel="inspector" aria-label="{{Hits}}" title="{{Hits}}"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg><span>{{Hits}}</span></button>
+   <button data-variant="ghost" data-panel="notes" aria-label="{{Details}}" title="{{Details}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg><span>{{Details}}</span></button>
   </div>
  </div>
  </div>
 </header>
 <dialog id="sections" aria-labelledby="sectionTitle">
- <div class="drawerHead"><b id="sectionTitle">{{Sections}}</b><form method="dialog"><button aria-label="{{Close sections}}">×</button></form></div>
+ <div class="drawerHead"><b id="sectionTitle">{{Sections}}</b><form method="dialog"><button data-variant="ghost" aria-label="{{Close sections}}">×</button></form></div>
  <nav aria-label="{{Sections}}"></nav>
 </dialog>
 <div id="loading" class="wrap" role="status">
  <span>{{Loading audio…}}</span>
- <button id="retry" hidden>{{Retry}}</button>
+ <button id="retry" data-variant="default" hidden>{{Retry}}</button>
 </div>
 <div id="workspace" class="wrap"><main hidden>
  <!-- SCOPE -->
  <div class="playbackBar">
   <section id="transport" aria-label="{{Playback}}">
-   <button id="reset" title="{{Restart}}" aria-label="{{Restart}}"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 8 12l11-7Z"/></svg></button>
-   <button id="play" title="{{Play}}" aria-label="{{Play}}"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></svg></button>
-   <button id="loop" class="on" aria-pressed="true" title="{{Loop}}" aria-label="{{Loop}}"><svg viewBox="0 0 24 24"><path d="M3 11V9a4 4 0 0 1 4-4h13m-3-3 3 3-3 3m4 5v2a4 4 0 0 1-4 4H4m3 3-3-3 3-3"/></svg></button>
+   <button id="reset" data-variant="ghost" title="{{Restart}}" aria-label="{{Restart}}"><svg viewBox="0 0 24 24"><path d="M5 5v14"/><polygon fill="currentColor" points="19,5 9,12 19,19"/></svg></button>
+   <button id="play" data-variant="default" title="{{Play}}" aria-label="{{Play}}"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></svg></button>
+   <button id="loop" data-variant="ghost" class="on" aria-pressed="true" title="{{Loop}}" aria-label="{{Loop}}"><svg viewBox="0 0 24 24"><path d="M3 11V9a4 4 0 0 1 4-4h13m-3-3 3 3-3 3m4 5v2a4 4 0 0 1-4 4H4m3 3-3-3 3-3"/></svg></button>
   </section>
  <section id="review" hidden>
   <small id="progress"></small>
   <small id="unknown" hidden>{{Check the previous approval}}</small>
   <small id="saveError" role="alert" hidden>{{Could not save. Check browser storage.}}</small>
   <div class="row decisions">
-   <button id="flag">{{Revisit}}</button>
-   <button id="recall" hidden></button>
-   <button id="done">{{Approve}}</button>
+   <button id="flag" data-variant="ghost">{{Revisit}}</button>
+   <button id="recall" data-variant="outline" hidden></button>
+   <button id="done" data-variant="default">{{Approve}}</button>
   </div>
  </section>
  </div>
 </main>
 <dialog id="drawer" aria-labelledby="panelTitle">
- <div class="drawerHead"><div><b id="panelTitle"></b><small id="toolContext"></small></div><small id="toolVersion"></small><button id="toolPlay" aria-label="{{Play}}">▶</button><button id="closePanel" aria-label="{{Close tools}}">×</button></div>
- <div id="mobileTabs"></div>
+ <div class="drawerHead"><div><b id="panelTitle"></b><small id="toolContext"></small></div><small id="toolVersion"></small><button id="toolPlay" data-variant="ghost" aria-label="{{Play}}">▶</button><button id="closePanel" data-variant="ghost" aria-label="{{Close tools}}">×</button></div>
+ <div class="segments" id="mobileTabs"></div>
  <div id="mixer" class="panel" hidden>
   <section id="parts"><button id="solo">{{Drums only}}</button></section>
   <section id="clickStrip" aria-label="{{Metronome}}">
    <button id="clickToggle" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 21 9 3h6l5 18H4Zm8-5 8-12M8 16h8"/></svg>{{Metronome}}</button>
    <output id="clickRead" for="clickVolume"></output>
-   <input id="clickVolume" aria-label="{{Metronome volume}}" type="range" min="-48" max="0" value="-6" step="1">
+   <span class="slider"><input id="clickVolume" aria-label="{{Metronome volume}}" type="range" min="-48" max="0" value="-6" step="1"></span>
   </section>
-  <div id="level"><label for="volume">{{Vocals}}</label><output id="read" for="volume"></output><input id="volume" type="range" min="-12" max="6" step="1" value="0"><span id="voice"></span></div>
+  <div id="level"><label for="volume">{{Vocals}}</label><output id="read" for="volume"></output><span class="slider"><input id="volume" type="range" min="-12" max="6" step="1" value="0"></span><span id="voice"></span></div>
   <section id="focus"><button id="kit">{{Full kit}}</button></section>
   <details id="lanePicker"><summary>{{Visible waveforms}}</summary><section id="laneOptions"></section></details>
   <div id="status"></div>
@@ -95,7 +95,7 @@
   <div id="records" hidden><b>{{Decision history}}</b><ol id="history"></ol><button id="export">{{Export decisions}}</button></div>
  </div>
 </dialog></div>
-<dialog id="guide" aria-labelledby="guideTitle"><div class="row"><b id="guideTitle">{{Shortcuts}}</b><form method="dialog"><button aria-label="{{Close help}}">×</button></form></div>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="row"><b id="guideTitle">{{Shortcuts}}</b><form method="dialog"><button data-variant="ghost" aria-label="{{Close help}}">×</button></form></div>
  <dl><dt>Space</dt><dd>{{Play or pause}}</dd><dt>← →</dt><dd>{{Change section}}</dd><dt>Shift + ← →</dt><dd>{{Find an edit}}</dd><dt>Esc</dt><dd>{{Close panel}}</dd></dl>
  <p>{{Drag across the waveform to zoom. Drag the overview to move the window. Zooming keeps your loop.}}</p>
  <p id="reviewHelp">{{Press a version letter to listen. Orange shows the original, blue the comparison. A check marks the approval. Revisit is independent. Export decisions from Details.}}</p>

@@ -81,9 +81,8 @@ def render(
     )
     shell = read("studio.html").replace("<!-- SCOPE -->", read("waves.html"))
     shell = re.sub(r"\{\{([^}]+)\}\}", localize, shell)
-    return shell.replace("/* CSS */", read("studio.css") + read("waves.css")).replace(
-        "/* ENGINE */", config + engine
-    )
+    css = "\n".join(read(name) for name in ("theme.css", "studio.css", "waves.css"))
+    return shell.replace("/* CSS */", css).replace("/* ENGINE */", config + engine)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,9 @@
 const $ = (s) => document.querySelector(s);
 const tr = (key) => localeStrings[key] ?? key;
+function paintSlider(input) {
+  const ratio = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min));
+  input.parentElement.style.setProperty("--fill", ratio * 100 + "%");
+}
 const ko = project.locale === "ko";
 const barText = (v) => (ko ? v + "마디" : "Bar " + v);
 const barRange = (v) => (/^-?\d+$/.test(v) ? barText(v) : ko ? v + "마디" : "Bars " + v);
@@ -669,6 +673,8 @@ async function init() {
             : active.length
               ? tr("Orange marks vocal bars")
               : "";
+    paintSlider(vol);
+    paintSlider(clickVolume);
     const clickDb = Number(clickVolume.value);
     const clickGain = clickOn ? 10 ** (clickDb / 20) : 0;
     clickToggle.classList.toggle("on", clickOn);

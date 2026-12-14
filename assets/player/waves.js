@@ -6,9 +6,9 @@ const scope = (() => {
     scale = $("#scale");
   const styles = getComputedStyle(document.documentElement);
   const color = (name) => styles.getPropertyValue("--" + name).trim();
-  const amber = color("a"),
-    edited = color("b"),
-    muted = color("muted"),
+  const amber = color("original"),
+    edited = color("edit"),
+    muted = color("muted-foreground"),
     gridLine = color("grid"),
     beatLine = color("beat"),
     barLine = color("bar"),
@@ -734,6 +734,7 @@ const scope = (() => {
     overviewWidth = width;
     const z = dur / span;
     scale.value = logRange ? (1000 * Math.log(z)) / logRange : 0;
+    paintSlider(scale);
     $("#factor").textContent = z.toFixed(1) + "×";
     scale.setAttribute("aria-valuetext", z.toFixed(1) + "×");
     $("#minus").disabled = span >= dur;

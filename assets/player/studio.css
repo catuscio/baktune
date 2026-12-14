@@ -1,36 +1,7 @@
 :root {
-  color-scheme: dark;
-  --bg: #17181b;
-  --surface: #1e2024;
-  --control: #2a2d33;
-  --hover: #353941;
-  --line: #34373f;
-  --well: #101114;
-  --text: #f1f2f4;
-  --muted: #a9afba;
-  --a: #ffb36c;
-  --b: #8abfff;
-  --selected: #24364e;
-  --grid: #24272d;
-  --beat: #363b45;
-  --bar: #555e6d;
-  --lane1: #aab3c6;
-  --lane2: #8faeb6;
-  --lane3: #b3aabc;
-  --r: 6px;
-  --gap: 8px;
-  --pad: clamp(12px, 2vw, 24px);
-  --shadow: 0 12px 32px #0005;
   --rail: 330px;
   --width: 1160px;
   --head: 150px;
-  --z-local: 2;
-  --z-tip: 3;
-  --z-toolbar: 4;
-  --z-header: 5;
-  --track: #798393;
-  --original-bg: #422f22;
-  --approved: #91d5ad;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-x: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
@@ -45,8 +16,8 @@ body {
   margin: 0;
   padding-inline: var(--safe-x);
   padding-bottom: var(--safe-bottom);
-  background: var(--bg);
-  color: var(--text);
+  background: var(--background);
+  color: var(--foreground);
   font: 14px/1.5 system-ui;
   word-break: keep-all;
   font-variant-numeric: tabular-nums;
@@ -72,97 +43,137 @@ section,
   gap: var(--gap);
   flex-wrap: wrap;
 }
-button,
-a,
-summary {
-  background: var(--control);
-  border: 0;
-  color: inherit;
-  font: 550 13px system-ui;
-  border-radius: var(--r);
+/* Button variants share focus, sizing and pressed states. */
+button, a, summary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--gap);
-  min-height: 38px;
+  min-height: var(--control-height);
   padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font: 500 13px system-ui;
   cursor: pointer;
   text-decoration: none;
 }
-button:hover,
-a:hover,
-summary:hover {
-  background: var(--hover);
+[data-variant="ghost"] {
+  background: transparent;
+  color: var(--muted-foreground);
 }
-button:active {
-  filter: brightness(0.92);
+[data-variant="outline"], #mixer button, #drawer summary {
+  background: transparent;
+  border-color: var(--input);
+  color: var(--foreground);
 }
-.on {
-  color: var(--b);
-  background: var(--selected);
+:is(button, a, summary):hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
-button.on:hover {
-  filter: brightness(1.15);
+:is(button, a).on, #mixer button.on {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: var(--input);
 }
-#play {
-  background: var(--text);
-  color: var(--well);
+[data-variant="default"]:not(.on) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: var(--shadow-sm);
 }
-#play:hover {
-  background: white;
+[data-variant="default"]:hover:not(.on):not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 90%, var(--background));
+  color: var(--primary-foreground);
 }
-#A.on, #flag.on {
-  background: var(--original-bg);
-  color: var(--a);
-}
-#done:not(:disabled):not(.on) {
-  background: var(--b);
-  color: var(--well);
-}
-#done:hover {
-  filter: brightness(1.08);
+button:active:not(:disabled) {
+  filter: brightness(0.9);
 }
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: default;
 }
 :focus-visible {
-  outline: 2px solid var(--b);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-input {
-  accent-color: var(--b);
-  cursor: pointer;
+.segments {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--muted);
+  border-radius: var(--radius-lg);
+}
+.segments button {
+  background: transparent;
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+  min-height: 30px;
+}
+.segments button.on {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  box-shadow: var(--shadow-sm);
+}
+.viewModes:has(#stack[hidden]) {
+  display: none;
+}
+.slider {
+  display: grid;
+  align-items: center;
+  position: relative;
+  height: 28px;
+  min-width: 0;
+}
+.slider::before, .slider::after {
+  content: "";
+  position: absolute;
+  height: 5px;
+  border-radius: var(--radius-sm);
+  background: var(--input);
+  width: 100%;
+  pointer-events: none;
+}
+.slider::after {
+  background: var(--primary);
+  width: var(--fill, 0%);
+}
+.slider:has(:disabled) {
+  opacity: 0.5;
 }
 input[type="range"] {
+  position: relative;
+  z-index: var(--z-local);
   appearance: none;
-  height: 28px;
+  width: 100%;
+  margin: 0;
+  height: 100%;
   background: transparent;
-}
-input[type="range"]::-webkit-slider-runnable-track {
-  height: 3px;
-  background: var(--track);
-}
-input[type="range"]::-moz-range-track {
-  height: 3px;
-  background: var(--track);
+  cursor: pointer;
+  accent-color: var(--primary);
 }
 input[type="range"]::-webkit-slider-thumb {
   appearance: none;
-  margin-top: -5px;
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
-  background: var(--text);
+  border: 2px solid var(--primary);
+  background: var(--background);
+  box-shadow: var(--shadow-sm);
 }
 input[type="range"]::-moz-range-thumb {
-  background: var(--text);
-  border: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  background: var(--background);
 }
+
 svg {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   stroke: currentColor;
   fill: none;
   stroke-width: 1.8;
@@ -177,7 +188,7 @@ small,
 #voice,
 .eyebrow,
 #legend {
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 #loading {
@@ -189,8 +200,8 @@ small,
 #loading:has(#retry[hidden])::before,
 #loading:has(#retry[hidden])::after {
   content: "";
-  background: var(--surface);
-  border-radius: var(--r);
+  background: var(--card);
+  border-radius: var(--radius-md);
   width: 100%;
   height: 52px;
 }
@@ -200,10 +211,10 @@ small,
 #topbar {
   position: sticky;
   top: 0;
-  background: var(--bg);
+  background: var(--background);
   padding-top: var(--safe-top);
   z-index: var(--z-header);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .heading {
   padding: 16px 0 10px;
@@ -213,15 +224,10 @@ small,
 #menu {
   min-height: 46px;
   padding-inline: 14px;
-  background: var(--surface);
   font:
     600 13px ui-monospace,
     monospace;
   white-space: nowrap;
-  border: 1px solid var(--line);
-}
-#menu:hover {
-  background: var(--hover);
 }
 
 .identity {
@@ -252,7 +258,7 @@ h1 {
 #sectionName {
   font-size: 0.85em;
   font-weight: 500;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .reviewState {
   display: grid;
@@ -265,10 +271,10 @@ h1 {
   font-weight: 650;
   font-size: 13px;
   white-space: nowrap;
-  color: var(--b);
+  color: var(--edit);
 }
 #audition.amber {
-  color: var(--a);
+  color: var(--original);
 }
 #audition svg {
   width: 15px;
@@ -277,13 +283,13 @@ h1 {
 #decision {
   font-size: 13px;
   white-space: nowrap;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 #decision.ready {
   color: var(--approved);
 }
 #decision.warn {
-  color: var(--a);
+  color: var(--original);
 }
 #arrows {
   gap: 3px;
@@ -296,30 +302,7 @@ h1 {
   width: 38px;
   padding: 0;
 }
-#arrows a,
-#help,
-.panels button,
-#tools button,
-#transport button:not(#play),
-#flag,
-.drawerHead button {
-  background: transparent;
-  color: var(--muted);
-}
-:is(#arrows a, #help, .panels button, #tools button, #transport button:not(#play), #flag, .drawerHead button):hover:not(:disabled):not(.on) {
-  background: var(--control);
-  color: var(--text);
-}
-#tools button.on {
-  background: var(--hover);
-  color: var(--text);
-  box-shadow: inset 0 -2px var(--muted);
-}
-.panels button.on, #transport #loop.on {
-  color: var(--b);
-  background: var(--selected);
-}
-#loop.on, .panels button.on, #flag.on {
+#loop.on, #flag.on {
   box-shadow: inset 0 -2px currentColor;
 }
 #help {
@@ -348,6 +331,10 @@ h1 {
   width: 54px;
   height: 54px;
 }
+#transport svg {
+  width: 20px;
+  height: 20px;
+}
 #play svg {
   fill: currentColor;
 }
@@ -369,31 +356,30 @@ h1 {
 }
 #time span {
   display: block;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font: 500 12px/1.5 system-ui;
 }
 #ab {
-  padding: 7px 5px;
+  padding: 6px;
   flex-wrap: nowrap;
   overflow: auto;
   justify-self: start;
   max-width: 100%;
   scrollbar-width: thin;
-  gap: 5px;
+  scrollbar-color: var(--input) transparent;
 }
 #ab button {
   white-space: nowrap;
   flex: none;
   max-width: 200px;
   padding-inline: 12px;
-  min-height: 40px;
-}
-#ab button:not(.on):not(:hover) {
-  background: var(--control);
-  color: var(--muted);
+  min-height: 32px;
 }
 #ab button.on {
-  box-shadow: inset 0 -2px currentColor;
+  color: var(--edit);
+}
+#ab #A.on {
+  color: var(--original);
 }
 #ab button span {
   white-space: nowrap;
@@ -411,16 +397,16 @@ h1 {
   font-size: 11px;
   line-height: 15px;
   width: 15px;
-  color: var(--well);
+  color: var(--wave-surface);
   background: var(--approved);
-  box-shadow: 0 0 0 2px var(--bg);
+  box-shadow: 0 0 0 2px var(--background);
   border-radius: 50%;
 }
 #ab.many button:not(.on) span {
   display: none;
 }
 #monitor {
-  color: var(--a);
+  color: var(--original);
   max-width: 135px;
 }
 .panels {
@@ -442,14 +428,14 @@ h1 {
   min-width: 38px;
   padding: 0 9px;
 }
-#scale {
+#zoomTools .slider {
   width: clamp(80px, 12vw, 160px);
 }
 #factor {
   min-width: 48px;
   text-align: right;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 #timeline {
   margin-top: 12px;
@@ -466,7 +452,7 @@ h1 {
   margin-top: 18px;
 }
 #review {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
   padding-top: 14px;
   margin-top: 16px;
   justify-content: flex-end;
@@ -501,17 +487,12 @@ h1 {
     text-align: right;
   }
 }
-#recall {
-  color: var(--b);
-  background: transparent;
-  border: 1px solid var(--line);
+
+#unknown {
+  color: var(--original);
 }
-#recall:hover {
-  background: var(--hover);
-}
-#unknown,
 #saveError {
-  color: var(--a);
+  color: var(--destructive);
 }
 summary {
   list-style: none;
@@ -535,17 +516,17 @@ main {
   container-type: inline-size;
 }
 dialog {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: var(--radius-lg);
   padding: var(--pad);
   min-width: 0;
   width: min(92vw, 480px);
-  color: inherit;
+  color: var(--card-foreground);
   box-shadow: var(--shadow);
 }
 dialog::backdrop {
-  background: #0009;
+  background: var(--overlay);
 }
 #guide dl {
   display: grid;
@@ -553,10 +534,10 @@ dialog::backdrop {
   gap: 10px;
 }
 #guide dt {
-  color: var(--b);
+  color: var(--foreground);
 }
 #guide p {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 #guide form,
 .drawerHead form {
@@ -582,8 +563,10 @@ body.docked {
 .docked #workspace {
   grid-template-columns: minmax(0, 1fr) var(--rail);
 }
-#drawer,
-#sections {
+#drawer, #sections {
+  color: var(--sidebar-foreground);
+  background: var(--sidebar);
+  border-color: var(--sidebar-border);
   padding: 0;
   width: min(var(--rail), 93vw);
   overflow-y: auto;
@@ -621,8 +604,8 @@ body.docked {
   padding: 14px 16px;
   position: sticky;
   top: 0;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--sidebar-border);
   font-size: 16px;
   z-index: var(--z-local);
 }
@@ -641,12 +624,12 @@ nav a {
 }
 nav a span,
 nav small {
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 nav a.on {
-  background: var(--selected);
-  color: var(--b);
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
 }
 nav a.on > * {
   color: inherit;
@@ -658,7 +641,7 @@ nav strong {
   display: block;
   font-size: 12px;
   font-weight: 450;
-  color: var(--muted);
+  color: var(--muted-foreground);
   overflow-wrap: anywhere;
 }
 #note {
@@ -676,13 +659,13 @@ nav strong {
   padding-left: 20px;
   max-height: 180px;
   overflow: auto;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 #steps {
   display: grid;
   gap: 8px;
   margin-top: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 #source {
   display: block;
@@ -698,7 +681,7 @@ nav strong {
   display: grid;
   grid-template-columns: 1fr auto;
   padding-top: 14px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 #mixer button[aria-pressed] {
   justify-content: start;
@@ -710,7 +693,7 @@ nav strong {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--muted-foreground);
 }
 #mixer button[aria-pressed="true"]::before {
   border-color: currentColor;
@@ -721,20 +704,17 @@ nav strong {
 }
 #clickRead, #read {
   font: 600 13px ui-monospace, monospace;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
-#clickVolume, #drawer #level input, #voice {
+#mixer .slider, #voice {
   grid-column: 1 / -1;
   width: 100%;
   margin: 0;
   height: 28px;
 }
 #drawer #level {
-  border-block: 1px solid var(--line);
+  border-block: 1px solid var(--border);
   padding: 16px 0;
-}
-#drawer #level input {
-  min-width: 0;
 }
 #voice {
   height: auto;
@@ -773,7 +753,8 @@ nav strong {
   display: flex;
   justify-content: center;
   gap: 4px;
-  padding: 12px 4px 0;
+  margin: 12px 12px 0;
+  padding: 4px;
 }
 #mobileTabs button {
   font-size: 12px;
@@ -843,9 +824,7 @@ nav strong {
   #deck {
     padding-bottom: 8px;
   }
-  #ab {
-    justify-self: stretch;
-  }
+
   #zoomTools {
     margin-left: auto;
   }
@@ -890,7 +869,7 @@ nav strong {
     width: 100%;
     justify-content: center;
   }
-  #scale {
+  #zoomTools .slider {
     flex: 1;
     min-width: 36px;
     max-width: 240px;
@@ -981,14 +960,14 @@ nav strong {
 }
 #drawer:modal #toolVersion {
   display: block;
-  color: var(--b);
+  color: var(--foreground);
   margin-left: auto;
 }
 #drawer:modal #toolPlay {
   display: inline-flex;
   font-size: 14px;
   flex: none;
-  color: var(--b);
+  color: var(--foreground);
 }
 #drawer:modal .drawerHead {
   gap: 6px;
@@ -1013,8 +992,8 @@ nav strong {
   #ab {
     padding: 6px 4px;
   }
-  #ab button {
-    min-height: 44px;
+  #ab button, .viewModes button {
+    min-height: 40px;
   }
   #monitor:empty {
     display: none;
@@ -1035,7 +1014,7 @@ nav strong {
   .playbackBar {
     position: sticky;
     bottom: 0;
-    background: var(--bg);
+    background: var(--background);
     padding-block: 8px max(8px, var(--safe-bottom));
     z-index: var(--z-toolbar);
   }
@@ -1059,7 +1038,7 @@ nav strong {
   #ab {
     padding-block: 6px 4px;
   }
-  #ab button, #deck button, .heading :is(a, button) {
+  #ab button, .viewModes button, #deck button, .heading :is(a, button) {
     min-height: 36px;
   }
   #workspace, #timeline {
@@ -1084,7 +1063,7 @@ nav strong {
       position: sticky;
       bottom: 0;
       padding-block: 6px max(6px, var(--safe-bottom));
-      background: var(--bg);
+      background: var(--background);
       z-index: var(--z-toolbar);
     }
   }
@@ -1097,8 +1076,7 @@ nav strong {
     display: inline-flex;
     height: 36px;
     min-height: 36px;
-    color: var(--well);
-    background: var(--text);
+
     border-radius: 50%;
     min-width: 36px;
     width: 36px;
@@ -1147,6 +1125,9 @@ nav strong {
   button:focus-visible, a:focus-visible {
     outline: 2px solid ButtonText;
     outline-offset: 1px;
+  }
+  .slider::before, .slider::after {
+    display: none;
   }
   input[type="range"] {
     appearance: auto;

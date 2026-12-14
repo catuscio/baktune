@@ -1,0 +1,54 @@
+/* shadcn/ui semantic pairs, adapted for an offline Zinc workspace. */
+:root {
+  color-scheme: dark;
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #18181b;
+  --card-foreground: var(--foreground);
+  --popover: #202024;
+  --popover-foreground: var(--foreground);
+  --primary: #f4f4f5;
+  --primary-foreground: #18181b;
+  --secondary: #27272a;
+  --secondary-foreground: #f4f4f5;
+  --muted: #1c1c1f;
+  --muted-foreground: #a1a1aa;
+  --accent: #323236;
+  --accent-foreground: #fafafa;
+  --destructive: #fca5a5;
+  --overlay: #0009;
+  --border: #29292e;
+  --input: #414146;
+  --ring: #d4d4d8;
+  --sidebar: #121214;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: var(--secondary);
+  --sidebar-accent-foreground: var(--secondary-foreground);
+  --sidebar-border: var(--border);
+  --radius: 10px;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --shadow-sm: 0 1px 3px #0003;
+  --shadow: 0 8px 24px #0005;
+  --control-height: 36px;
+  --gap: 8px;
+  --pad: clamp(12px, 2vw, 24px);
+  --z-local: 2;
+  --z-tip: 3;
+  --z-toolbar: 4;
+  --z-header: 5;
+
+  /* Canvas colors must resolve to six hex digits for alpha compositing. */
+  --wave-mask: #09090bbd;
+  --wave-surface: #101013;
+  --original: #ffb36c;
+  --edit: #8abfff;
+  --approved: #91d5ad;
+  --grid: #202024;
+  --beat: #343439;
+  --bar: #56565e;
+  --lane1: #aab3c6;
+  --lane2: #8faeb6;
+  --lane3: #b3aabc;
+}

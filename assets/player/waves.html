@@ -1,10 +1,10 @@
 <div id="scope">
  <section id="tools">
-  <button id="stack" class="on">{{Overlay}}</button>
-  <button id="wipe">{{Swipe}}</button><button id="pair"></button>
+  <div class="segments viewModes"><button id="stack" class="on">{{Overlay}}</button>
+  <button id="wipe">{{Swipe}}</button></div><button id="pair"></button>
   <div id="zoomTools">
-   <button id="resetView" title="{{Entire section}}">{{Fit}}</button>
-   <button id="minus" aria-label="{{Zoom out}}">−</button><input id="scale" aria-label="{{Horizontal zoom}}" type="range" min="0" max="1000" value="0"><button id="plus" aria-label="{{Zoom in}}">＋</button>
+   <button data-variant="ghost" id="resetView" title="{{Entire section}}">{{Fit}}</button>
+   <button data-variant="ghost" id="minus" aria-label="{{Zoom out}}">−</button><span class="slider"><input id="scale" aria-label="{{Horizontal zoom}}" type="range" min="0" max="1000" value="0"></span><button data-variant="ghost" id="plus" aria-label="{{Zoom in}}">＋</button>
    <b id="factor"></b>
   </div>
  </section>

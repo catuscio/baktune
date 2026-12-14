@@ -14,11 +14,21 @@ The player should answer three questions at a glance. Where am I in the song? Wh
 
 Pin the header and monitor strip together. Keep a single draggable comparison boundary on the waveform. Keep the review range fixed while the clock follows contextual bars. Keep trigger and panel on the same side. At desktop widths, dock tools to the right without covering the waveform. On narrow screens show a modal drawer with section context and playback. Esc and backdrop clicks close it. Restore focus to the trigger.
 
-The selected audio has an underlined button and a persistent listening label. Approval has a check and a version-specific action. The two states can differ. A never changes the comparison target until a different edit is selected. Show long version lists as a horizontally scrollable strip and reveal the selection on a version change or resize. Let a listener scroll away to browse without changing the listening label. Final mode displays one drum waveform and a final label. Suppress approval, variant and swipe controls there.
+The selected audio has a raised segment and a persistent listening label. Approval has a check and a version-specific action. The two states can differ. A never changes the comparison target until a different edit is selected. Show long version lists as a horizontally scrollable strip and reveal the selection on a version change or resize. Let a listener scroll away to browse without changing the listening label. Final mode displays one drum waveform and a final label. Suppress approval, variant and swipe controls there.
 
 ## Visual system
 
-Use the CSS tokens in `studio.css`. Keep the workspace flat and reserve raised surfaces for drawers. Center transport between progress and decisions when space permits. Use amber for A and blue for every comparison, including alternatives. Keep the play button white. Draw backing lanes in muted steel tones. The canvas reads six-digit hex tokens directly, appending alpha for overlays. Show unchanged hit labels only on selection or in Hits. Use both text and shape for status. Keep body copy at 14 px, button labels at 13 px and supporting data at 12 px. Use tabular numerals and a monospaced playback clock. Use visible focus rings, descriptive names and reduced-motion support.
+Use the [shadcn/ui theming convention](https://ui.shadcn.com/docs/theming) with the Zinc dark palette in `theme.css`. The builder inlines this sheet before layout and waveform styles. The player uses native HTML controls with no runtime theme or framework dependency.
+
+| Component | Tokens and states |
+| --- | --- |
+| Button | Use `data-variant="default"` for Play and Approve, `outline` for secondary actions and `ghost` for toolbar icons. Unmarked buttons use the secondary pair. |
+| Toggle group | Use `.segments` with pressed buttons for version and view selection. Keep keyboard focus visible with `--ring`. |
+| Slider | Wrap a native range in `.slider`. Call `paintSlider` after setting its value, including changes from the keyboard or stored preferences. |
+| Dialog and sheet | Use card colors for help, sidebar colors for navigation and tools, and popover colors for floating hit details. |
+| Audio | Reserve `--original`, `--edit` and `--approved` for the recording, comparison and confirmed choice. |
+
+Keep surface and foreground tokens paired. Derive corner sizes from `--radius` and keep audio geometry independent of control sizing. Keep the workspace flat and reserve raised surfaces for drawers. Center transport between progress and decisions when space permits. Use amber for A and blue for every comparison, including alternatives. Keep the play button white. Draw backing lanes in muted steel tones. The canvas reads six-digit hex tokens directly, appending alpha for overlays. Show unchanged hit labels only on selection or in Hits. Use both text and shape for status. Keep body copy at 14 px, button labels at 13 px and supporting data at 12 px. Use tabular numerals and a monospaced playback clock. Use visible focus rings, descriptive names and reduced-motion support.
 
 Show up to three backing lanes by default. A hidden waveform can still be audible. Keep playback selection independent of zoom, lane visibility and approval. Fix the scale across the two drum versions. Scale backing lanes independently for timing review, never for judging their relative volume. The mini-map follows the current comparison. A vertical white line shows transport position.
 
