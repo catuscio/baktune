@@ -43,6 +43,7 @@
 <p id="loading" role="status">{{Loading audio…}}</p>
 <div id="workspace" class="wrap"><main hidden>
  <!-- SCOPE -->
+ <div class="playbackBar">
   <section id="transport" aria-label="{{Playback}}">
    <button id="reset" title="{{Restart}}" aria-label="{{Restart}}"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 8 12l11-7Z"/></svg></button>
    <button id="play" title="{{Play}}" aria-label="{{Play}}"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></svg></button>
@@ -52,10 +53,13 @@
   <small id="progress"></small>
   <small id="unknown" hidden>{{Check the previous approval}}</small>
   <small id="saveError" role="alert" hidden>{{Could not save. Check browser storage.}}</small>
-  <button id="flag">{{Revisit}}</button>
-  <button id="recall" hidden></button>
-  <button id="done">{{Approve}}</button>
+  <div class="row decisions">
+   <button id="flag">{{Revisit}}</button>
+   <button id="recall" hidden></button>
+   <button id="done">{{Approve}}</button>
+  </div>
  </section>
+ </div>
 </main>
 <dialog id="drawer" aria-labelledby="panelTitle">
  <div class="drawerHead"><div><b id="panelTitle"></b><small id="toolContext"></small></div><small id="toolVersion"></small><button id="toolPlay" aria-label="{{Play}}">▶</button><button id="closePanel" aria-label="{{Close tools}}">×</button></div>
@@ -85,7 +89,7 @@
 <dialog id="guide"><div class="row"><b>{{Shortcuts}}</b><form method="dialog"><button aria-label="{{Close help}}">×</button></form></div>
  <dl><dt>Space</dt><dd>{{Play or pause}}</dd><dt>← →</dt><dd>{{Change section}}</dd><dt>Shift + ← →</dt><dd>{{Find an edit}}</dd><dt>Esc</dt><dd>{{Close panel}}</dd></dl>
  <p>{{Drag across the waveform to zoom. Drag the overview to move the window. Zooming keeps your loop.}}</p>
- <p id="reviewHelp">{{Press a version letter to listen. Orange shows the original, mint the comparison. A check marks the approval. Revisit is independent. Export decisions from Details.}}</p>
+ <p id="reviewHelp">{{Press a version letter to listen. Orange shows the original, blue the comparison. A check marks the approval. Revisit is independent. Export decisions from Details.}}</p>
  <p>{{Times follow the song grid. Negative offsets are early. Hat and ride markers can include cymbal bleed.}}</p>
 </dialog>
 <script>/* ENGINE */</script>

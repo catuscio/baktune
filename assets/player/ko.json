@@ -39,7 +39,7 @@
   "Find an edit": "변경 지점 이동",
   "Close panel": "패널 닫기",
   "Drag across the waveform to zoom. Drag the overview to move the window. Zooming keeps your loop.": "파형을 드래그해 확대하고 아래 축소판에서 범위를 옮겨. 확대해도 반복 범위는 유지돼.",
-  "Press a version letter to listen. Orange shows the original, mint the comparison. A check marks the approval. Revisit is independent. Export decisions from Details.": "버전의 알파벳 키를 누르면 해당 음원을 들어볼 수 있어. 주황은 원본, 민트는 비교본, 체크는 승인본이야. 다시 듣기는 별개로 표시돼. 상세 정보에서 승인 기록을 내보낼 수 있어.",
+  "Press a version letter to listen. Orange shows the original, blue the comparison. A check marks the approval. Revisit is independent. Export decisions from Details.": "버전의 알파벳 키를 누르면 해당 음원을 들어볼 수 있어. 주황은 원본, 파랑은 비교본, 체크는 승인본이야. 다시 듣기는 별개로 표시돼. 상세 정보에서 승인 기록을 내보낼 수 있어.",
   "Times follow the song grid. Negative offsets are early. Hat and ride markers can include cymbal bleed.": "시각은 곡 전체 기준이야. 음수는 클릭보다 빠른 타격이야. 햇과 라이드는 다른 심벌 소리가 섞일 수 있어.",
   "Overlay": "겹쳐 보기",
   "Swipe": "밀어서 비교",

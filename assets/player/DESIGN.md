@@ -18,7 +18,7 @@ The selected audio has a filled button. Approval has a check and a version-speci
 
 ## Visual system
 
-Use the CSS tokens in `studio.css`. Dark neutral surfaces frame amber originals, mint edits and lavender alternatives. Blue, gold and lavender distinguish backing lanes. Use both text and shape for status. Keep body copy at 14 px, button labels at 13 px and supporting data at 12 px. Use tabular numerals and a monospaced playback clock. Use visible focus rings, descriptive names and reduced-motion support.
+Use the CSS tokens in `studio.css`. Keep the workspace flat and reserve raised surfaces for drawers. Center transport between progress and decisions when space permits. Use amber for A and blue for every comparison, including alternatives. Keep the play button white. Draw backing lanes in muted steel tones. The canvas reads six-digit hex tokens directly, appending alpha for overlays. Show unchanged hit labels only on selection or in Hits. Use both text and shape for status. Keep body copy at 14 px, button labels at 13 px and supporting data at 12 px. Use tabular numerals and a monospaced playback clock. Use visible focus rings, descriptive names and reduced-motion support.
 
 Show up to three backing lanes by default. A hidden waveform can still be audible. Keep playback selection independent of zoom, lane visibility and approval. Fix the scale across the two drum versions. Scale backing lanes independently for timing review, never for judging their relative volume. The mini-map follows the current comparison. A vertical white line shows transport position.
 

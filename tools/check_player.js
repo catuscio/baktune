@@ -61,6 +61,14 @@ async function checkPlayer(page) {
       test(box("#menu").left < box("#bars").left, "menu alignment");
       test(box("#play").top > box("#mini").bottom, "play below overview");
       test(Math.abs(box("#play").left + box("#play").width / 2 - box("#plot").left - box("#plot").width / 2) < 2, "centered transport");
+      for (const token of ["a", "b", "lane1", "lane2", "lane3", "muted"]) {
+        const value = getComputedStyle(document.documentElement).getPropertyValue("--" + token);
+        test(/^#[0-9a-f]{6}$/i.test(value.trim()), "canvas color " + token);
+      }
+      if (project.mode === "review" && box("main").width >= 840) {
+        test(box("#progress").right < box("#reset").left, "progress left of playback");
+        test(box("#loop").right < box("#done").left, "approval right of playback");
+      }
       await click("#menu");
       test(box("#sections").left === 0 && document.querySelector("nav .on"), "left drawer");
       document.querySelector("#sections").close();

@@ -32,11 +32,11 @@ function drawCompare(av, bv, y, height, off, peak, label) {
     boundary = left + (right - left) * split;
   blade.style.left = boundary + "px";
   at(6, middle - 5, label || tr("Dry A"), amber);
-  at(6, middle + 11, label ? "A ↔ " + comparison() : tr("Edit") + " " + comparison(), mint);
-  line(left, middle, right, middle, "#425556");
+  at(6, middle + 11, label ? "A ↔ " + comparison() : tr("Edit") + " " + comparison(), edited);
+  line(left, middle, right, middle, barLine);
   for (const [k, clr, a, b] of [
     [av, amber, left, boundary],
-    [bv, mint, boundary, right],
+    [bv, edited, boundary, right],
   ]) {
     c.save();
     c.beginPath();
@@ -109,7 +109,7 @@ function hover(px, py) {
         escapeText(barText(b) + " · " + pairLabels[which]) +
         '</b><br><span class="amber">' +
         a +
-        '</span> → <span class="mint">' +
+        '</span> → <span class="edited">' +
         edit +
         " ms</span><br>" +
         moveName(edit - a),
@@ -140,7 +140,7 @@ function hover(px, py) {
     escapeText(hitTitle(r)) +
     "</b><br>" +
     prefix +
-    '<span class="mint">' +
+    '<span class="edited">' +
     (isFinal ? tr("Final") : comparison()) +
     " " +
     signed(offset) +

@@ -4,10 +4,15 @@ const scope = (() => {
     plot = $("#plot"),
     needle = $("#needle"),
     scale = $("#scale");
-  const amber = "#ffb67d",
-    mint = "#76eabb",
-    muted = "#a9bbc5",
-    sides = ["#bba7ff", "#89c6ff", "#ebca75"];
+  const styles = getComputedStyle(document.documentElement);
+  const color = (name) => styles.getPropertyValue("--" + name).trim();
+  const amber = color("a"),
+    edited = color("b"),
+    muted = color("muted"),
+    gridLine = color("grid"),
+    beatLine = color("beat"),
+    barLine = color("bar"),
+    sides = [color("lane1"), color("lane2"), color("lane3")];
   const beat = bar / project.beats,
     origin = info.originSec ?? (first - 1) * bar,
     clamp = (t, a, b) => Math.max(a, Math.min(t, b));
@@ -234,8 +239,8 @@ const scope = (() => {
         " ms",
     );
     if (r.k === "R" && alternatives[comparison()]?.rideGain)
-      add(tr("Highs") + " +" + alternatives[comparison()].rideGain + " dB", "mint", "b");
-    add(moveName(r.shift), "mint", "b");
+      add(tr("Highs") + " +" + alternatives[comparison()].rideGain + " dB", "edited", "b");
+    add(moveName(r.shift), "edited", "b");
     const names = lanes.map((l) => l.short);
     lanes.forEach(({ index }, i) => {
       const d = r.other[index];
@@ -284,7 +289,7 @@ const scope = (() => {
       const bi = Math.round(t / tick),
         major = bi % 4 === 0,
         px = x(t);
-      line(px, 21, px, h, bi % 16 === 0 ? "#658089" : major ? "#435860" : "#223239");
+      line(px, 21, px, h, bi % 16 === 0 ? barLine : major ? beatLine : gridLine);
       if (!pair && (span > bar * 2 || beat / step < 42)) {
         if (bi % 16 === 0 && right - px > 20) at(px + 3, 15, String(first + bi / 16), muted);
       } else if (major && right - px > 24)
@@ -295,28 +300,28 @@ const scope = (() => {
           muted,
         );
       else if (unit === tick && tick / step > 32)
-        at(px + 3, 15, ["", "e", "&", "a"][bi % 4], "#7d939b");
+        at(px + 3, 15, ["", "e", "&", "a"][bi % 4], muted);
     }
     const av = isFinal ? version : (viewPair()?.a ?? "A");
     const bv = viewPair()?.b ?? (mode === "inv" ? "invB" : comparison());
     const peak = Math.max(get(av).peak, get(bv).peak);
     const base = bv === "invB" ? "B Ø" : comparison();
-    $("#legend .mint").textContent = isFinal ? tr("Drums") : "A ↔ " + base;
+    $("#legend .edited").textContent = isFinal ? tr("Drums") : "A ↔ " + base;
     function tracksAt(y, height, off, label) {
       if (fades)
         for (const [t, len] of cuts) {
           const a = clamp(x(t - off), left, right),
             b = clamp(x(t - off + len), left, right);
           if (b <= a) continue;
-          c.fillStyle = "#eac5fe38";
+          c.fillStyle = muted + "38";
           c.fillRect(a, y, b - a, height);
-          for (let j = a; j < b; j += 4) line(j, y, Math.min(j + 3, b), y + height, "#efd7ff88");
+          for (let j = a; j < b; j += 4) line(j, y, Math.min(j + 3, b), y + height, muted + "88");
         }
       const half = height / 2;
       if (isFinal) {
-        at(7, y + half, label || tr("Drums"), mint);
-        line(left, y + half, right, y + half, "#465058");
-        drawWave(bv, y + half, height, mint, peak, 0.88, off);
+        at(7, y + half, label || tr("Drums"), edited);
+        line(left, y + half, right, y + half, barLine);
+        drawWave(bv, y + half, height, edited, peak, 0.88, off);
         return;
       }
       if (wiping) {
@@ -325,20 +330,20 @@ const scope = (() => {
       }
       if (overlay) {
         at(7, y + half - 5, label || tr("Dry A"), amber);
-        at(7, y + half + 12, label ? "A / " + base : tr("Edit") + " " + base, mint);
-        line(left, y + half, right, y + half, "#465058");
+        at(7, y + half + 12, label ? "A / " + base : tr("Edit") + " " + base, edited);
+        line(left, y + half, right, y + half, barLine);
         c.globalCompositeOperation = "lighter";
-        drawWave(av, y + half, height, amber, peak, 0.78, off);
-        drawWave(bv, y + half, height, mint, peak, 0.72, off);
+        drawWave(av, y + half, height, amber, peak, 0.56, off);
+        drawWave(bv, y + half, height, edited, peak, 0.64, off);
         c.globalCompositeOperation = "source-over";
       } else {
         for (const [a, k, clr] of [
           [0, av, amber],
-          [1, bv, mint],
+          [1, bv, edited],
         ]) {
           const cy = y + half * (a + 0.5);
           at(7, cy + 4, (label || "") + " " + (a ? base : "A"), clr);
-          line(left, cy, right, cy, "#40525a");
+          line(left, cy, right, cy, barLine);
           drawWave(k, cy, half, clr, peak, 1, off);
         }
       }
@@ -353,9 +358,9 @@ const scope = (() => {
         points.forEach(([old, edit], j) => {
           const u = x(old / 1000),
             v = x(edit / 1000);
-          line(u, y + 23, u, y + 104, "#ffb67dab");
-          line(v, y + 23, v, y + 104, "#76eabbc9");
-          if (v < right - 12) at(v, y + 14, pairLabels[j], mint, "center");
+          line(u, y + 23, u, y + 104, amber + "ab");
+          line(v, y + 23, v, y + 104, edited + "c9");
+          if (v < right - 12) at(v, y + 14, pairLabels[j], edited, "center");
         });
       }
       return;
@@ -375,28 +380,31 @@ const scope = (() => {
       c.beginPath();
       c.rect(0, cy - 14, left - 3, 28);
       c.clip();
-      const name = narrow ? lane.short : lane.label;
-      at(
-        7,
-        cy + 4,
-        [...name].length > (narrow ? 5 : 9)
-          ? [...name].slice(0, narrow ? 4 : 8).join("") + "…"
-          : name,
-        sides[i % sides.length],
-      );
+      const name = [...(narrow ? lane.short : lane.label)];
+      c.font = "500 11px system-ui";
+      let label = name.join("");
+      while (name.length && c.measureText(label).width > left - 12) {
+        name.pop();
+        label = name.join("") + "…";
+      }
+      at(7, cy + 4, label, sides[i % sides.length]);
       c.restore();
-      line(left, cy, right, cy, "#283940");
-      drawWave(k, cy, 28, sides[i % sides.length], get(k).peak, 0.82);
+      line(left, cy, right, cy, beatLine);
+      drawWave(k, cy, 28, sides[i % sides.length], get(k).peak, 0.7);
     }
-    if (span > bar * 2 && $("#inspector").hidden) return;
-    let end = -100;
+    const inspecting = !$("#inspector").hidden;
+    if (span > bar * 2 && !inspecting) return;
+    const labelX = (px) => clamp(px, left + 46, right - 46);
+    const selectedX = selection && between(selection.bx) ? labelX(x(selection.bx)) : -Infinity;
+    let end = -Infinity;
     for (const r of events) {
       const ax = x(r.a),
         bx = x(r.bx);
       if (Math.max(ax, bx) < left || Math.min(ax, bx) > right) continue;
       const selected = selection === r;
+      if (!selected && !r.shift && !inspecting) continue;
       if (selected) {
-        c.fillStyle = "#badac810";
+        c.fillStyle = edited + "10";
         c.fillRect(Math.min(ax, bx), 21, Math.max(2, Math.abs(bx - ax)), h - 21);
       }
       if (bx >= left && bx <= right) {
@@ -405,31 +413,27 @@ const scope = (() => {
           47,
           bx,
           selected ? h : 155,
-          selected ? "#a2ffdb" : "#76eabb75",
+          selected ? edited : edited + "75",
           selected ? 1.6 : 1,
         );
         buttons.push([bx, 35, r]);
-        if (selected || (bx > end + 70 && (!selection || Math.abs(bx - x(selection.bx)) > 78))) {
-          const name = (r.roll != null ? "S" + (r.roll + 1) : hitName(r.k)) + " " + signed(r.shift);
-          at(
-            clamp(bx, left + 30, right - 30),
-            37,
-            name,
-            selected ? "#fff" : mint,
-            "center",
-            selected ? 12 : 10,
-          );
-          end = bx;
+        // Reserve space for the selected label, including at the viewport edges.
+        const centerX = labelX(bx);
+        if (selected || (centerX > end && Math.abs(centerX - selectedX) > 100)) {
+          const hit = r.roll != null ? "S" + (r.roll + 1) : hitName(r.k);
+          const name = hit + " " + signed(r.shift) + " ms";
+          at(centerX, 37, name, selected ? "#fff" : edited, "center", selected ? 12 : 11);
+          end = centerX + 96;
         }
       }
       if (!isFinal && ax >= left && ax <= right) {
-        line(ax, 48, ax, 155, selected ? amber : "#ffb67d66");
+        line(ax, 48, ax, 155, selected ? amber : amber + "66");
         if (Math.abs(bx - ax) > 5) {
           const z = clamp(bx, left, right),
             dir = Math.sign(bx - ax);
           line(ax, 45, z, 45, amber);
-          line(z, 45, z - 4 * dir, 42, mint);
-          line(z, 45, z - 4 * dir, 48, mint);
+          line(z, 45, z - 4 * dir, 42, edited);
+          line(z, 45, z - 4 * dir, 48, edited);
         }
       }
       lanes.forEach(({ index }, i) => {
@@ -569,7 +573,7 @@ const scope = (() => {
           cell.innerHTML =
             '<i class="amber">' +
             (points[i][0] - points[i - 1][0]) +
-            '</i> → <b class="mint">' +
+            '</i> → <b class="edited">' +
             (points[i][1] - points[i - 1][1]) +
             "</b>";
           const delta = points[i][1] - points[i - 1][1] - points[i][0] + points[i - 1][0];
@@ -740,7 +744,7 @@ const scope = (() => {
     const ctx = mini.getContext("2d"),
       { samples, peak, ch } = get(comparison());
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = "#75999e";
+    ctx.fillStyle = sides[0] + "b0";
     for (let i = 0; i < width; i++) {
       let amp = 0;
       const end = Math.floor(((i + 1) * frames) / width) * ch;
@@ -752,10 +756,10 @@ const scope = (() => {
     ctx.font = "11px system-ui";
     const dx = (width * bar) / dur;
     for (let i = 0; i * bar < dur - 0.001; i++) {
-      ctx.fillStyle = "#50626c";
+      ctx.fillStyle = barLine;
       ctx.fillRect(i * dx, 0, 1, 48);
       if (i % Math.ceil(29 / dx) === 0) {
-        ctx.fillStyle = "#c9d9df";
+        ctx.fillStyle = muted;
         ctx.fillText(first + i, i * dx + 5, 13);
       }
       if (active.includes(first + i)) {
