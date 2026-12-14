@@ -22,6 +22,9 @@ async function checkPlayer(page) {
     const box = (s) => document.querySelector(s).getBoundingClientRect();
     const key = reviewKey(n),
       saved = localStorage.getItem(key);
+    const metroKey = storage + ":metronome";
+    const savedClick = localStorage.getItem(metroKey);
+    const sources = info.tracks.length + 1;
     const Native = window.AudioContext,
       starts = [],
       gains = [];
@@ -56,6 +59,8 @@ async function checkPlayer(page) {
     try {
       test(document.documentElement.scrollWidth <= innerWidth, "horizontal overflow");
       test(box("#menu").left < box("#bars").left, "menu alignment");
+      test(box("#play").top > box("#mini").bottom, "play below overview");
+      test(Math.abs(box("#play").left + box("#play").width / 2 - box("#plot").left - box("#plot").width / 2) < 2, "centered transport");
       await click("#menu");
       test(box("#sections").left === 0 && document.querySelector("nav .on"), "left drawer");
       document.querySelector("#sections").close();
@@ -63,6 +68,10 @@ async function checkPlayer(page) {
       test(document.activeElement.id === "menu", "focus return");
       await click('[data-panel="mixer"]');
       test(box("#drawer").right >= innerWidth * 0.85, "tools on right");
+      const volume = document.querySelector("#clickVolume");
+      volume.value = "-12";
+      volume.dispatchEvent(new Event("input"));
+      test(document.querySelector("#clickRead").textContent === "-12 dB", "metronome level");
       await click("#mono");
       await click("#closePanel");
       await click("#plus");
@@ -84,9 +93,11 @@ async function checkPlayer(page) {
         await click("#A");
         test(document.querySelector("#legend").textContent.includes("A ↔ C"), "keep comparison");
         await click("#wipe");
-        test(!document.querySelector("#slide").hidden, "swipe enabled");
+        test(!document.querySelector("#slide") && !document.querySelector("#blade").hidden, "single swipe control");
+        document.querySelector("#blade").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", bubbles: true}));
+        test(document.querySelector("#blade").getAttribute("aria-valuenow") === "49", "keyboard swipe");
         await click("#stack");
-        test(document.querySelector("#slide").hidden, "overlay restored");
+        test(document.querySelector("#blade").hidden, "overlay restored");
         const last = document.querySelector("#ab").lastElementChild;
         await click("#" + last.id);
         test(box("#" + last.id).right <= box("#ab").right + 1, "selected version visible");
@@ -110,9 +121,15 @@ async function checkPlayer(page) {
       }
       await click("#play");
       await new Promise((r) => setTimeout(r, 150));
+      test(Math.abs(gains.at(-1).gain.value - 10 ** (-12 / 20)) < 0.001, "metronome gain");
+      await click('[data-panel="mixer"]');
+      await click("#clickToggle");
+      await click("#closePanel");
+      await new Promise((r) => setTimeout(r, 100));
+      test(gains.at(-1).gain.value < 0.001, "muted metronome");
       test(context.state === "running", "Web Audio requires a browser gesture");
       test(
-        starts.length === info.tracks.length && new Set(starts.map((a) => a.join())).size === 1,
+        starts.length === sources && new Set(starts.map((a) => a.join())).size === 1,
         "synchronized starts",
       );
       if (project.mode === "review") {
@@ -122,7 +139,7 @@ async function checkPlayer(page) {
         test(
           gains[1].gain.value < 0.01 &&
             gains[2].gain.value > 0.99 &&
-            starts.length === info.tracks.length,
+            starts.length === sources,
           "B routing without restart",
         );
       }
@@ -137,6 +154,8 @@ async function checkPlayer(page) {
     } finally {
       if (context) await context.close();
       window.AudioContext = Native;
+      if (savedClick == null) localStorage.removeItem(metroKey);
+      else localStorage.setItem(metroKey, savedClick);
       if (project.mode === "review") {
         if (saved == null) localStorage.removeItem(key);
         else localStorage.setItem(key, saved);

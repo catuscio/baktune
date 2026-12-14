@@ -187,7 +187,7 @@ async function init() {
     (info.n != null && Number(info.n) !== n)
   )
     throw Error("Invalid section");
-  const parts = tracks.filter((t) => !t.version);
+  const backing = tracks.filter((t) => !t.version);
   const alternatives = info.alternatives || {};
   const variants = playable.filter((k) => !["A", "B", "C"].includes(k));
   const bytes = (v) => {
@@ -207,7 +207,7 @@ async function init() {
     }
   }
   const legacy = { vox: "vocal", tick: "click" };
-  for (const t of parts) {
+  for (const t of backing) {
     t.role =
       t.role ??
       info.roles?.[t.key] ??
@@ -215,16 +215,35 @@ async function init() {
       (Object.hasOwn(legacy, t.key) ? legacy[t.key] : "part");
     t.defaultOn = t.enabled ?? t.role !== "click";
   }
+  const clicks = backing.filter((t) => t.role === "click");
+  const parts = backing.filter((t) => t.role !== "click");
+  const clickToggle = $("#clickToggle"), clickVolume = $("#clickVolume");
+  const clickKey = storage + ":metronome";
+  let clickOn = clicks.some((t) => t.defaultOn);
+  try {
+    const saved = JSON.parse(localStorage.getItem(clickKey));
+    if (typeof saved?.on === "boolean") clickOn = saved.on;
+    if (Number.isFinite(saved?.db)) clickVolume.value = saved.db;
+  } catch {}
+  function changeClick(on) {
+    clickOn = on;
+    try {
+      localStorage.setItem(clickKey, JSON.stringify({ on, db: Number(clickVolume.value) }));
+    } catch {}
+    mix();
+  }
+  clickToggle.onclick = () => changeClick(!clickOn);
+  clickVolume.oninput = () => changeClick(true);
   const vocals = parts.filter((t) => t.role === "vocal");
   const vox = vocals[0];
-  const available = new Map(parts.map((t) => [t.key, t]));
+  const available = new Map(backing.map((t) => [t.key, t]));
   const defaults = parts
     .filter((t) => !["vocal", "click"].includes(t.role))
     .slice(0, 3)
     .map((t) => ({ key: t.key }));
   const configured = info.lanes ?? project.lanes ?? defaults;
   const catalog = new Map(configured.map((l, index) => [l.key, { ...l, index }]));
-  for (const t of parts)
+  for (const t of backing)
     if (!catalog.has(t.key)) catalog.set(t.key, { key: t.key, visible: false, index: -1 });
   const choices = [...catalog.values()]
     .filter((l) => available.has(l.key))
@@ -624,6 +643,14 @@ async function init() {
             : active.length
               ? tr("Orange marks vocal bars")
               : "";
+    const clickDb = Number(clickVolume.value);
+    const clickGain = clickOn ? 10 ** (clickDb / 20) : 0;
+    clickToggle.classList.toggle("on", clickOn);
+    clickToggle.setAttribute("aria-pressed", clickOn);
+    $("#clickRead").textContent = clickDb + " dB";
+    clickVolume.setAttribute("aria-valuetext", clickDb + " dB");
+    if (ctx && !clicks.length)
+      gain[tracks.length].gain.setTargetAtTime(clickGain, ctx.currentTime, 0.004);
     if (ctx) master.channelCount = mono.classList.contains("on") ? 1 : 2;
     tracks.forEach((t, i) => {
       const on = t.version ? t.key === selected : t.on && !focus;
@@ -634,7 +661,7 @@ async function init() {
       }
       if (ctx)
         gain[i].gain.setTargetAtTime(
-          on ? (t.role === "vocal" ? 10 ** (db / 20) : 1) : 0,
+          t.role === "click" ? clickGain : on ? (t.role === "vocal" ? 10 ** (db / 20) : 1) : 0,
           ctx.currentTime,
           0.004,
         );
@@ -682,6 +709,26 @@ async function init() {
         gain.push(g);
         return x;
       });
+      if (!clicks.length) {
+        // Render from absolute beat indices to avoid drift at fractional sample periods.
+        const tick = ctx.createBuffer(1, frames, rate);
+        const data = tick.getChannelData(0);
+        const period = (rate * 60) / project.bpm;
+        for (let beat = 0; beat * period < frames; beat++) {
+          const offset = Math.round(beat * period);
+          const hz = beat % project.beats === 0 ? 1560 : 1040;
+          const end = Math.min(frames - offset, Math.round(rate * 0.035));
+          for (let j = 0; j < end; j++) {
+            const seconds = j / rate;
+            data[offset + j] = 0.105 * Math.sin(2 * Math.PI * hz * seconds) * Math.exp(-180 * seconds);
+          }
+        }
+        const node = ctx.createGain();
+        node.gain.value = 0;
+        node.connect(master);
+        gain.push(node);
+        buf.push(tick);
+      }
     }
     ctx.resume();
     mix();

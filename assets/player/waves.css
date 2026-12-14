@@ -141,18 +141,8 @@
   line-height: 26px;
   text-align: center;
 }
-#slide:not([hidden]) {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-#slide input {
-  flex: 1;
-  margin: 8px 0;
-  cursor: ew-resize;
-}
-#slide span {
-  font-size: 12px;
+#blade:focus-visible:after {
+  outline: 3px solid var(--b);
 }
 #hitActions {
   margin: 7px 0;

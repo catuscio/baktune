@@ -3,7 +3,6 @@ let wiping = false,
   drag = false,
   hovered = null;
 const blade = $("#blade"),
-  divider = $("#split"),
   popup = $("#hoverBox"),
   marks = $("#marks");
 function clearHover() {
@@ -14,7 +13,7 @@ function clearHover() {
 }
 function handleRatio(value) {
   split = clamp(value, 0.001, 0.999);
-  divider.value = split * 1000;
+  blade.setAttribute("aria-valuenow", Math.round(split * 100));
   blade.style.left = left + split * (right - left) + "px";
   if (wiping) draw();
 }
@@ -22,7 +21,7 @@ function wipeMode(on) {
   wiping = on;
   clearHover();
   $("#wipe").classList.toggle("on", on);
-  $("#slide").hidden = blade.hidden = !on;
+  blade.hidden = !on;
   plot.classList.toggle("wiping", on);
   $("#stack").classList.toggle("on", !on && overlay);
   if (on) handleRatio(0.5);
@@ -177,7 +176,14 @@ function navigate(dir) {
 }
 function setupInteractive() {
   $("#wipe").onclick = () => wipeMode(!wiping);
-  divider.oninput = () => handleRatio(+divider.value / 1000);
+  blade.onkeydown = (event) => {
+    const step = event.shiftKey ? 0.1 : 0.01;
+    const values = { ArrowLeft: split - step, ArrowRight: split + step, Home: 0, End: 1 };
+    if (!Object.hasOwn(values, event.key)) return;
+    event.stopPropagation();
+    event.preventDefault();
+    handleRatio(values[event.key]);
+  };
   $("#prevHit").onclick = () => navigate(-1);
   $("#nextHit").onclick = () => navigate(1);
   $("#zoomHit").onclick = () => {

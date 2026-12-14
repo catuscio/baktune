@@ -232,8 +232,10 @@ h1 {
   padding: 0 0 16px;
 }
 #transport {
+  justify-content: center;
   flex-wrap: nowrap;
-  gap: 6px;
+  margin: 16px auto 0;
+  gap: 16px;
 }
 #transport button {
   width: 40px;
@@ -242,8 +244,8 @@ h1 {
 }
 #transport #play {
   border-radius: 50%;
-  width: 46px;
-  height: 46px;
+  width: 54px;
+  height: 54px;
 }
 #play svg {
   fill: currentColor;
@@ -548,6 +550,25 @@ nav strong {
 #drawer .panel > * + * {
   margin-top: 16px;
 }
+#clickStrip {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+#clickToggle {
+  justify-self: start;
+}
+#clickRead {
+  font: 600 13px ui-monospace, monospace;
+  color: var(--muted);
+}
+#clickVolume {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  height: 28px;
+}
 #drawer #level {
   border-block: 1px solid var(--line);
   padding: 16px 0;
@@ -711,7 +732,7 @@ nav strong {
     max-width: 240px;
   }
   #transport {
-    gap: 3px;
+    margin-top: 10px;
   }
   #decision {
     font-size: 12px;
@@ -764,10 +785,7 @@ nav strong {
     width: 38px;
     min-width: 38px;
   }
-  #transport #play {
-    width: 42px;
-    height: 42px;
-  }
+
   #arrows {
     gap: 1px;
   }
@@ -780,9 +798,6 @@ nav strong {
   }
 }
 @media (max-width: 370px) {
-  #transport #reset {
-    display: none;
-  }
   #menu span {
     font-size: 10px;
   }
