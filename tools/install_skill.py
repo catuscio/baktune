@@ -1,0 +1,50 @@
+"""Materialize one independent skill in a fresh directory from a source checkout."""
+
+import argparse
+import shutil
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def install(name, location):
+    entry = ROOT if name == "drum-tighten" else ROOT / "skills" / name
+    dest = location.expanduser().resolve() / name
+    if ROOT in dest.parents:
+        raise ValueError("Select a location outside this checkout")
+    dest.mkdir(parents=True, exist_ok=False)
+    for file in (
+        "pyproject.toml",
+        "uv.lock",
+        ".python-version",
+        "README.md",
+        "requirements.txt",
+    ):
+        shutil.copy2(ROOT / file, dest / file)
+    for folder in ("scripts", "assets", "references", "docs"):
+        shutil.copytree(
+            ROOT / folder,
+            dest / folder,
+            ignore=shutil.ignore_patterns(
+                "__pycache__", "*.pyc", "*.wav", "data.js", ".DS_Store"
+            ),
+        )
+    shutil.copy2(entry / "SKILL.md", dest / "SKILL.md")
+    shutil.copytree(entry / "agents", dest / "agents")
+    (dest / "tools").mkdir()
+    for file in ("README.md", "check_player.js"):
+        shutil.copy2(ROOT / "tools" / file, dest / "tools" / file)
+    return dest
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "name",
+        choices=["drum-tighten", "guitar-tighten", "bass-tighten", "band-tighten"],
+    )
+    parser.add_argument(
+        "--location", type=Path, default=Path.home() / ".agents" / "skills"
+    )
+    args = parser.parse_args()
+    print(install(args.name, args.location))

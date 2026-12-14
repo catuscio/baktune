@@ -63,12 +63,55 @@ def render(
         raise ValueError("Unknown mode or locale")
     translations = json.loads(read("ko.json")) if locale == "ko" else {}
 
+    if project.get("instrument") == "guitar":
+        translations.update(
+            {
+                "Hits": "피킹 분석" if locale == "ko" else "Picks",
+                "Zoom to hit": "피킹 확대" if locale == "ko" else "Zoom to pick",
+                "No hit markers in this view. Click the waveform to seek.": "이 범위에는 피킹 표식이 없어."
+                if locale == "ko"
+                else "No pick markers in this view.",
+                "Times follow the song grid. Negative offsets are early. Hat and ride markers can include cymbal bleed.": "음수는 눈금보다 앞선 시각이야. 한 번의 스트로크에 여러 표식이 잡힐 수 있어."
+                if locale == "ko"
+                else "Negative offsets are early. One strum may trigger multiple markers.",
+                "Drums": "기타" if locale == "ko" else "Guitar",
+                "Drums only": "기타만" if locale == "ko" else "Guitar only",
+                "Full kit": "전체" if locale == "ko" else "Full guitar",
+                "Drum and backing waveforms": "기타와 반주 파형"
+                if locale == "ko"
+                else "Guitar and backing waveforms",
+                "Pick (est.)": "피킹 추정" if locale == "ko" else "Pick (est.)",
+            }
+        )
+
+    if project.get("instrument") == "bass":
+        translations.update(
+            {
+                "Hits": "발음 분석" if locale == "ko" else "Attacks",
+                "Zoom to hit": "발음 확대" if locale == "ko" else "Zoom to attack",
+                "Drums": "베이스" if locale == "ko" else "Bass",
+                "Drums only": "베이스만" if locale == "ko" else "Bass only",
+                "Full kit": "전체" if locale == "ko" else "Full bass",
+                "Drum and backing waveforms": "베이스와 반주 파형"
+                if locale == "ko"
+                else "Bass and backing waveforms",
+                "Times follow the song grid. Negative offsets are early. Hat and ride markers can include cymbal bleed.": "음수는 눈금보다 빠른 발음이야. 음 종료 표식은 추정값이야."
+                if locale == "ko"
+                else "Negative offsets are early. Release markers are estimates.",
+                "Attack": "발음" if locale == "ko" else "Attack",
+            }
+        )
+
     def localize(m: re.Match[str]) -> str:
         key = m[1]
         return html.escape(locale if key == "locale" else translations.get(key, key))
 
     signals = {"rows": [], "cuts": [], "demo": [], **(timing or {})}
-    waves = read("waves.js").replace("/* INTERACTIVE */", read("interact.js"))
+    waves = (
+        read("waves.js")
+        .replace("/* PERFORMANCE */", read("performance.js"))
+        .replace("/* INTERACTIVE */", read("interact.js"))
+    )
     engine = read("engine.js").replace("/* WAVES */", waves)
     config = (
         "const project="

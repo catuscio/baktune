@@ -97,6 +97,10 @@ function snapshot() {
     mode: project.mode,
     saved: Object.fromEntries(project.ranges.map((_, i) => [i + 1, readSaved(i + 1)])),
     confirmed: project.confirmed || {},
+    ...(project.instrument ? { performance: Object.fromEntries(project.ranges.map((_, i) => {
+      try { return [i + 1, JSON.parse(localStorage.getItem(storage + ":performance:" + (i + 1)))]; }
+      catch { return [i + 1, null]; }
+    })) } : {}),
   };
 }
 let ratings = project.ranges.map((_, i) => readReview(i + 1));
@@ -567,7 +571,12 @@ async function init() {
         span.textContent = label;
         t.el.append(span);
       }
-      t.el.title = id + " " + label;
+      if (alternatives[id]?.review) {
+        const tag = document.createElement("span");
+        tag.textContent = "⚠";
+        t.el.append(tag);
+      }
+      t.el.title = id + " " + label + (alternatives[id]?.review ? (ko ? " · 접합부 확인" : " · Check joins") : "");
     }
   for (const [i, t] of parts.entries()) {
     t.on = t.defaultOn;

@@ -91,7 +91,7 @@ wheels = [
 ]
 
 [[package]]
-name = "drum-tighten"
+name = "band-tighten"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

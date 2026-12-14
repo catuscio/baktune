@@ -8,13 +8,8 @@ import numpy as np
 from scipy.signal import butter, find_peaks, sosfiltfilt
 
 from check_group import check
+from core.audio import envelope as envelope
 from studio import audio_io
-
-
-def envelope(length, curve):
-    f = (0.5 - 0.5 * np.cos(np.linspace(0, np.pi, length)))[:, None]
-    norm = ((1 - f) ** 2 + f**2) ** {"linear_sum": 0, "half": 0.25, "power": 0.5}[curve]
-    return (1 - f) / norm, f / norm
 
 
 def improve(x, y, spec):

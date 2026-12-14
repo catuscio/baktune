@@ -1,0 +1,122 @@
+"""Exercise timing invariants using only generated signals."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from band import annotate, rank
+from core.audio import render
+from core.events import contour, detect, landmarks
+from core.splice import edit
+from strings_review import review
+from studio import audio_io
+
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        self.rate = 16000
+        t = np.arange(32000) / self.rate
+        y = 0.22 * np.sin(2 * np.pi * 55 * t)
+        self.x = np.column_stack((y, -y, np.roll(y, 9)))
+        self.moves = [[1600, 6000, 200], [17000, 24000, 0]]
+
+    def test_shared_moves_and_zero_return(self):
+        for stretch in (False, True):
+            y, edits, audit = edit(
+                self.x, self.rate, self.moves, [10000], True, stretch
+            )
+            self.assertEqual(len(edits), len(audit))
+            self.assertEqual(len(edits) > 2, stretch)
+            np.testing.assert_array_equal(y, render(self.x, edits))
+            np.testing.assert_array_equal(y[:, 0], -y[:, 1])
+            np.testing.assert_array_equal(y[10200:11200], self.x[10000:11000])
+            np.testing.assert_array_equal(y[:1600], self.x[:1600])
+            np.testing.assert_array_equal(y[24000:], self.x[24000:])
+
+    def test_unsafe_joins(self):
+        for moves, locked in [
+            (self.moves, [3000]),
+            (self.moves, [1500]),
+            (self.moves[:1], []),
+            ([[0, 10, 100], [200, 400, 0]], []),
+        ]:
+            with self.assertRaises(ValueError):
+                edit(self.x, self.rate, moves, locked, True)
+
+    def test_contour_and_releases(self):
+        pitch = contour(self.x, self.rate, True)
+        self.assertAlmostEqual(np.median([p for _, p in pitch]), 55, delta=1)
+        x = self.x.copy()
+        x[6000:8000] = 0
+        rows = landmarks(x, self.rate, [0, 8000], [10, 7990, 8120], 400)
+        self.assertEqual(rows[0]["release"], 6000)
+        self.assertEqual(rows[0]["gap_ms"], 125)
+        self.assertIsNone(rows[1]["ref"])
+        self.assertIsNone(rows[1]["release"])
+        self.assertIsNone(landmarks(x, self.rate, [800, 1000], [900], 300)[0]["ref"])
+
+    def test_fast_picking_and_silence(self):
+        x = np.zeros_like(self.x)
+        self.assertEqual(detect(x, self.rate, 120, 32, "picked"), [])
+        x[2000:8000:1000] = 0.7
+        self.assertEqual(len(detect(x, self.rate, 120, 32, "picked")), 6)
+
+    def test_annotations(self):
+        spec = {"storage": "old", "sections": [{"style": "slide"}]}
+        snapshot = {
+            "project": "old",
+            "performance": {"1": {"style": "legato", "expected": 7, "accents": 4}},
+        }
+        result = annotate(spec, snapshot, "new")
+        self.assertEqual(result["sections"][0]["expected_notes"], 7)
+        self.assertEqual(result["sections"][0]["expected_accents"], 4)
+        self.assertEqual(spec["sections"][0]["style"], "slide")
+        with self.assertRaises(ValueError):
+            annotate(spec, snapshot, "old")
+
+    def test_private_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for i in range(3):
+                audio_io.write(root / f"{i}.wav", self.x[:, i], self.rate)
+            section = {
+                "first": 1,
+                "last": 1,
+                "title": "Landing",
+                "target": root / "0.wav",
+                "linked": [root / "2.wav"],
+                "backing": {"kick": root / "1.wav"},
+                "reference": "kick",
+                "reference_samples": [9999],
+                "marker_samples": [10000],
+                "division": 24,
+                "expected_accents": 1,
+                "phrase": "Answer",
+                "variants": [
+                    {"label": "Move", "transitions": [[100, 370, 12], [1100, 1500, 0]]}
+                ],
+            }
+            spec = {
+                "song": "Study",
+                "storage": "test",
+                "bpm": 120,
+                "sections": [section],
+            }
+            review(spec, root / "measure", "bass", True)
+            self.assertFalse((root / "measure/index.html").exists())
+            dest = root / "player"
+            review(spec, dest, "bass")
+            report = json.loads((dest / "analysis.json").read_text())[0]
+            self.assertEqual(rank([report])[0]["sample"], 10000)
+            self.assertEqual(report["channels"], [1, 1])
+            self.assertEqual(report["evidence"]["notes"][0]["ref"], 9999)
+            self.assertIn("Bass only", (dest / "index.html").read_text())
+            self.assertNotIn(str(root), (dest / "01/data.js").read_text())
+            with self.assertRaises(FileExistsError):
+                review(spec, dest, "bass")
+            section["linked"] = [root / "0.wav"]
+            with self.assertRaises(ValueError):
+                review(spec, root / "bad", "bass")

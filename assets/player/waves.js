@@ -16,6 +16,7 @@ const scope = (() => {
   const beat = bar / project.beats,
     origin = info.originSec ?? (first - 1) * bar,
     clamp = (t, a, b) => Math.max(a, Math.min(t, b));
+  /* PERFORMANCE */
   const baselineCuts =
     info.localCuts ??
     timing.cuts
@@ -23,7 +24,7 @@ const scope = (() => {
       .filter((a) => a[0] >= 0 && a[0] < dur);
   let cuts = baselineCuts;
   const rolls = project.rollPeaks?.[n];
-  const events = timing.rows
+  const events = (info.localRows ?? timing.rows)
     .map(([b, q, k, d, shift, ...other]) => {
       const grid = (b - first) * bar + (q * beat) / 4,
         a = grid + d / 1000;
@@ -96,6 +97,8 @@ const scope = (() => {
   const hitName = (k) =>
     tr(
       {
+        G: "Pick (est.)",
+        BASS: "Attack",
         K: "Kick",
         C1: "Crash 1",
         C2: "Crash 2 + kick",
@@ -113,7 +116,7 @@ const scope = (() => {
     (r.roll != null
       ? tr("Snare") + " " + (r.roll + 1) + (r.estimated ? " " + tr("(est.)") : "")
       : beatText(1 + Math.floor(r.q / 4)) +
-        (["", " e", " &", " a"][r.q % 4] ?? "") +
+        (division === 16 ? ["", " e", " &", " a"][r.q % 4] : " · " + (1 + Math.round(r.q * division / 16) % (division / 4)) + "/" + (division / 4)) +
         " · " +
         hitName(r.k));
   if (rolls) {
@@ -184,7 +187,7 @@ const scope = (() => {
   function between(t) {
     return t >= from - 0.000001 && t < from + span;
   }
-  const signed = (d) => (d > 0 ? "+" : "") + d;
+  const signed = (d) => (d > 0 ? "+" : "") + Number(d.toFixed(1));
   function drawWave(k, y, height, color, peak, alpha, offset = 0) {
     const { samples, ch } = get(k);
     c.globalAlpha = alpha;
@@ -230,6 +233,13 @@ const scope = (() => {
       t.append(el);
     }
     add(hitTitle(r), "", "b");
+    if (evidence) {
+      const note = evidence.notes[current];
+      if (note?.release != null) add((ko ? "길이 추정 " : "Duration est. ") + Math.round((note.release - note.sample) * 1000 / rate) + " ms");
+      if (note?.gap_ms != null) add((ko ? "쉼 " : "Gap ") + note.gap_ms + " ms");
+      if (note?.delta != null) add(evidence.reference + " · A " + signed(note.delta) + " ms");
+      if (alternatives[comparison()]?.review) add(ko ? "접합부 청취 필요" : "Check joins", "amber");
+    }
     add(
       (r.roll != null ? tr("From downbeat") : tr("From grid")) +
         " " +
@@ -279,28 +289,28 @@ const scope = (() => {
     c.scale(ratio, ratio);
     const narrow = w < 490,
       step = span / (right - left),
-      tick = beat / 4;
+      tick = bar / division;
     const unit = tick / step < 6 ? bar : tick / step < 23 ? beat : tick;
     $("#axis").textContent =
-      tr("Grid") + " · " + (unit === bar ? tr("1 bar") : unit === beat ? tr("1 beat") : "1/16");
+      tr("Grid") + " · " + (unit === bar ? tr("1 bar") : unit === beat ? tr("1 beat") : "1/" + division);
     const gridFrom = from;
     for (let i = Math.ceil(gridFrom / unit - 1e-6); i * unit < from + span - 0.000001; i++) {
       const t = unit * i;
       if (!between(t)) continue;
       const bi = Math.round(t / tick),
-        major = bi % 4 === 0,
+        major = bi % (division / 4) === 0,
         px = x(t);
-      line(px, 21, px, h, bi % 16 === 0 ? barLine : major ? beatLine : gridLine);
+      line(px, 21, px, h, bi % division === 0 ? barLine : major ? beatLine : gridLine);
       if (!pair && (span > bar * 2 || beat / step < 42)) {
-        if (bi % 16 === 0 && right - px > 20) at(px + 3, 15, String(first + bi / 16), muted);
+        if (bi % division === 0 && right - px > 20) at(px + 3, 15, String(first + bi / division), muted);
       } else if (major && right - px > 24)
         at(
           px + 3,
           15,
-          (pair ? "" : first + Math.floor(bi / 16) + ".") + (1 + (Math.floor(bi / 4) % 4)) + "",
+          (pair ? "" : first + Math.floor(bi / division) + ".") + (1 + (Math.floor(bi * 4 / division) % 4)) + "",
           muted,
         );
-      else if (unit === tick && tick / step > 32)
+      else if (division === 16 && unit === tick && tick / step > 32)
         at(px + 3, 15, ["", "e", "&", "a"][bi % 4], muted);
     }
     const av = isFinal ? version : (viewPair()?.a ?? "A");
@@ -374,6 +384,7 @@ const scope = (() => {
       span.toFixed(2) +
       " s";
     tracksAt(48, 108, 0, "");
+    drawPerformance();
     for (const [i, lane] of lanes.entries()) {
       const k = lane.key;
       const cy = 175 + 31 * i;
@@ -594,6 +605,7 @@ const scope = (() => {
     }
   }
   function mount() {
+    setupPerformance();
     setupInteractive();
     timelineSetup();
     mounted = true;

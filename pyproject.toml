@@ -1,7 +1,7 @@
 [project]
-name = "drum-tighten"
+name = "band-tighten"
 version = "0.1.0"
-description = "Review and edit live multitrack drums against the band."
+description = "Review live drum, guitar and bass timing with a shared offline player."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

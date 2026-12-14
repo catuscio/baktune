@@ -7,47 +7,11 @@ from pathlib import Path
 import numpy as np
 
 from check_group import check
+from core.audio import envelope, render
 from fill_audit import audit as fills
-from optimize_fades import envelope
 from seam_audit import audit as seams
 from studio import audio_io
 from tail_windows import low, windows
-
-
-def render(x, edits):
-    if (
-        x.ndim != 2
-        or not len(x)
-        or not np.isfinite(x).all()
-        or x.min() < -1
-        or x.max() >= 1
-    ):
-        raise ValueError("Invalid source")
-    z = np.empty_like(x)
-    last = d = 0
-    for j, b, L, c in edits:
-        if (
-            c not in ("linear_sum", "power", "half")
-            or not last <= j < j + L <= len(x)
-            or L < 2
-            or last - d < 0
-            or j + L - d > len(x)
-            or j - b < 0
-            or j + L - b > len(x)
-        ):
-            raise ValueError("Unsafe edit or source handles")
-        z[last:j] = x[last - d : j - d]
-        u, v = envelope(L, c)
-        z[j : j + L] = u * x[j - d : j + L - d] + v * x[j - b : j + L - b]
-        # Preserve existing rail contacts outside fades. Never generate a new overload.
-        fade = z[j : j + L]
-        if fade.min() < -1 or fade.max() >= 1:
-            raise ValueError("Fade overload")
-        last, d = j + L, b
-    if d:
-        raise ValueError("Last edit must return to zero delay")
-    z[last:] = x[last:]
-    return z
 
 
 def optimize(x, r, groups, edits, index, options):

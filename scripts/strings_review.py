@@ -1,0 +1,224 @@
+"""Generate private guitar and bass review windows from aligned WAVs."""
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from core.events import contour, detect, landmarks
+from core.phrase import phrase
+from core.splice import edit
+from studio import audio_io, write_section
+from studio import render as page
+
+
+def positions(values, length):
+    if (
+        not isinstance(values, list)
+        or any(type(t) is not int or not 0 <= t < length for t in values)
+        or values != sorted(set(values))
+    ):
+        raise ValueError("Expected increasing section-relative sample positions")
+    return values
+
+
+def section(s, bpm, instrument, ko, dest, number, analyze):
+    first, last = s["first"], s["last"]
+    path = Path(s["target"])
+    rate = audio_io.info(path).samplerate
+    bar = rate * 240 / bpm
+    origin = s.get("source_first", 1)
+    start = round((first - origin) * bar)
+    length = round((last - origin + 1) * bar) - start
+    if (
+        not 1 <= origin <= first <= last
+        or length > rate * 20
+        or not 8000 <= rate <= 192000
+    ):
+        raise ValueError("Select up to 20 seconds at 8–192 kHz")
+    used = set()
+
+    def read(p):
+        key = Path(p).resolve()
+        if key in used:
+            raise ValueError("Duplicate performance path")
+        used.add(key)
+        wav, r = audio_io.read(p, start=start, frames=length, always_2d=True)
+        if (
+            r != rate
+            or len(wav) != length
+            or wav.shape[1] > 2
+            or not np.isfinite(wav).all()
+        ):
+            raise ValueError("Check aligned mono or stereo exports")
+        return wav
+
+    target = read(path)
+    linked = [read(p) for p in s.get("linked", [])]
+    group = [target, *linked]
+    x = np.column_stack(group)
+
+    def listen(z):
+        parts = np.split(z, np.cumsum([a.shape[1] for a in group])[:-1], axis=1)
+        return sum(parts[1:], parts[0]) / len(parts)
+
+    backing = {name: read(p) for name, p in s.get("backing", {}).items()}
+    layers = [(f"part{i}", name, w) for i, (name, w) in enumerate(backing.items())]
+    division = s.get("division", 16)
+    bass = instrument == "bass"
+    style = s.get("style", "finger" if bass else "picked")
+    events = detect(target, rate, bpm, division, style)
+    markers = positions(s.get("marker_samples", events), length)
+    protected = positions(s.get("protect", markers), length)
+    reference = s.get("reference")
+    refs = (
+        detect(backing[reference], rate, bpm, division, "reference")
+        if reference
+        else []
+    )
+    refs = positions(s.get("reference_samples", refs), length)
+    notes = landmarks(
+        target, rate, markers, refs, min(0.075 * rate, 0.44 * bar / division)
+    )
+    pitch = [] if style in ("strum", "chord") else contour(target, rate, bass)
+    evidence = {
+        "notes": notes,
+        "pitch": pitch,
+        "candidates": events,
+        "style": style,
+        "reference": reference,
+        "reviewed": "marker_samples" in s,
+        "expected": s.get("expected_notes"),
+        "accents": s.get("expected_accents"),
+        "phrase": s.get("phrase", ""),
+        "division": division,
+    }
+    report = {
+        "first": first,
+        "instrument": instrument,
+        "bpm": bpm,
+        "start": start,
+        "rate": rate,
+        "frames": length,
+        "estimated_picks": events,
+        "marker_samples": markers,
+        "evidence": evidence,
+        "channels": [a.shape[1] for a in group],
+        "variants": {},
+    }
+    if analyze:
+        return report, {}
+    versions = [("A", "원본" if ko else "Original", listen(x))]
+    alternatives = {}
+    plans = s.get("variants") or [{"ms": s["ms"]}]
+    if len(plans) > 25:
+        raise ValueError("Maximum 25 alternatives")
+    for i, plan in enumerate(plans):
+        key = chr(66 + i)
+        if "transitions" in plan:
+            transitions = [
+                [round(v * rate / 1000) for v in row] for row in plan["transitions"]
+            ]
+            y, edits, audits = edit(
+                x, rate, transitions, protected, bass, plan.get("stretch", False)
+            )
+            label = plan["label"]
+        else:
+            y, edits = phrase(x, rate, plan["ms"])
+            audits = []
+            label = plan.get("label", f"{edits[0][1] * 1000 / rate:+.1f} ms")
+        cuts = [[j / rate, span / rate, d * 1000 / rate, c] for j, d, span, c in edits]
+        alternatives[key] = {"cuts": cuts, "review": any(a["review"] for a in audits)}
+        report["variants"][key] = {"edits": edits, "audit": audits}
+        versions.append((key, label, listen(y)))
+    report["edits"] = report["variants"]["B"]["edits"]
+    rows = []
+    for note in notes:
+        sample = note["sample"]
+        slot = round(sample * division / bar)
+        grid = slot * bar / division
+        delta = round((sample - grid) * 1000 / rate, 3)
+        offsets = [
+            (note["ref"] - grid) * 1000 / rate
+            if name == reference and note["ref"] is not None
+            else None
+            for name in backing
+        ]
+        rows.append(
+            [
+                first + slot // division,
+                (slot % division) * 16 / division,
+                "BASS" if bass else "G",
+                delta,
+                0,
+                *offsets,
+            ]
+        )
+    info = {
+        "first": first,
+        "lo": first,
+        "hi": last,
+        "title": s["title"],
+        "desc": s.get("desc", ""),
+        "localRows": rows,
+        "localCuts": alternatives["B"]["cuts"],
+        "alternatives": alternatives,
+        "evidence": evidence,
+        "lanes": [{"key": k, "label": name} for k, name, _ in layers],
+    }
+    return report, write_section(dest, number, rate, info, versions, layers)
+
+
+def review(spec, dest, instrument="guitar", analyze=False):
+    bpm = spec["bpm"]
+    locale = spec.get("locale", "en")
+    if (
+        not 30 <= bpm <= 300
+        or not spec["sections"]
+        or not spec["storage"]
+        or instrument not in ("guitar", "bass")
+    ):
+        raise ValueError("Check tempo, instrument, sections and storage")
+    dest.mkdir(parents=True, exist_ok=False)
+    projects = {
+        "song": spec["song"],
+        "storage": spec["storage"],
+        "locale": locale,
+        "instrument": instrument,
+        "bpm": bpm,
+        "beats": 4,
+        "ranges": [],
+        "titles": {},
+        "hashes": {},
+        "preferred": {},
+    }
+    reports = []
+    for number, s in enumerate(spec["sections"], 1):
+        report, hashes = section(
+            s, bpm, instrument, locale == "ko", dest, number, analyze
+        )
+        projects["hashes"][str(number)] = hashes
+        projects["ranges"].append(f"{s['first']}–{s['last']}")
+        projects["titles"][str(number)] = s["title"]
+        projects["preferred"][str(number)] = "A"
+        reports.append(report)
+    if not analyze:
+        (dest / "index.html").write_text(page(projects), encoding="utf8")
+    (dest / "analysis.json").write_text(
+        json.dumps(reports, indent=2, allow_nan=False), encoding="utf8"
+    )
+
+
+def main(instrument):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--analyze", action="store_true")
+    args = parser.parse_args()
+    review(
+        json.loads(args.manifest.read_text(encoding="utf8")),
+        args.output,
+        instrument,
+        args.analyze,
+    )

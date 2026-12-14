@@ -1,0 +1,16 @@
+---
+name: band-tighten
+description: Plan and compare timing across drums, guitar and bass from aligned exports. Use for choosing a reference per passage or coordinating independent instrument reviews.
+---
+
+# Band Tighten
+
+Map every performance, group, origin, rate and role. Establish tempo, meter, intended coincidences and a natural repeat. Select one frozen reference per passage. A lead arpeggio can lead the outro while rhythm guitar leads a chorus. Preserve a shared push. Avoid repeatedly targeting parts that were themselves just moved.
+
+Use `scripts/guitar.py` or `scripts/bass.py` with a named backing reference and `--analyze`. For drums follow [drum analysis](references/analysis.md) and [preflight](references/preflight.md). Use `scripts/band.py rank` on compatible analysis reports with a shared song origin. Rank repeated departures and shared landings using the actual reference deltas. Never sum multiple competing candidates in a backing. Rebuild each dependent listening session with a fresh storage key when its reference changes. Recheck the whole band after choices.
+
+## Workflow
+
+Run commands from the installed skill root with `uv run --locked --no-dev`. In a source checkout use the repository root for commands and links. Follow the [manifest guide](references/strings.md) and [listening guide](references/guitar-bass-research.md). Work only to the requested stage. Keep sources and decisions private and separate.
+
+Link only channels of a confirmed shared performance. Preserve independent doubles, the common origin, existing channel delay, gain and polarity. Record expected notes and accents separately. Keep estimates distinguishable from reviewed landmarks. Listen in context, solo and mono. A warning or preferred startup version is never an approval. Export listener decisions before changing origin or project. Guitar and bass outputs are listening copies. Leave dry files and DAW projects alone.

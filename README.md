@@ -1,8 +1,15 @@
-# Drum Tighten
+# Band Tighten
 
-**Edit live drums against the band, hear alternatives in place, and deliver the chosen takes as aligned microphone tracks.**
+Review drums, guitars and bass against the same band performance. Switch versions while a phrase loops, inspect timing differences and record the musician’s choice. Everything runs locally from aligned WAVs with Python and an offline browser player.
 
-Drum Tighten is a local Python toolkit, a browser player and an optional [agent skill](SKILL.md). It works from exported audio. You can use it without a DAW integration or an AI account.
+| Skill | Use it for | Output |
+| --- | --- | --- |
+| [Drum Tighten](SKILL.md) | Grouped mic edits, phase checks and fills | Review and verified dry drum delivery |
+| [Guitar Tighten](skills/guitar-tighten/SKILL.md) | Picks, strums, independent doubles and lead phrasing | Experimental listening copies and edit maps |
+| [Bass Tighten](skills/bass-tighten/SKILL.md) | Kick relationships, release timing and low-end joins | Experimental listening copies and edit maps |
+| [Band Tighten](skills/band-tighten/SKILL.md) | Choosing a reference per passage and coordinating reviews | Agent workflow using the instrument tools |
+
+[Start a guitar or bass review](references/strings.md) · [Listening research](references/guitar-bass-research.md) · [Detection evaluation](docs/strings-evaluation.md)
 
 ![Drum Tighten showing a snare moved 13 ms earlier against guitar and bass, with version C approved](docs/review.jpg)
 
@@ -15,8 +22,8 @@ In the synthetic example above, the original snare lands 26 ms behind the grid. 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use a modern browser. The project targets Python 3.12 or newer. uv can download Python and creates the local environment on first use. The demo generates its own microphones, guitar and bass. All audio stays on your machine.
 
 ```sh
-git clone https://github.com/catuscio/drum-tighten.git
-cd drum-tighten
+git clone https://github.com/catuscio/band-tighten.git
+cd band-tighten
 uv run --locked --no-dev scripts/demo.py ../drum-demo
 uv run --locked --no-dev assets/player/serve_studio.py ../drum-demo/studio
 ```
@@ -83,14 +90,16 @@ A dry-map check can catch an unintended channel move. It cannot decide whether a
 
 ## Use as an agent skill
 
-The repository root is a skill directory. Install a fresh copy in the skill location your agent uses. For a personal Codex installation, run this from the cloned repository before starting a new session.
+Choose any of the commands below from the checkout. Each produces a self-contained directory with its own entry point and a copy of the shared runtime. No other skill is required. The repository root retains the original Drum Tighten entry point for compatibility. The source folders under skills hold just the entry metadata. Use the installer to include the runtime.
 
 ```sh
-mkdir -p "$HOME/.agents/skills"
-git clone https://github.com/catuscio/drum-tighten.git "$HOME/.agents/skills/drum-tighten"
+python3 tools/install_skill.py drum-tighten
+python3 tools/install_skill.py guitar-tighten
+python3 tools/install_skill.py bass-tighten
+python3 tools/install_skill.py band-tighten
 ```
 
-If a copy already exists, compare it and preserve local changes before updating. Make sure the agent can run uv from the skill directory.
+The default parent is `~/.agents/skills`. Override it with `--location PATH`. Existing destinations are protected. Stage updates in a fresh directory, compare local changes and restart the agent session after installation.
 
 > Use $drum-tighten to inspect these exports. Rank the transitions where the drums disagree with both guitars. Leave the files untouched and show me one natural repeat for each suggestion.
 
