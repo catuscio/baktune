@@ -18,6 +18,7 @@ def install(name, location):
         "uv.lock",
         ".python-version",
         "README.md",
+        "README.ko.md",
         "requirements.txt",
     ):
         shutil.copy2(ROOT / file, dest / file)

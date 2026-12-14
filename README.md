@@ -4,7 +4,9 @@
 
 **An AI-assisted timing editor for bands.**
 
-[![Watch the 28-second BakTune demo. Tighten the timing. Keep the groove.](.github/media/cover.png)](https://raw.githubusercontent.com/catuscio/baktune/main/.github/media/BakTune.mp4)
+**English** · [한국어](README.ko.md)
+
+![BakTune comparing snare placement with guitar and bass](docs/review.jpg)
 
 [Try the demo](#try-the-demo) · [Connect your AI](docs/local-mcp.md) · [Bring your tracks](#bring-your-own-recordings) · [Player controls](assets/player/STUDIO.md)
 
@@ -16,15 +18,13 @@ Ask your AI assistant to find the hit and prepare a few takes. Loop the phrase, 
 
 ## Hear the difference
 
-In the [28-second demo](https://raw.githubusercontent.com/catuscio/baktune/main/.github/media/BakTune.mp4), listen for the snare on beat four of the first bar. The guitar and bass stay put. All four drum mics move together.
+In the [interactive demo](#try-the-demo), listen for the snare on beat four of the first bar. The guitar and bass stay put. All four drum mics move together.
 
-| Take | Snare placement | Listen from |
+| Take | Snare placement | Change from A |
 | --- | --- | --- |
-| **A** · Original | 26 ms behind the beat | 0:08 |
-| **B** · Aligned | On the beat | 0:12 |
-| **C** · Relaxed | 13 ms behind the beat | 0:16 |
-
-The video uses a synthetic band and captures of the review player. Try the same passage below and make your own choice.
+| **A** · Original | 26 ms behind the beat | None |
+| **B** · Aligned | On the beat | 26 ms earlier |
+| **C** · Relaxed | 13 ms behind the beat | 13 ms earlier |
 
 ## Start with your instrument
 

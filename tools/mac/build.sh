@@ -9,7 +9,7 @@ uvroot="${UV_ROOT:-/opt/homebrew/opt/uv}"
 osacompile -o "$app" tools/mac/setup.applescript
 mkdir -p "$res/source"
 cp "$uvroot"/{bin/uv,LICENSE-MIT,LICENSE-APACHE} tools/mac/setup.sh "$res/"
-git ls-files -z -- .python-version README.md SKILL.md pyproject.toml requirements.txt uv.lock scripts assets references docs agents skills tools | tar --null -T - -cf - | tar -xf - -C "$res/source"
+git ls-files -z -- .python-version README.md README.ko.md SKILL.md pyproject.toml requirements.txt uv.lock scripts assets references docs agents skills tools | tar --null -T - -cf - | tar -xf - -C "$res/source"
 codesign --force --sign - "$app"
 codesign --verify --strict --deep "$app"
 cd "$out"

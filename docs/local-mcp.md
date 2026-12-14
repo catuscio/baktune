@@ -3,13 +3,20 @@
 ## Mac setup (Apple silicon preview)
 
 1. Quit the clients you want to configure. Open the locally built BakTune.app. This preview has an ad hoc signature and no Apple notarization. macOS may block a downloaded copy.
-2. Choose Codex, Claude Desktop or Claude Code. Pick a dedicated song folder containing aligned WAV exports. Every configured BakTune client shares this folder, including its subdirectories. Run setup again to change it. The first install uses the bundled uv to download Python 3.12 and locked dependencies.
+2. Select **설치 또는 녹음 폴더 변경** (install or change folder). Choose Codex, Claude Desktop or Claude Code. Pick a dedicated song folder containing aligned WAV exports. Every configured BakTune client shares this folder, including its subdirectories. Run setup again to change it. The first install uses the bundled uv to download Python 3.12 and locked dependencies.
 3. Restart the client. Ask “Use BakTune to list my WAVs. Wait for me to confirm the track roles.” Try “Open the synthetic demo” before a real review. If the client supports prompts, request the workflow for band, drums, guitar or bass.
 4. Confirm BPM, origin, grouping and the reference. Ask for analysis first. For example, “Compare the bass with kick in bars 37–38 at 72 BPM. Leave anticipations alone.” Then ask for a preview and open its loopback link on the same Mac. Export decisions before closing the assistant.
 
 The installer adds a local stdio entry to the selected client files. Existing skill directories are skipped. [Codex](https://developers.openai.com/codex/mcp/) uses ~/.codex/config.toml and ~/.agents/skills. Claude Code uses ~/.claude.json and ~/.claude/skills. [Claude Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) uses ~/Library/Application Support/Claude/claude_desktop_config.json. Test each client after setup. ChatGPT Desktop and hosted web clients have no dedicated installer integration here.
 
-Configuration backups under ~/Library/Application Support/BakTune/Backups may contain credentials. Keep them private. Setup stops on conflicting entries. To disconnect, remove the baktune server entry from each client, quit the clients and remove only the BakTune skills installed by setup. Save reviews before removing the BakTune support directory, which also holds runtimes and backups. Each install leaves earlier runtimes in place.
+## Update or disconnect on macOS
+
+Quit all connected clients first. Open the new copy of BakTune.app.
+
+- **이 버전으로 업데이트** uses the version bundled in this app. It keeps the shared folder and client settings. Choose the install option instead if the original folder moved. Setup tracks the files of the skills it installs and preserves changed or independently installed copies, including skills from older installers without a receipt.
+- **박튠 연결 및 설치 파일 제거** disconnects all three supported clients and moves managed skills, launch files and recognized runtimes to the Trash. It needs the managed Python installation. A customized server entry can prevent removal. Remove that entry manually and retry. Move the installer app itself to the Trash when finished.
+- Both installation and update retire older recognized runtimes to the Trash. Check the new version before emptying it. Shared Python and uv caches remain available to other tools.
+- Recordings, browser approvals, Reviews and Backups are retained. Configuration backups under `~/Library/Application Support/BakTune/Backups` may contain credentials. Keep them private. Export decisions before switching sessions and review the remaining files before deleting them.
 
 ## Developers
 

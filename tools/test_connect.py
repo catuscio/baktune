@@ -40,3 +40,36 @@ class Setup(unittest.TestCase):
             claude.write_text('{"mcpServers":{"baktune":{"command":"custom"}}}')
             with self.assertRaises(ValueError):
                 configure(home, folder, clients)
+
+    def test_update_and_disconnect(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            folder = home / "Song"
+            folder.mkdir()
+            config = home / ".codex/config.toml"
+            config.parent.mkdir()
+            config.write_text('model="test"\n')
+            configure(home, folder, ["codex", "desktop", "claude"])
+            root = home / "Library/Application Support/BakTune"
+            saved = root / "Reviews/decision.json"
+            saved.parent.mkdir()
+            saved.write_text("keep")
+            custom = home / ".agents/skills/baktune/SKILL.md"
+            custom.write_text("changed")
+            with config.open("a") as f:
+                f.write('[other]\nkey="keep"\n')
+            configure(home, folder, [])
+            self.assertEqual(custom.read_text(), "changed")
+            configure(home, folder, [], remove=True)
+            self.assertEqual(custom.read_text(), "changed")
+            self.assertEqual(saved.read_text(), "keep")
+            self.assertFalse((home / ".claude/skills/baktune").exists())
+            self.assertEqual(
+                tomllib.loads(config.read_text()),
+                {"model": "test", "other": {"key": "keep"}},
+            )
+            self.assertEqual(
+                json.loads((home / ".claude.json").read_text())["mcpServers"], {}
+            )
+            self.assertFalse((root / "folder.txt").exists())
+            configure(home, folder, [], remove=True)
