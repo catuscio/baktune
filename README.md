@@ -12,16 +12,13 @@ In the synthetic example above, the original snare lands 26 ms behind the grid. 
 
 ## Try the demo
 
-You need Python 3.10 or newer, a modern browser and a working SoundFile installation. The demo generates its own microphones, guitar and bass. All audio stays on your machine.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use a modern browser. The project targets Python 3.12 or newer. uv can download Python and creates the local environment on first use. The demo generates its own microphones, guitar and bass. All audio stays on your machine.
 
 ```sh
 git clone https://github.com/catuscio/drum-tighten.git
 cd drum-tighten
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python scripts/demo.py ../drum-demo
-python assets/player/serve_studio.py ../drum-demo/studio
+uv run --locked --no-dev scripts/demo.py ../drum-demo
+uv run --locked --no-dev assets/player/serve_studio.py ../drum-demo/studio
 ```
 
 Open [the first section](http://127.0.0.1:18775/index.html?1). Start at a comfortable monitoring level. The server binds to loopback. Press Ctrl+C in the terminal to stop it.
@@ -35,13 +32,13 @@ The selected button tells you what is playing. A check tells you what is approve
 
 ### Build a dry delivery
 
-Run the commands below from the repository root with the same virtual environment active. Each build needs a new directory.
+Run the commands below from the repository root. Each build needs a new directory.
 
 ```sh
-python scripts/delivery.py build ../drum-demo/plan.json ../drum-demo/snapshot.json ../drum-demo/release
-python scripts/delivery.py verify ../drum-demo/release/Drums/group.json ../drum-demo/release/Drums.zip --receipt ../drum-demo/release/receipt.json
-python scripts/final_player.py ../drum-demo/plan.json ../drum-demo/release ../drum-demo/listen
-python assets/player/serve_studio.py ../drum-demo/listen --port 18776
+uv run --locked scripts/delivery.py build ../drum-demo/plan.json ../drum-demo/snapshot.json ../drum-demo/release
+uv run --locked scripts/delivery.py verify ../drum-demo/release/Drums/group.json ../drum-demo/release/Drums.zip --receipt ../drum-demo/release/receipt.json
+uv run --locked scripts/final_player.py ../drum-demo/plan.json ../drum-demo/release ../drum-demo/listen
+uv run --locked assets/player/serve_studio.py ../drum-demo/listen --port 18776
 ```
 
 Open [the final player](http://127.0.0.1:18776/index.html?1) to check the assembled performance. The example makes four microphone WAVs. A real delivery follows the confirmed channel list.
@@ -56,6 +53,8 @@ Open [the final player](http://127.0.0.1:18776/index.html?1) to check the assemb
 Keep the plan, decisions, sources, working directories and receipts together. Share the dry ZIP when that is the requested handoff. The monitoring balance, vocal fader, solo and mono controls never change the delivered microphones.
 
 ## Bring your own recordings
+
+Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. Dry delivery requires mono PCM24 WAVs. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](docs/dependencies.md#optional-audio-formats).
 
 | What you have | Where to start |
 | --- | --- |
@@ -91,16 +90,23 @@ mkdir -p "$HOME/.agents/skills"
 git clone https://github.com/catuscio/drum-tighten.git "$HOME/.agents/skills/drum-tighten"
 ```
 
-If a copy already exists, compare it and preserve local changes before updating. Point the agent to the Python environment with the dependencies installed.
+If a copy already exists, compare it and preserve local changes before updating. Make sure the agent can run uv from the skill directory.
 
 > Use $drum-tighten to inspect these exports. Rank the transitions where the drums disagree with both guitars. Leave the files untouched and show me one natural repeat for each suggestion.
 
 ## Development
 
+Run `make check` for the lockfile, runtime export, Ruff, ty and both test suites. The equivalent individual checks start with a locked environment.
+
 ```sh
-python -m unittest discover -s scripts
-python -m unittest discover -s assets/player
-python scripts/maintenance.py compare /path/to/another/player-template
+uv sync --locked
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked ty check
+uv run --locked python -m unittest discover -s scripts
+uv run --locked python -m unittest discover -s assets/player
 ```
+
+Use `make audit` to look for newer versions and known advisories. Run `make update` to refresh the stable lock and test it. See [dependency maintenance](docs/dependencies.md) for optional format tests, the pip export and weekly update proposals.
 
 The test suite generates temporary audio locally. [Browser checks](tools/README.md) exercise playback routing, layout, waveform navigation and decisions. [Design notes](assets/player/DESIGN.md) explain the review and final modes. English is the default UI. Add `--locale ko` when generating a demo or `"locale":"ko"` in a session config for Korean controls.

@@ -2,21 +2,23 @@
 
 import json
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+from scipy.ndimage import uniform_filter1d
+from scipy.signal import butter, find_peaks, sosfilt
+
 from check_group import check
 from patterns import describe
 from performance import clarity, review
-from scipy.ndimage import uniform_filter1d
-from scipy.signal import butter, find_peaks, sosfilt
+from studio import audio_io
 
 
 def peaks(path, role, rate, offset, n, reference=None):
     # Keep the same reference for both renders. Distinct high/low mics can
     # nominate the same time without implying that two notes were played.
-    raw = sf.read(path, start=offset, frames=n, dtype="float32")[0]
+    raw = audio_io.read(path, start=offset, frames=n, dtype="float32")[0]
     hop = round(rate / 1000)
     lo, hi = role["band"]
     sig = sosfilt(butter(3, [lo, hi], fs=rate, btype="bandpass", output="sos"), raw)
@@ -44,7 +46,7 @@ def match(before, after, edits, tolerance=5):
 
     pred = []
     edge = []
-    for t, strength in before:
+    for t, _ in before:
         d = 0
         near = False
         for start, new, length in edits:
@@ -86,27 +88,27 @@ def sequences(rows, rules):
         ):
             groups.append([])
         groups[-1].append([a, b, lane])
-    events = [[g[0][0], min(p[1] for p in g), [p[2] for p in g]] for g in groups]
+    events = [(g[0][0], min(p[1] for p in g), [p[2] for p in g]) for g in groups]
     limit = rules.get("change_pct", 20)
     diff = rules.get("min_change_ms", 6)
     flags = []
     runs = []
     run = []
     tempo = sorted(rules.get("tempo_ms", [[0, rules["bpm"]]]))
-    for i, (p, q) in enumerate(zip(events, events[1:])):
+    for i, (p, q) in enumerate(pairwise(events)):
         pulse = 60000 / max((t for t in tempo if t[0] <= p[0]), key=lambda t: t[0])[1]
         a = q[0] - p[0]
         b = q[1] - p[1]
         if a <= 0 or b <= 0 or (abs(b - a) >= diff and abs(b - a) * 100 > limit * a):
             flags.append(
-                dict(
-                    index=i,
-                    from_ms=p[0],
-                    to_ms=q[0],
-                    before_ms=round(a, 2),
-                    after_ms=round(b, 2),
-                    pair=[p[2], q[2]],
-                )
+                {
+                    "index": i,
+                    "from_ms": p[0],
+                    "to_ms": q[0],
+                    "before_ms": round(a, 2),
+                    "after_ms": round(b, 2),
+                    "pair": [p[2], q[2]],
+                }
             )
         if a <= pulse * rules.get("run_gap_beats", 0.4):
             if not run:
@@ -124,7 +126,11 @@ def sequences(rows, rules):
                     ]
                 )
             run = []
-    return dict(events=events, interval_flags=flags, runs=runs)
+    return {
+        "events": [list(event) for event in events],
+        "interval_flags": flags,
+        "runs": runs,
+    }
 
 
 def audit(path, config):
@@ -161,18 +167,18 @@ def audit(path, config):
                 )[0]
             ]
         if name in config.get("clarity_ms", {}):
-            signal = sf.read(path.parent / dst)[0]
+            signal = audio_io.read(path.parent / dst)[0]
             strength[name] = clarity(
                 signal, rate, config["clarity_ms"][name], role["band"]
             )
         rows, extra = match(a, b, edits, config.get("tolerance_ms", 5))
-        tracks[name] = dict(
-            before=len(a),
-            after=len(b),
-            missing=[r for r in rows if r[1] is None],
-            extra=extra,
-            edge=[r for r in rows if r[-1]],
-        )
+        tracks[name] = {
+            "before": len(a),
+            "after": len(b),
+            "missing": [r for r in rows if r[1] is None],
+            "extra": extra,
+            "edge": [r for r in rows if r[-1]],
+        }
         matched = [[t, u, name] for t, u, s, near in rows if u is not None]
         per[name] = sequences(matched, config)["interval_flags"]
         if role.get("sequence", True):
@@ -188,13 +194,13 @@ def audit(path, config):
             if not config["lanes"].get(name, {}).get("sequence", True)
         )
         patterns.append(dict(pattern, estimated=sorted(estimated)))
-    return dict(
-        tracks=tracks,
-        by_lane=per,
-        combined=combined,
-        performance=review(patterns, detected, weak),
-        clarity=strength,
-    )
+    return {
+        "tracks": tracks,
+        "by_lane": per,
+        "combined": combined,
+        "performance": review(patterns, detected, weak),
+        "clarity": strength,
+    }
 
 
 if __name__ == "__main__":

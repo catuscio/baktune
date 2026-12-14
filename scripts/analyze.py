@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["numpy>=1.26,<3", "scipy>=1.11,<2", "soundfile>=0.12,<1"]
-# ///
 """Local constant-tempo, common-origin stem screening. No DAW writes."""
 
 import argparse
@@ -11,8 +7,9 @@ import math
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
 from scipy import fft, signal
+
+from studio import audio_io
 
 
 def check(ok, msg):
@@ -23,7 +20,7 @@ def check(ok, msg):
 def events(path, role):
     # Process bounded chunks with overlap. Preserve channel energy on stereo sources.
     peaks = []
-    with sf.SoundFile(path) as f:
+    with audio_io.reader(path) as f:
         sr = f.samplerate
         step = round(0.002 * sr)
         w = step * 8
@@ -65,7 +62,7 @@ def events(path, role):
 def phase(p, q, hits, band, sr):
     # Paired zero-lag sum vs difference in the original relative gain.
     values = []
-    with sf.SoundFile(p) as x, sf.SoundFile(q) as y:
+    with audio_io.reader(p) as x, audio_io.reader(q) as y:
         sos = signal.butter(3, band, fs=sr, btype="bandpass", output="sos")
         for t in hits:
             start = round((t - 0.02) * sr)
@@ -109,14 +106,28 @@ def analyze(config, out):
     meta = {}
     files = set()
     for role, paths in c["tracks"].items():
-        check(role in "kick snare bottom tom hat oh rhythm lead bass".split(), role)
+        check(
+            role
+            in [
+                "kick",
+                "snare",
+                "bottom",
+                "tom",
+                "hat",
+                "oh",
+                "rhythm",
+                "lead",
+                "bass",
+            ],
+            role,
+        )
         check(isinstance(paths, list) and paths, "Expected nonempty file list")
         if role in ("kick", "snare", "bottom", "bass"):
             check(len(paths) == 1, "Pick one reference per " + role)
         roles[role] = []
         for name in paths:
             p = (config.parent / name).resolve(strict=True)
-            info = sf.info(p)
+            info = audio_io.info(p)
             check(p not in files, "Duplicate input " + name)
             files.add(p)
             check(
@@ -168,10 +179,10 @@ def analyze(config, out):
     ranking = {}
     # Bleed across microphones must not multiply votes. Review rolls separately.
     slots = {}
-    for t, r, tag, v in hits:
+    for t, r, _, _ in hits:
         if r in ("kick", "snare", "tom"):
             slots.setdefault(round((t - origin) / step), []).append(t)
-    for t, r, tag, v in sorted(hits):
+    for t, r, tag, _ in sorted(hits):
         if r == "oh":
             if t - last < 0.04 or np.any(np.abs(strong - t) < 0.05):
                 continue
@@ -263,16 +274,16 @@ def analyze(config, out):
                 pairs.append(
                     [role + "1", other + str(i), band, *phase(main, p, times, band, sr)]
                 )
-    summary = dict(
-        config=c,
-        sources=names,
-        frames=meta[drums[0]].frames,
-        sample_rate=sr,
-        candidates=len(rows),
-        listen_bars=sorted(
+    summary = {
+        "config": c,
+        "sources": names,
+        "frames": meta[drums[0]].frames,
+        "sample_rate": sr,
+        "candidates": len(rows),
+        "listen_bars": sorted(
             ((bar, len(v)) for bar, v in ranking.items()), key=lambda x: -x[1]
         ),
-        polarity_columns=[
+        "polarity_columns": [
             "reference",
             "comparison",
             "Hz",
@@ -280,9 +291,9 @@ def analyze(config, out):
             "median_inverted_minus_original_dB",
             "inversion_louder_count",
         ],
-        polarity=pairs,
-        warnings=warnings,
-    )
+        "polarity": pairs,
+        "warnings": warnings,
+    }
     (out / "summary.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
     )

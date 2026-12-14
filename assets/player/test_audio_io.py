@@ -1,0 +1,179 @@
+"""Audio contracts for the dependency-free WAV path and optional file formats."""
+
+import io
+import struct
+import tempfile
+import unittest
+import wave
+from importlib import import_module
+from importlib.util import find_spec
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+import audio_io
+
+
+def chunk(name: bytes, data: bytes) -> bytes:
+    return name + struct.pack("<I", len(data)) + data + bytes(len(data) % 2)
+
+
+def fixture(
+    samples: bytes, tag: int = 1, bits: int = 24, *, extended: bool = False
+) -> io.BytesIO:
+    width = bits // 8
+    fmt = struct.pack(
+        "<HHIIHH", 65534 if extended else tag, 1, 48000, 48000 * width, width, bits
+    )
+    if extended:
+        fmt += struct.pack("<HHII", 22, bits, 4, tag) + bytes.fromhex(
+            "00001000800000aa00389b71"
+        )
+    body = (
+        b"WAVE" + chunk(b"JUNK", b"pad") + chunk(b"fmt ", fmt) + chunk(b"data", samples)
+    )
+    return io.BytesIO(chunk(b"RIFF", body))
+
+
+class WaveIO(unittest.TestCase):
+    def test_signed_rails_and_odd_padding(self):
+        samples = np.array([-8388608, -1, 0, 1, 8388607], dtype=np.int32) << 8
+        raw = bytes.fromhex("000080 ffffff 000000 010000 ffff7f")
+        buf = io.BytesIO()
+        with audio_io.writer(buf, 48000, 1, "PCM_24") as write:
+            write(samples[:2])
+            write(samples[2:])
+        self.assertEqual(len(buf.getvalue()), 60)
+        self.assertEqual(buf.getvalue()[44:], raw + b"\0")
+        self.assertEqual(struct.unpack_from("<I", buf.getvalue(), 4)[0], 52)
+        buf.seek(0)
+        with wave.open(buf) as wav:
+            self.assertEqual(wav.getnframes(), 5)
+            self.assertEqual(wav.readframes(10), raw)
+        actual, rate = audio_io.read(buf, dtype="int32")
+        self.assertEqual(rate, 48000)
+        np.testing.assert_array_equal(actual, samples)
+        np.testing.assert_array_equal(audio_io.read(buf)[0], samples * 2.0**-31)
+
+    def test_stereo_preview_header_and_position(self):
+        x = np.array([[-1.0, 0.25], [-0.5, 0.5], [0.75, 0.0]])
+        buf = io.BytesIO()
+        audio_io.write(buf, x, 44100)
+        self.assertEqual(
+            buf.getvalue()[44:],
+            struct.pack("<6h", -32768, 8192, -16384, 16384, 24576, 0),
+        )
+        with audio_io.reader(buf) as reader:
+            self.assertEqual(reader.channels, 2)
+            self.assertEqual(reader.seek(1), 1)
+            np.testing.assert_array_equal(reader.read(1), x[1:2])
+            self.assertEqual(reader.tell(), 2)
+            np.testing.assert_array_equal(reader.read(9), x[2:])
+            self.assertEqual(reader.read(1).shape, (0, 2))
+            with self.assertRaises(ValueError):
+                reader.seek(-1)
+        np.testing.assert_array_equal(audio_io.read(buf, start=1, stop=2)[0], x[1:2])
+
+    def test_metadata_wavex_and_float(self):
+        for extended in (True, False):
+            with self.subTest(extended=extended):
+                buf = fixture(bytes.fromhex("000080 000040"), extended=extended)
+                self.assertEqual(
+                    audio_io.info(buf).format, "WAVEX" if extended else "WAV"
+                )
+                self.assertEqual(audio_io.info(buf).duration, 2 / 48000)
+                actual = audio_io.read(buf, always_2d=True, dtype="float32")[0]
+                np.testing.assert_array_equal(actual, [[-1.0], [0.5]])
+                self.assertEqual(actual.dtype, np.float32)
+                for bits in (32, 64):
+                    x = np.array([-1.5, 0.25, 1.0], dtype=f"<f{bits // 8}")
+                    buf = fixture(x.tobytes(), tag=3, bits=bits, extended=extended)
+                    np.testing.assert_array_equal(audio_io.read(buf)[0], x)
+
+    def test_pcm_widths(self):
+        for bits, raw in [
+            (8, b"\x00\x80\xc0"),
+            (16, struct.pack("<3h", -32768, 0, 16384)),
+            (32, struct.pack("<3i", -(2**31), 0, 2**30)),
+        ]:
+            with self.subTest(bits=bits):
+                np.testing.assert_array_equal(
+                    audio_io.read(fixture(raw, bits=bits))[0], [-1, 0, 0.5]
+                )
+
+    def test_invalid_input_never_retries_another_decoder(self):
+        with patch.object(audio_io, "import_module") as load:
+            for buf in [
+                io.BytesIO(b"bad"),
+                fixture(b"\0"),
+                fixture(bytes(6), tag=2),
+                io.BytesIO(fixture(bytes(12)).getvalue()[:-1]),
+            ]:
+                with self.assertRaises(OSError):
+                    audio_io.read(buf)
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "bad.wav"
+                path.write_bytes(b"invalid")
+                with self.assertRaises(OSError):
+                    audio_io.info(path)
+            load.assert_not_called()
+
+    def test_writer_protects_existing_files_and_invalid_samples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "keep.wav"
+            path.write_bytes(b"keep")
+            with (
+                self.assertRaises(FileExistsError),
+                audio_io.writer(path, 48000, 1, "PCM_24"),
+            ):
+                self.fail("Reopened existing microphone file")
+            self.assertEqual(path.read_bytes(), b"keep")
+        with self.assertRaises(ValueError):
+            audio_io.write(io.BytesIO(), np.array([np.nan]), 44100)
+        with (
+            self.assertRaises(ValueError),
+            audio_io.writer(io.BytesIO(), 44100, 2, "PCM_16") as write,
+        ):
+            write(np.zeros(10))
+
+    def test_missing_decoder_explains_opt_in(self):
+        with (
+            patch.object(audio_io, "import_module", side_effect=ImportError),
+            self.assertRaisesRegex(OSError, "--extra formats"),
+        ):
+            audio_io.info("trusted.flac")
+
+
+@unittest.skipUnless(
+    find_spec("soundfile"), "Install the formats extra to check interop"
+)
+class Interop(unittest.TestCase):
+    def test_generated_wav_matches_soundfile(self):
+        sf = import_module("soundfile")
+        rng = np.random.default_rng(7)
+        for subtype in ("PCM_16", "PCM_24"):
+            for dtype in (np.float32, np.float64):
+                for channels in (1, 2):
+                    with self.subTest(subtype=subtype, dtype=dtype, channels=channels):
+                        x = rng.uniform(-1, 1, (65537, channels)).astype(dtype)
+                        old, new = io.BytesIO(), io.BytesIO()
+                        sf.write(old, x, 48000, format="WAV", subtype=subtype)
+                        audio_io.write(new, x, 48000, subtype=subtype)
+                        self.assertTrue(old.getvalue() == new.getvalue())
+                        old.seek(0)
+                        expected = sf.read(old, dtype="int32", always_2d=True)[0]
+                        actual = audio_io.read(new, dtype="int32", always_2d=True)[0]
+                        np.testing.assert_array_equal(expected, actual)
+
+    def test_trusted_extra_formats(self):
+        sf = import_module("soundfile")
+        with tempfile.TemporaryDirectory() as tmp:
+            for suffix in ("flac", "aiff"):
+                with self.subTest(suffix=suffix):
+                    f = Path(tmp) / f"test.{suffix}"
+                    sf.write(f, np.array([-1.0, -0.5, 0.25]), 48000)
+                    self.assertEqual(audio_io.info(f).frames, 3)
+                    np.testing.assert_array_equal(
+                        audio_io.read(f, start=1)[0], [-0.5, 0.25]
+                    )

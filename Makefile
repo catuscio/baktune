@@ -1,0 +1,36 @@
+UV ?= uv
+RUN = $(UV) run --locked
+EXPORT = $(UV) export --locked --no-dev --no-emit-project --no-header --no-annotate
+
+.PHONY: check lint test check-formats audit update export
+
+check: lint test
+
+lint:
+	$(UV) lock --check
+	$(EXPORT) | diff -u requirements.txt -
+	$(RUN) ruff check .
+	$(RUN) ruff format --check .
+	$(RUN) ty check
+
+test:
+	$(RUN) python -m unittest discover -s scripts
+	$(RUN) python -m unittest discover -s assets/player
+
+# Keep the optional native decoder outside the default environment.
+check-formats:
+	$(RUN) --isolated --extra formats --no-dev python -m unittest discover -s assets/player
+
+audit:
+	$(UV) tree --locked --universal --outdated
+	$(UV) audit --locked
+
+export:
+	$(EXPORT) --output-file requirements.txt > /dev/null
+
+# Review the resulting lockfile and hashes before committing.
+update:
+	$(UV) lock --upgrade --refresh
+	$(UV) audit --locked
+	$(MAKE) export
+	$(MAKE) check

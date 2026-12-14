@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+from itertools import pairwise
 
 
 def compare(before, after, threshold=20):
@@ -13,7 +14,7 @@ def compare(before, after, threshold=20):
             or not all(type(x) in (int, float) and math.isfinite(x) for x in seq)
         ):
             raise ValueError("Provide at least two finite times per take")
-        if any(a >= b for a, b in zip(seq, seq[1:])):
+        if any(a >= b for a, b in pairwise(seq)):
             raise ValueError("Check attack order and duplicates")
     if len(before) != len(after):
         raise ValueError("Check missing or extra hits before pairing")
@@ -24,13 +25,13 @@ def compare(before, after, threshold=20):
         a, b = [seq[i] - seq[i - 1] for seq in (before, after)]
         pct = (b - a) * 100 / a
         rows.append(
-            dict(
-                pair=[i, i + 1],
-                before_ms=a,
-                after_ms=b,
-                change_pct=round(pct, 2),
-                review=abs(pct) > threshold,
-            )
+            {
+                "pair": [i, i + 1],
+                "before_ms": a,
+                "after_ms": b,
+                "change_pct": round(pct, 2),
+                "review": abs(pct) > threshold,
+            }
         )
     return rows
 

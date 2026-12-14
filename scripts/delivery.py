@@ -12,10 +12,11 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+
 from audition import render
 from check_group import check
 from review_plan import boundaries, decode, ownership
+from studio import audio_io
 
 
 def digest(stream):
@@ -55,12 +56,14 @@ def safe_names(names):
     ) != len(names):
         raise ValueError("Need distinct microphone names")
     for v in names:
-        if not re.fullmatch(r"[^/\\:\x00-\x1f]+\.wav", v, re.I) or v.startswith("."):
+        if not re.fullmatch(
+            r"[^/\\:\x00-\x1f]+\.wav", v, re.IGNORECASE
+        ) or v.startswith("."):
             raise ValueError("Expected a plain WAV filename")
 
 
 def mono_info(path):
-    m = sf.info(path)
+    m = audio_io.info(path)
     if (
         m.channels != 1
         or m.subtype != "PCM_24"
@@ -93,14 +96,14 @@ def inspect(group, archive):
             with z.open(name) as entry:
                 if digest(entry) != files[name]:
                     raise ValueError("Archived file mismatch")
-    return dict(
-        rate=spec["rate"],
-        frames=spec["frames"],
-        channels=len(files),
-        files=files,
-        zip_sha256=sha(archive),
-        map_verified=True,
-    )
+    return {
+        "rate": spec["rate"],
+        "frames": spec["frames"],
+        "channels": len(files),
+        "files": files,
+        "zip_sha256": sha(archive),
+        "map_verified": True,
+    }
 
 
 def selection(plan_path, snapshot_path):
@@ -190,7 +193,7 @@ def selection(plan_path, snapshot_path):
             raise ValueError("Original A cannot contain edits")
         if any(len(e) != 4 or not all(type(k) is int for k in e[:3]) for e in edits):
             raise ValueError("Expected integer sample edits and a curve")
-        x = np.column_stack([sf.read(p, start=a, stop=b)[0] for p in paths])
+        x = np.column_stack([audio_io.read(p, start=a, stop=b)[0] for p in paths])
         z = render(x, edits) if edits else x
         dry = dry_hash(z)
         if dry != saved.get("drySha256") or dry != meta.get("dryHashes", {}).get(v):
@@ -202,27 +205,30 @@ def selection(plan_path, snapshot_path):
             or np.max(abs(listening - preview)) * 32768 > 1.00001
         ):
             raise ValueError("Preview does not match dry mix in section " + i)
-        claim = dict(
-            id=i, start=left, end=right, sha256=dry_hash(z[left - a : right - a])
-        )
+        claim = {
+            "id": i,
+            "start": left,
+            "end": right,
+            "sha256": dry_hash(z[left - a : right - a]),
+        }
         absolute = [[a + j, d, size, c] for j, d, size, c in edits]
         if boundaries(absolute, [claim]):
             raise ValueError("Section cuts through a shift or fade")
         maps[i] = [e for e in absolute if left <= e[0] < right]
         claims.append(claim)
-        choices[i] = dict(
-            version=v,
-            sha256=h,
-            drySha256=dry,
-            ownedSha256=claim["sha256"],
-            take=[left, right],
-            history=saved.get("history", []),
-        )
+        choices[i] = {
+            "version": v,
+            "sha256": h,
+            "drySha256": dry,
+            "ownedSha256": claim["sha256"],
+            "take": [left, right],
+            "history": saved.get("history", []),
+        }
     order = ownership(claims)
     if order["conflicts"]:
         raise ValueError("Overlapping claims need explicit disjoint take ranges")
     edits = [e for claim in order["unique"] for e in maps[claim["id"]]]
-    spec = dict(rate=rate, start=0, frames=frames, edits=edits)
+    spec = {"rate": rate, "start": 0, "frames": frames, "edits": edits}
     if "groups" in plan:
         spec["groups"] = plan["groups"]
     return spec, paths, names, choices
@@ -231,15 +237,8 @@ def selection(plan_path, snapshot_path):
 def write_mic(source, target, spec):
     """Stream unchanged audio directly, rendering each closed edit interval once."""
     with (
-        sf.SoundFile(source) as src,
-        sf.SoundFile(
-            target,
-            "x",
-            samplerate=spec["rate"],
-            channels=1,
-            subtype="PCM_24",
-            format="WAV",
-        ) as dst,
+        audio_io.reader(source) as src,
+        audio_io.writer(target, spec["rate"], 1, "PCM_24") as write,
     ):
 
         def copy_to(end):
@@ -247,23 +246,22 @@ def write_mic(source, target, spec):
                 block = src.read(min(65536, end - src.tell()), dtype="int32")
                 if not len(block):
                     raise ValueError("Truncated source")
-                dst.write(block)
+                write(block)
 
         group = []
         for j, d, size, c in spec["edits"]:
-            if not group:
-                anchor = j
-                copy_to(anchor)
-            group.append([j - anchor, d, size, c])
+            group.append([j, d, size, c])
             if not d:
+                anchor = group[0][0]
+                copy_to(anchor)
                 # Read handles outside the edit interval for both sides of each fade.
                 radius = max(abs(row[1]) for row in group)
                 start = max(0, anchor - radius)
                 stop = min(len(src), j + size + radius)
                 src.seek(start)
                 x = src.read(stop - start, always_2d=True)
-                z = render(x, [[k + anchor - start, *args] for k, *args in group])
-                dst.write(codes(z[anchor - start : j + size - start]) << 8)
+                z = render(x, [[k - start, *args] for k, *args in group])
+                write(codes(z[anchor - start : j + size - start]) << 8)
                 src.seek(j + size)
                 group = []
         if group:
@@ -289,7 +287,10 @@ def build(plan, snapshot, dest):
         for choice in choices.values():
             start, end = choice["take"]
             result_pcm = np.column_stack(
-                [sf.read(folder / name, start=start, stop=end)[0] for name in names]
+                [
+                    audio_io.read(folder / name, start=start, stop=end)[0]
+                    for name in names
+                ]
             )
             if dry_hash(result_pcm) != choice["ownedSha256"]:
                 raise ValueError(

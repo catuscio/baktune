@@ -6,8 +6,8 @@ import re
 import unicodedata
 from pathlib import Path
 
-import soundfile as sf
-from build import render
+import audio_io
+from build import StudioProject, render
 from section import write_section
 
 PATTERNS = {
@@ -73,22 +73,22 @@ def inventory(folder):
                 evidence = parent.name
             if parent == folder:
                 break
-        item = dict(
-            path=str(f.relative_to(folder)),
-            label=name,
-            hints=hints,
-            evidence=evidence,
-            use="review",
-        )
+        item = {
+            "path": str(f.relative_to(folder)),
+            "label": name,
+            "hints": hints,
+            "evidence": evidence,
+            "use": "review",
+        }
         try:
-            meta = sf.info(f)
+            meta = audio_io.info(f)
             item.update(
                 rate=meta.samplerate, frames=meta.frames, channels=meta.channels
             )
         except (RuntimeError, OSError) as exc:
             item["error"] = str(exc)
         rows.append(item)
-    return dict(root=str(folder.resolve()), files=rows)
+    return {"root": str(folder.resolve()), "files": rows}
 
 
 def package(manifest, dest):
@@ -120,7 +120,7 @@ def package(manifest, dest):
         if path in seen or not path.is_relative_to(source):
             raise ValueError("Duplicate or outside source: " + str(path))
         seen.add(path)
-        meta = sf.info(path)
+        meta = audio_io.info(path)
         if meta.channels not in (1, 2) or meta.frames <= 0:
             raise ValueError("Expected mono or stereo audio: " + str(path))
         rates.add((meta.samplerate, meta.frames))
@@ -133,7 +133,7 @@ def package(manifest, dest):
             group = row.get("group", "").strip()
             if not group:
                 raise ValueError("Missing mic group: " + row["path"])
-            pair = pairs.setdefault(group, dict(label=group))
+            pair = pairs.setdefault(group, {"label": group})
             side = use[-1].lower()
             if side in pair:
                 raise ValueError("Duplicate mic side: " + group)
@@ -170,7 +170,7 @@ def package(manifest, dest):
         if not (0 <= start < end <= frames):
             raise ValueError("Section outside audio")
         spans.append((start, end))
-    project = dict(
+    project = StudioProject(
         song=cfg["song"],
         bpm=bpm,
         beats=4,
@@ -185,28 +185,30 @@ def package(manifest, dest):
     )
     render(project)
     dest.mkdir(parents=True, exist_ok=False)
-    for idx, (s, (start, end)) in enumerate(zip(sections, spans), 1):
 
-        def read(layer):
-            key, label, path = layer
-            x, _ = sf.read(path, start=start, stop=end, always_2d=True, dtype="float32")
-            return key, label, x, 6 if roles.get(key) == "vocal" else 0
-
-        info = dict(
-            first=s["first"],
-            lo=s["first"],
-            hi=s["last"],
-            title=s.get("title", ""),
-            desc=s.get("desc", ""),
-            originSec=cfg.get("originSec", (first - 1) * 240 / bpm) + start / rate,
+    def read(layer, start, end):
+        key, label, path = layer
+        x, _ = audio_io.read(
+            path, start=start, stop=end, always_2d=True, dtype="float32"
         )
+        return key, label, x, 6 if roles.get(key) == "vocal" else 0
+
+    for idx, (s, (start, end)) in enumerate(zip(sections, spans, strict=True), 1):
+        info = {
+            "first": s["first"],
+            "lo": s["first"],
+            "hi": s["last"],
+            "title": s.get("title", ""),
+            "desc": s.get("desc", ""),
+            "originSec": cfg.get("originSec", (first - 1) * 240 / bpm) + start / rate,
+        }
         project["hashes"][str(idx)] = write_section(
             dest,
             idx,
             rate,
             info,
-            list(map(read, versions.values())),
-            list(map(read, parts)),
+            [read(layer, start, end) for layer in versions.values()],
+            [read(layer, start, end) for layer in parts],
             mode=mode,
         )
     (dest / "index.html").write_text(render(project), encoding="utf8")

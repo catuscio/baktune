@@ -46,15 +46,22 @@ def check_studio(root, paths, state):
             continue
         m, a = p.read_text().split(",audio=", 1)
         tracks = json.loads(m.removeprefix("const info="))["tracks"]
+        audio = json.loads(a)
+        if len(tracks) != len(audio):
+            raise ValueError(
+                f"Track count differs from audio in section {p.parent.name}"
+            )
         available[str(int(p.parent.name))] = [
-            t["key"] for t, b in zip(tracks, json.loads(a)) if t.get("version") and b
+            t["key"]
+            for t, b in zip(tracks, audio, strict=True)
+            if t.get("version") and b
         ]
         entry = state["saved"].get(str(int(p.parent.name))) or {}
         if entry.get("approved") and (entry.get("sha256") or state.get("schema") == 2):
             import base64
             import hashlib
 
-            for t, b in zip(tracks, json.loads(a), strict=True):
+            for t, b in zip(tracks, audio, strict=True):
                 if t["key"] == entry["approved"] and hashlib.sha256(
                     base64.b64decode(b, validate=True)
                 ).hexdigest() != entry.get("sha256"):

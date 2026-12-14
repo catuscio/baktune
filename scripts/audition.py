@@ -5,11 +5,12 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+
 from check_group import check
 from fill_audit import audit as fills
 from optimize_fades import envelope
 from seam_audit import audit as seams
+from studio import audio_io
 from tail_windows import low, windows
 
 
@@ -50,12 +51,16 @@ def render(x, edits):
 
 
 def optimize(x, r, groups, edits, index, options):
-    j, d, L, c = edits[index]
+    d = edits[index][1]
     prev = edits[index - 1][1] if index else 0
     pad = round(0.075 * r)
     lo, hi = options["window_ms"]
     left = edits[index - 1][0] + edits[index - 1][2] if index else 0
     right = edits[index + 1][0] if index + 1 < len(edits) else len(x)
+
+    def energy(signal, indices):
+        return (signal[pad:-pad, indices] ** 2).mean()
+
     best = None
     for size in options.get("lengths_ms", [12, 20, 32, 48]):
         n = round(size * r / 1000)
@@ -89,11 +94,12 @@ def optimize(x, r, groups, edits, index, options):
                 for g in ["oh", "close"]:
                     ix = groups[g]
 
-                    def e(t):
-                        return (t[pad:-pad, ix] ** 2).mean()
-
                     score += abs(
-                        10 * np.log10((e(z) + 1e-12) / (0.5 * (e(a) + e(b)) + 1e-12))
+                        10
+                        * np.log10(
+                            (energy(z, ix) + 1e-12)
+                            / (0.5 * (energy(a, ix) + energy(b, ix)) + 1e-12)
+                        )
                     )
                 item = (float(score), [int(k), d, n, curve])
                 if best is None or item < best:
@@ -113,14 +119,17 @@ def create(path, plan, rules, dest):
         raise ValueError("Bad input map")
     r = spec["rate"]
     src = [(path.parent / a).resolve() for a, _ in spec["pairs"]]
-    if any(sf.info(a).subtype != "PCM_24" or sf.info(a).channels != 1 for a in src):
+    if any(
+        audio_io.info(a).subtype != "PCM_24" or audio_io.info(a).channels != 1
+        for a in src
+    ):
         raise ValueError("Mono PCM24 source required")
     x = np.column_stack(
-        [sf.read(a, start=spec["start"], frames=spec["frames"])[0] for a in src]
+        [audio_io.read(a, start=spec["start"], frames=spec["frames"])[0] for a in src]
     )
     if len(x) != spec["frames"]:
         raise ValueError("Incomplete source")
-    edits = [e if len(e) == 4 else e + ["linear_sum"] for e in spec["edits"]]
+    edits = [e if len(e) == 4 else [*e, "linear_sum"] for e in spec["edits"]]
     report = {}
     for op in plan["operations"]:
         i = op["index"]
@@ -138,17 +147,17 @@ def create(path, plan, rules, dest):
     pairs = []
     for i, a in enumerate(src):
         name = f"mic-{i:03}.wav"
-        sf.write(dest / name, z[:, i], r, subtype="PCM_24")
+        audio_io.write(dest / name, z[:, i], r, subtype="PCM_24")
         pairs.append([str(a), name])
     target = dest / "group.json"
     target.write_text(json.dumps(dict(spec, edits=edits, pairs=pairs), indent=2))
-    result = dict(
-        scores=report,
-        plan=plan,
-        group=check(target),
-        seams=seams(target),
-        fills=fills(target, rules),
-    )
+    result = {
+        "scores": report,
+        "plan": plan,
+        "group": check(target),
+        "seams": seams(target),
+        "fills": fills(target, rules),
+    }
     (dest / "review.json").write_text(json.dumps(result, indent=2))
     return result
 

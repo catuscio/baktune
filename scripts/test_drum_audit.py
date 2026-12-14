@@ -1,6 +1,7 @@
 import unittest
 
 import numpy as np
+
 from fill_audit import match, sequences
 from patterns import describe
 from seam_audit import runs

@@ -38,11 +38,11 @@ def drift(reference, target):
         return result
 
     a, b = snapshot(reference), snapshot(target)
-    return dict(
-        missing=sorted(a.keys() - b.keys()),
-        changed=sorted(k for k in a.keys() & b.keys() if a[k] != b[k]),
-        extra=sorted(b.keys() - a.keys()),
-    )
+    return {
+        "missing": sorted(a.keys() - b.keys()),
+        "changed": sorted(k for k in a.keys() & b.keys() if a[k] != b[k]),
+        "extra": sorted(b.keys() - a.keys()),
+    }
 
 
 def retention(root, policy):
@@ -100,7 +100,7 @@ def retention(root, policy):
     rows = []
     for p in paths:
         reason = "unclassified"
-        row = dict(path=str(p.relative_to(root)), action="keep")
+        row = {"path": str(p.relative_to(root)), "action": "keep"}
         if p.is_symlink() or not p.is_file():
             reason = "link_or_special"
         elif any(parent.suffix.lower() == ".logicx" for parent in p.parents):

@@ -7,6 +7,8 @@ description: Review and tighten live multitrack drums against a band or click. U
 
 Help the musician decide which hits to move and hear the result in context. Preserve the performance and the original media. Work up to the requested stage. Analysis, prioritization and research are read-only. Keep measurements, listening decisions and DAW verification separate.
 
+Run commands from the skill root with `uv run --locked --no-dev` and absolute paths to session files. Use Python 3.12 or newer. Prefer aligned WAV exports. For trusted non-WAV input, read [optional audio formats](docs/dependencies.md#optional-audio-formats) before loading a native decoder. Keep dependency updates separate from listening and delivery.
+
 ## Establish the session
 
 1. Inspect available files, current tracks, regions, start offsets, mutes, Flex, routing, sample rates and lengths. A track name does not establish that audio exists. Report unobserved regions if a tool sees only part of the session.

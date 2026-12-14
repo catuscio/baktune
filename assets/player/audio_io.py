@@ -1,0 +1,303 @@
+"""Stream PCM and float WAVs locally. Only explicitly installed extra formats use SoundFile."""
+
+from __future__ import annotations
+
+import io
+import struct
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
+from importlib import import_module
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, Protocol
+
+import numpy as np
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Generator
+    from typing import BinaryIO
+
+type AudioSource = str | Path | io.BytesIO
+type SampleType = Literal["float32", "float64", "int32"]
+
+
+class AudioReader(Protocol):
+    @property
+    def samplerate(self) -> int: ...
+    @property
+    def channels(self) -> int: ...
+    @property
+    def frames(self) -> int: ...
+    @property
+    def subtype(self) -> str: ...
+    @property
+    def format(self) -> str: ...
+    def __len__(self) -> int: ...
+    def tell(self) -> int: ...
+    def seek(self, frame: int, /) -> int: ...
+    def read(
+        self,
+        frames: int = -1,
+        *,
+        dtype: SampleType = "float64",
+        always_2d: bool = False,
+    ) -> np.ndarray: ...
+
+
+# An invalid WAV must never fall through to a different decoder.
+_EXTRA_FORMATS = {".aif", ".aiff", ".aifc", ".flac", ".caf", ".m4a", ".mp3", ".ogg"}
+_PCM = {8: "PCM_U8", 16: "PCM_16", 24: "PCM_24", 32: "PCM_32"}
+_FLOAT = {32: "FLOAT", 64: "DOUBLE"}
+_HEADER = struct.Struct("<4sI4s4sIHHIIHH4sI")
+
+
+@dataclass(frozen=True)
+class AudioInfo:
+    samplerate: int
+    channels: int
+    frames: int
+    subtype: str
+    format: str
+
+    @property
+    def duration(self) -> float:
+        return self.frames / self.samplerate
+
+
+def _read_exact(stream: BinaryIO, size: int) -> bytes:
+    data = stream.read(size)
+    if len(data) != size:
+        raise OSError("Truncated WAV")
+    return data
+
+
+def _layout(stream: BinaryIO) -> tuple[AudioInfo, int]:
+    """Read bounded RIFF headers and skip metadata without loading the recording."""
+    end = stream.seek(0, io.SEEK_END)
+    stream.seek(0)
+    riff, size, wave = struct.unpack("<4sI4s", _read_exact(stream, 12))
+    if riff != b"RIFF" or wave != b"WAVE" or size + 8 > end:
+        raise OSError("Expected a complete RIFF WAV")
+    end = size + 8
+    fmt = None
+    while stream.tell() + 8 <= end:
+        chunk, size = struct.unpack("<4sI", _read_exact(stream, 8))
+        start = stream.tell()
+        if size > end - start:
+            raise OSError("WAV chunk extends beyond the recording")
+        if chunk == b"fmt ":
+            if fmt is not None or size < 16:
+                raise OSError("Invalid WAV format header")
+            fmt = _read_exact(stream, min(size, 40))
+        elif chunk == b"data":
+            if not fmt:
+                raise OSError("Missing WAV format header")
+            tag, channels, rate, _, stride, bits = struct.unpack_from("<HHIIHH", fmt)
+            extended = tag == 0xFFFE
+            if extended:
+                if len(fmt) < 40 or fmt[28:40] != bytes.fromhex(
+                    "00001000800000aa00389b71"
+                ):
+                    raise OSError("Unsupported WAVEX subformat")
+                extra, valid = struct.unpack_from("<HH", fmt, 16)
+                if extra < 22 or valid > bits:
+                    raise OSError("Invalid WAVEX sample width")
+                tag = struct.unpack_from("<I", fmt, 24)[0]
+            subtype = {1: _PCM, 3: _FLOAT}.get(tag, {}).get(bits)
+            if (
+                not subtype
+                or not rate
+                or not channels
+                or stride != channels * (bits // 8)
+                or size % stride
+            ):
+                raise OSError("Expected interleaved PCM or IEEE float WAV")
+            return AudioInfo(
+                rate, channels, size // stride, subtype, "WAVEX" if extended else "WAV"
+            ), stride
+        stream.seek(start + size + (size & 1))
+    raise OSError("Missing WAV data")
+
+
+class _WaveReader:
+    def __init__(self, stream: BinaryIO):
+        self.stream = stream
+        self.info, self.stride = _layout(stream)
+        self.offset = stream.tell()
+        self.samplerate = self.info.samplerate
+        self.channels = self.info.channels
+        self.frames = self.info.frames
+        self.subtype = self.info.subtype
+        self.format = self.info.format
+
+    def __len__(self) -> int:
+        return self.frames
+
+    def tell(self) -> int:
+        return (self.stream.tell() - self.offset) // self.stride
+
+    def seek(self, frame: int) -> int:
+        if not 0 <= frame <= self.frames:
+            raise ValueError("Seek outside WAV")
+        self.stream.seek(self.offset + frame * self.stride)
+        return frame
+
+    def read(
+        self,
+        frames: int = -1,
+        *,
+        dtype: SampleType = "float64",
+        always_2d: bool = False,
+    ) -> np.ndarray:
+        if dtype not in {"float32", "float64", "int32"}:
+            raise ValueError("Unsupported sample type")
+        left = self.frames - self.tell()
+        count = left if frames < 0 else min(frames, left)
+        raw = _read_exact(self.stream, count * self.stride)
+        width = self.stride // self.channels
+        if self.subtype in _FLOAT.values():
+            samples = np.frombuffer(raw, dtype=f"<f{width}").astype(dtype)
+        else:
+            # Left-align PCM codes to copy untouched samples exactly, including 24-bit rails.
+            if width == 1:
+                codes = (
+                    np.frombuffer(raw, dtype=np.uint8).astype(np.int32) - 128
+                ) << 24
+            else:
+                packed = np.zeros((count * self.channels, 4), dtype=np.uint8)
+                packed[:, 4 - width :] = np.frombuffer(raw, dtype=np.uint8).reshape(
+                    -1, width
+                )
+                codes = packed.view("<i4").reshape(-1)
+            samples = codes.astype(dtype, copy=False)
+            if dtype != "int32":
+                samples *= 2.0**-31
+        if always_2d or self.channels > 1:
+            return samples.reshape(-1, self.channels)
+        return samples
+
+
+@contextmanager
+def reader(source: AudioSource) -> Generator[AudioReader]:
+    if isinstance(source, io.BytesIO):
+        yield _WaveReader(source)
+        return
+    path = Path(source)
+    if path.suffix.lower() in _EXTRA_FORMATS:
+        try:
+            decoder = import_module("soundfile")
+        except ImportError as exc:
+            raise OSError(
+                "Re-export as WAV or use --extra formats for trusted recordings"
+            ) from exc
+        with decoder.SoundFile(path) as audio:
+            yield audio
+        return
+    with path.open("rb") as stream:
+        yield _WaveReader(stream)
+
+
+def info(source: AudioSource) -> AudioInfo:
+    with reader(source) as audio:
+        return AudioInfo(
+            audio.samplerate, audio.channels, audio.frames, audio.subtype, audio.format
+        )
+
+
+def read(
+    source: AudioSource,
+    *,
+    start: int = 0,
+    stop: int | None = None,
+    frames: int = -1,
+    dtype: SampleType = "float64",
+    always_2d: bool = False,
+) -> tuple[np.ndarray, int]:
+    with reader(source) as audio:
+        if stop is not None:
+            if frames != -1 or stop < start:
+                raise ValueError("Check the requested audio range")
+            frames = stop - start
+        audio.seek(start)
+        return audio.read(frames, dtype=dtype, always_2d=always_2d), audio.samplerate
+
+
+@contextmanager
+def writer(
+    target: AudioSource,
+    samplerate: int,
+    channels: int,
+    subtype: str,
+    *,
+    exclusive: bool = True,
+) -> Generator[Callable[[np.ndarray], None]]:
+    """Write canonical PCM WAVs, padding an odd data chunk outside the sample count."""
+    width = {"PCM_16": 2, "PCM_24": 3}[subtype]
+    stride = width * channels
+    if not 0 < samplerate <= 0xFFFFFFFF // max(1, stride) or not 0 < stride <= 65535:
+        raise ValueError("Invalid WAV rate or channels")
+    with (
+        nullcontext(target)
+        if isinstance(target, io.BytesIO)
+        else Path(target).open("xb" if exclusive else "wb")
+    ) as stream:
+        stream.seek(0)
+        stream.write(bytes(_HEADER.size))
+
+        def append(block: np.ndarray) -> None:
+            data = np.asarray(block)
+            if (
+                data.ndim not in (1, 2)
+                or (data.shape[1] if data.ndim == 2 else 1) != channels
+            ):
+                raise ValueError("Unexpected output channels")
+            if stream.tell() + len(data) * stride - 8 >= 2**32 - 1:
+                raise ValueError("Output exceeds the RIFF WAV size limit")
+            if data.dtype.kind == "f" and np.isfinite(data).all():
+                # Match the original conversion through signed, full-scale int32.
+                data = np.clip(
+                    np.rint(data.astype(np.float64) * 2**31), -(2**31), 2**31 - 1
+                )
+            elif data.dtype != np.int32:
+                raise ValueError("Expected finite float samples or left-aligned int32")
+            packed = (
+                np.ascontiguousarray(data, dtype="<i4").view(np.uint8).reshape(-1, 4)
+            )
+            stream.write(packed[:, 4 - width :].tobytes())
+
+        yield append
+        size = stream.tell() - _HEADER.size
+        if size & 1:
+            stream.write(b"\x00")
+        end = stream.tell()
+        stream.seek(0)
+        stream.write(
+            _HEADER.pack(
+                b"RIFF",
+                end - 8,
+                b"WAVE",
+                b"fmt ",
+                16,
+                1,
+                channels,
+                samplerate,
+                samplerate * stride,
+                stride,
+                width * 8,
+                b"data",
+                size,
+            )
+        )
+        stream.truncate(end)
+        stream.seek(end)
+
+
+def write(
+    target: AudioSource,
+    samples: np.ndarray,
+    samplerate: int,
+    *,
+    subtype: str = "PCM_16",
+) -> None:
+    channels = samples.shape[1] if samples.ndim == 2 else 1
+    with writer(target, samplerate, channels, subtype, exclusive=False) as append:
+        append(samples)

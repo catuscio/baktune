@@ -1,6 +1,7 @@
 import unittest
 
 import numpy as np
+
 from gap_fades import choose, options, pair_db
 from gap_stress import modes
 

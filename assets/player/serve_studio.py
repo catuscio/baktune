@@ -8,7 +8,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
-def permitted(root, url):
+def permitted(root: Path, url: str) -> bool:
     root = root.resolve()
     index = root / "index.html"
     if index.is_symlink() or not index.is_file():
@@ -32,15 +32,27 @@ def permitted(root, url):
     )
 
 
+class StudioServer(ThreadingHTTPServer):
+    def __init__(self, root: Path, port: int):
+        super().__init__(
+            ("127.0.0.1", port), partial(Player, directory=str(root.resolve()))
+        )
+        self.timeout = 10
+        self.last = time.monotonic()
+
+
 class Player(SimpleHTTPRequestHandler):
     def send_head(self):
-        port = self.server.server_port
+        server = self.server
+        if not isinstance(server, StudioServer):
+            raise TypeError("Player requires a StudioServer")
+        port = server.server_port
         if self.headers.get("Host") not in (
             f"127.0.0.1:{port}",
             f"localhost:{port}",
         ) or not permitted(Path(self.directory), self.path):
             return self.send_error(404)
-        self.server.last = time.monotonic()
+        server.last = time.monotonic()
         return super().send_head()
 
     def end_headers(self):
@@ -49,12 +61,8 @@ class Player(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
-def serve(root, port=18775):
-    with ThreadingHTTPServer(
-        ("127.0.0.1", port), partial(Player, directory=str(root.resolve()))
-    ) as server:
-        server.timeout = 10
-        server.last = time.monotonic()
+def serve(root: Path, port: int = 18775) -> None:
+    with StudioServer(root, port) as server:
         while time.monotonic() - server.last < 28800:
             server.handle_request()
 

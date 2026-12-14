@@ -1,6 +1,7 @@
 """Describe timing, never infer that the nearest subdivision must be correct."""
 
 from bisect import bisect_right
+from itertools import pairwise
 from statistics import median
 
 
@@ -37,7 +38,7 @@ def describe(events, runs, config):
         a = events[start : end + 1]
         tags = []
         details = []
-        for x, y in zip(a, a[1:]):
+        for x, y in pairwise(a):
             before = beats(x[0], y[0])
             after = beats(x[1], y[1])
             name = min(units, key=lambda k: abs(before / units[k] - 1))
@@ -47,7 +48,7 @@ def describe(events, runs, config):
                 name = "free"
             details.append([name, round(before, 5), round(after, 5)])
         dt = [x[1] for x in details]
-        if len(set(d[0] for d in details)) > 1:
+        if len({d[0] for d in details}) > 1:
             tags.append("mixed")
         if any(len(x[2]) > 1 for x in a):
             tags.append("overlap_or_bleed")
@@ -65,7 +66,7 @@ def describe(events, runs, config):
             lanes = rule.get("lanes", [])
             offsets = rule.get("beats", [])
             n = len(lanes) or len(offsets) + 1
-            if not lanes and not offsets or offsets and len(offsets) != n - 1:
+            if (not lanes and not offsets) or (offsets and len(offsets) != n - 1):
                 raise ValueError("Invalid motif")
             for k in range(len(a) - n + 1):
                 hits = all(v == "*" or v in a[k + h][2] for h, v in enumerate(lanes))
@@ -75,5 +76,7 @@ def describe(events, runs, config):
                 )
                 if hits and times:
                     tags.append([rule["name"], start + k])
-        output.append(dict(context=[lead, start, end, land], tags=tags, steps=details))
+        output.append(
+            {"context": [lead, start, end, land], "tags": tags, "steps": details}
+        )
     return output

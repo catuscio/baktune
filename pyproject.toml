@@ -1,0 +1,60 @@
+[project]
+name = "drum-tighten"
+version = "0.1.0"
+description = "Review and edit live multitrack drums against the band."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.5,<3",
+    "scipy>=1.18.1,<2",
+]
+
+[project.optional-dependencies]
+formats = ["soundfile>=0.14.0,<1"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
+]
+
+[tool.uv]
+package = false
+prerelease = "disallow"
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["scripts", "assets/player"]
+unsafe-fixes = false
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "UP",
+    "C4", "FA", "ISC", "ICN", "RET", "SIM", "TID", "TC", "TD", "NPY",
+    "B", "PIE", "PLE", "PLW", "PGH", "T10",
+    "FURB", "PERF", "PTH", "RUF",
+]
+# Let the formatter wrap code while keeping long messages and URLs intact.
+ignore = ["E501"]
+fixable = ["ALL"]
+# Use a typographic en dash for bar ranges in the player.
+allowed-confusables = ["–"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+docstring-code-format = true
+
+[tool.ty.environment]
+extra-paths = ["scripts", "assets/player"]
+
+[tool.ty.rules]
+possibly-unresolved-reference = "error"
+possibly-missing-attribute = "error"
+redundant-cast = "error"
+unused-ignore-comment = "error"
+
+[tool.ty.terminal]
+error-on-warning = true

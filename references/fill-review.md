@@ -11,9 +11,9 @@ Tempo is in quarter notes per minute. For a stepped tempo map use increasing `te
 ## Run the screens
 
 ```sh
-python scripts/fill_audit.py group.json rules.json > fills.json
-python scripts/seam_audit.py group.json > seams.json
-python scripts/dry_report.py group.json rules.json > report.json
+uv run --locked scripts/fill_audit.py group.json rules.json > fills.json
+uv run --locked scripts/seam_audit.py group.json > seams.json
+uv run --locked scripts/dry_report.py group.json rules.json > report.json
 ```
 
 - Detect attacks independently in source and edit. Match predicted locations to observed ones. Inspect `missing`, `extra` and `edge` against both waveforms. Threshold crossings and spill can look like added or missing notes.
@@ -24,6 +24,6 @@ python scripts/dry_report.py group.json rules.json > report.json
 
 ## Try another seam
 
-With editing authorized, use `python scripts/refine_edges.py group.json fills.json NEW_DIR` on a closed sample map with complete source handles. Repeat the checks on the new group. Revert or reposition any edit that catches an attack or creates a new warning. Preserve inseparable simultaneous hits together. For newly opened space see [gap handling](gaps.md).
+With editing authorized, use `uv run --locked scripts/refine_edges.py group.json fills.json NEW_DIR` on a closed sample map with complete source handles. Repeat the checks on the new group. Revert or reposition any edit that catches an attack or creates a new warning. Preserve inseparable simultaneous hits together. For newly opened space see [gap handling](gaps.md).
 
-Inspect touching sections in the assembled context, including both sides of each join. Compare the actual DAW bounce, mono fold-down and unmodified polarity separately. Add reproducible cases to the tests, then run `python -m unittest discover -s scripts`.
+Inspect touching sections in the assembled context, including both sides of each join. Compare the actual DAW bounce, mono fold-down and unmodified polarity separately. Add reproducible cases to the tests, then run `uv run --locked python -m unittest discover -s scripts`.

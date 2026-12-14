@@ -5,9 +5,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
-from dry_report import fingerprint
 from scipy.signal import butter, sosfiltfilt
+
+from dry_report import fingerprint
+from studio import audio_io
 
 
 def compress(x, r):
@@ -33,20 +34,24 @@ def modes(x, r, m, oh):
             butter(3, freq, fs=r, btype=kind, output="sos"), kit, axis=0
         )
 
-    return dict(
-        kit=kit,
-        mono=kit.mean(1, keepdims=True),
-        oh=x[:, oh] @ m[oh],
-        comp=wet,
-        parallel=(kit + wet) / 2,
-        bright=boost(5000, "highpass"),
-        bass=boost(160, "lowpass"),
-    ), gr
+    return {
+        "kit": kit,
+        "mono": kit.mean(1, keepdims=True),
+        "oh": x[:, oh] @ m[oh],
+        "comp": wet,
+        "parallel": (kit + wet) / 2,
+        "bright": boost(5000, "highpass"),
+        "bass": boost(160, "lowpass"),
+    }, gr
 
 
 def read(path, s, start, n):
     return np.stack(
-        [sf.read(path.parent / b, start=start, frames=n)[0] for a, b in s["pairs"]], 1
+        [
+            audio_io.read(path.parent / b, start=start, frames=n)[0]
+            for a, b in s["pairs"]
+        ],
+        1,
     )
 
 

@@ -6,12 +6,24 @@ import io
 import json
 import re
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
-import soundfile as sf
+
+import audio_io
 
 
-def write_section(root, number, rate, info, versions, parts, *, mode="review"):
+class _Track(TypedDict):
+    key: str
+    label: str
+    version: bool
+    boost: float
+    sha256: str
+
+
+def write_section(
+    root, number: int, rate: int, info, versions, parts, *, mode: str = "review"
+) -> dict[str, str]:
     """Each layer is (key, display name, frames x channels, optional max dB)."""
     layers = versions + parts
     ids = {z[0] for z in versions}
@@ -27,8 +39,7 @@ def write_section(root, number, rate, info, versions, parts, *, mode="review"):
         raise ValueError("Wrong section number")
     frames = len(layers[0][2])
     peak = np.zeros((frames, 2))
-    tracks = []
-    for i, (key, label, wav, *options) in enumerate(layers):
+    for i, (key, _, wav, *options) in enumerate(layers):
         if wav.shape not in [(frames, 1), (frames, 2)] or not np.isfinite(wav).all():
             raise ValueError(key)
         boost = options[0] if options else 0
@@ -39,15 +50,21 @@ def write_section(root, number, rate, info, versions, parts, *, mode="review"):
             np.maximum(peak, bound, out=peak)
         else:
             peak += bound
-        tracks.append(
-            dict(key=key, label=label, version=i < len(versions), boost=boost)
-        )
-    gain = 0.88 / max(float(peak.max()), 0.001)
+    gain = 0.88 / max(float(np.max(peak)), 0.001)
     audio = []
-    for track, (_, _, wav, *_) in zip(tracks, layers, strict=True):
+    tracks: list[_Track] = []
+    for i, (key, label, wav, *options) in enumerate(layers):
         f = io.BytesIO()
-        sf.write(f, wav * gain, rate, format="WAV", subtype="PCM_16")
-        track["sha256"] = hashlib.sha256(f.getvalue()).hexdigest()
+        audio_io.write(f, wav * gain, rate, subtype="PCM_16")
+        tracks.append(
+            {
+                "key": key,
+                "label": label,
+                "version": i < len(versions),
+                "boost": options[0] if options else 0,
+                "sha256": hashlib.sha256(f.getvalue()).hexdigest(),
+            }
+        )
         audio.append(base64.b64encode(f.getvalue()).decode())
     folder = Path(root) / f"{number:02}"
     folder.mkdir(parents=True, exist_ok=True)

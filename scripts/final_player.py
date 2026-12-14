@@ -5,18 +5,14 @@ import base64
 import hashlib
 import io
 import json
-import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+
 from delivery import inspect, sha
 from review_plan import decode
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "assets" / "player"))
-from build import render
-from section import write_section
+from studio import audio_io, render, write_section
 
 
 def final_player(plan_path, release, dest):
@@ -79,13 +75,13 @@ def final_player(plan_path, release, dest):
                 raw = base64.b64decode(a, validate=True)
                 if hashlib.sha256(raw).hexdigest() != t["sha256"]:
                     raise ValueError("Changed backing layer")
-                pcm, sr = sf.read(io.BytesIO(raw), always_2d=True)
+                pcm, sr = audio_io.read(io.BytesIO(raw), always_2d=True)
                 if sr != rate:
                     raise ValueError("Unexpected backing rate")
                 parts.append((t["key"], t["label"], pcm / meta["gain"], t["boost"]))
             kit = np.column_stack(
                 [
-                    sf.read(folder / name, start=start, stop=end)[0]
+                    audio_io.read(folder / name, start=start, stop=end)[0]
                     for name in report["files"]
                 ]
             )
@@ -124,7 +120,7 @@ def final_player(plan_path, release, dest):
             ):
                 raise ValueError("Final preview does not match delivery")
         (root / "index.html").write_text(
-            render(final, dict(rows=timing["rows"])), encoding="utf8"
+            render(final, {"rows": timing["rows"]}), encoding="utf8"
         )
         dest.mkdir()
         for child in root.iterdir():

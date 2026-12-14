@@ -5,9 +5,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
-from check_group import check
 from scipy.signal import butter, find_peaks, sosfiltfilt
+
+from check_group import check
+from studio import audio_io
 
 
 def envelope(length, curve):
@@ -25,7 +26,7 @@ def improve(x, y, spec):
     if rate < 32000 or x.shape != y.shape or x.ndim != 2:
         raise ValueError("Requires aligned multi-mic clips at 32 kHz or higher")
     groups = spec["groups"]
-    ids = sum([groups[k] for k in ("tom", "oh", "close")], [])
+    ids = [mic for k in ("tom", "oh", "close") for mic in groups[k]]
     if sorted(ids) != list(range(x.shape[1])) or any(
         not groups[k] for k in ("tom", "oh", "close")
     ):
@@ -52,7 +53,7 @@ def improve(x, y, spec):
             or j + L + pad > len(y)
             or j < max(prev, d)
             or j + L - min(prev, d) > len(x)
-            or L > ms(32)
+            or ms(32) < L
         ):
             raise ValueError("Check fade placement, duration and source handles")
         u = x[j - prev : j - prev + L]
@@ -77,7 +78,7 @@ def improve(x, y, spec):
         batch[:, pad : pad + L] = samples
         left, right = envelope(L, "linear_sum")
         changes = []
-        for signal, raw in zip(bands(batch), src):
+        for signal, raw in zip(bands(batch), src, strict=True):
             ref = (
                 raw[j - prev : j - prev + L] ** 2 * left
                 + raw[j - d : j - d + L] ** 2 * right
@@ -97,7 +98,7 @@ def improve(x, y, spec):
             [0.035 * (L - s) * 1000 / rate for s, _, _ in options]
         )
         good = (
-            np.all(abs(vals) <= abs(vals[0]) + [0.1, 0.1, 0.4], axis=1)
+            np.all(abs(vals) <= abs(vals[0]) + np.array([0.1, 0.1, 0.4]), axis=1)
             & (slope <= 1.2 * slope[0])
             & (np.max(np.abs(samples), axis=(1, 2)) < 0.99)
         )
@@ -109,13 +110,13 @@ def improve(x, y, spec):
             z[j : j + L] = np.floor(samples[k] * 2**23) / 2**23
         edits.append([j + shift, d, size, curve])
         audit.append(
-            dict(
-                frame=j,
-                candidates=len(options),
-                changed=bool(k),
-                before=vals[0].round(3).tolist(),
-                after=vals[k].round(3).tolist(),
-            )
+            {
+                "frame": j,
+                "candidates": len(options),
+                "changed": bool(k),
+                "before": vals[0].round(3).tolist(),
+                "after": vals[k].round(3).tolist(),
+            }
         )
         prev = d
     # A different high-band peak may be bleed. Keep the baseline when ambiguous.
@@ -136,14 +137,11 @@ def improve(x, y, spec):
     while True:
         test = env(z)
         suspect = []
-        for first, second in zip(baseline.T, test.T):
-
-            def peaks(w):
-                return find_peaks(
-                    w, height=0.15 * first.max(), distance=round(ms(45) / block)
-                )[0]
-
-            old, new = peaks(first), peaks(second)
+        for first, second in zip(baseline.T, test.T, strict=True):
+            threshold = 0.15 * first.max()
+            distance = round(ms(45) / block)
+            old = find_peaks(first, height=threshold, distance=distance)[0]
+            new = find_peaks(second, height=threshold, distance=distance)[0]
             suspect.extend(
                 int(p) * block
                 for u, v in ((old, new), (new, old))
@@ -182,20 +180,23 @@ def run(path, dest):
     src = [(path.parent / a).resolve() for a, b in spec["pairs"]]
     dry = [(path.parent / b).resolve() for a, b in spec["pairs"]]
     if any(
-        sf.info(p).channels != 1 or sf.info(p).subtype != "PCM_24" for p in src + dry
+        audio_io.info(p).channels != 1 or audio_io.info(p).subtype != "PCM_24"
+        for p in src + dry
     ):
         raise ValueError("Use mono PCM24")
     x = np.column_stack(
-        [sf.read(p, start=spec["start"], frames=spec["frames"])[0] for p in src]
+        [audio_io.read(p, start=spec["start"], frames=spec["frames"])[0] for p in src]
     )
-    y = np.column_stack([sf.read(p)[0] for p in dry])
+    y = np.column_stack([audio_io.read(p)[0] for p in dry])
     z, edits, audit = improve(x, y, spec)
-    if len(set(p.name for p in dry)) != len(dry):
+    if len({p.name for p in dry}) != len(dry):
         raise ValueError("Duplicate filename")
     dest.mkdir(parents=True, exist_ok=False)
     for i, p in enumerate(dry):
-        sf.write(dest / p.name, z[:, i], spec["rate"], subtype="PCM_24")
-    spec.update(edits=edits, pairs=[[str(p), q.name] for p, q in zip(src, dry)])
+        audio_io.write(dest / p.name, z[:, i], spec["rate"], subtype="PCM_24")
+    spec.update(
+        edits=edits, pairs=[[str(p), q.name] for p, q in zip(src, dry, strict=True)]
+    )
     manifest = dest / "group.json"
     manifest.write_text(json.dumps(spec, ensure_ascii=False, indent=2))
     result = check(manifest)
@@ -208,5 +209,5 @@ def run(path, dest):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        sys.exit("python optimize_fades.py group.json NEW_DIRECTORY")
+        sys.exit("uv run --locked scripts/optimize_fades.py group.json NEW_DIRECTORY")
     print(run(*sys.argv[1:])["map_match"])

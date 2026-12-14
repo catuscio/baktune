@@ -6,9 +6,10 @@ from itertools import combinations
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
-from check_group import check
 from scipy.signal import butter, sosfiltfilt
+
+from check_group import check
+from studio import audio_io
 from tail_windows import windows
 
 
@@ -37,6 +38,13 @@ def filterband(x, rate, lo, hi):
     )
 
 
+# Sum-vs-incoherent power relative to the two source arms. A single mic's gain change is not phase loss.
+def _ratios(A, B, f):
+    cov = ((A * (1 - f)).T @ A + (B * f).T @ B) / len(f)
+    den = np.diag(cov)[:, None] + np.diag(cov)[None, :]
+    return db(1 + 2 * cov / np.maximum(1e-18, den)), den
+
+
 def audit(path):
     path = Path(path)
     s = json.loads(path.read_text())
@@ -53,15 +61,18 @@ def audit(path):
     clipping = []
     for i, (a, b) in enumerate(pa):
         if any(
-            sf.info(p).subtype != "PCM_24" or sf.info(p).channels != 1 for p in (a, b)
+            audio_io.info(p).subtype != "PCM_24" or audio_io.info(p).channels != 1
+            for p in (a, b)
         ):
             raise ValueError("Mono PCM24 required")
-        orig = runs(sf.read(a, start=pre, frames=N, dtype="float32")[0])
-        post = runs(sf.read(b, dtype="float32")[0])
-        clipping.append(dict(mic=i, before=orig, after=post))
+        orig = runs(audio_io.read(a, start=pre, frames=N, dtype="float32")[0])
+        post = runs(audio_io.read(b, dtype="float32")[0])
+        clipping.append({"mic": i, "before": orig, "after": post})
 
     def chunk(col, a, b):
-        return np.column_stack([sf.read(p[col], start=a, frames=b - a)[0] for p in pa])
+        return np.column_stack(
+            [audio_io.read(p[col], start=a, frames=b - a)[0] for p in pa]
+        )
 
     out = []
     prev = 0
@@ -73,17 +84,15 @@ def audit(path):
             raise ValueError("Need 75 ms context")
         start = pre + j - pad - max(prev, d)
         stop = pre + end + pad - min(prev, d)
-        if start < 0 or stop > min(sf.info(a).frames for a, b in pa):
+        if start < 0 or stop > min(audio_io.info(a).frames for a, b in pa):
             raise ValueError("Missing handles")
         raw = chunk(0, start, stop)
         z = chunk(1, j - pad, end + pad)
         H = slice(pad, pad + L)
 
-        def arms(x):
-            pos = pre + j - start
-            return x[pos - prev : pos - prev + L], x[pos - d : pos - d + L]
-
-        a, b = arms(raw)
+        pos = pre + j - start
+        from_arm = slice(pos - prev, pos - prev + L)
+        to_arm = slice(pos - d, pos - d + L)
         # Compare abrupt second differences against both contributing source neighborhoods.
         sl = slice(pad - 2, pad + L + 2)
 
@@ -114,25 +123,18 @@ def audit(path):
             ("body", 130, 350),
             ("high", 5000, 15000),
         ]:
-            u, v = arms(filterband(raw, r, lower, upper))
+            band = filterband(raw, r, lower, upper)
+            u, v = band[from_arm], band[to_arm]
             w = filterband(z, r, lower, upper)[H]
 
-            def energy(x, y):
-                return np.mean((1 - f) * x * x + f * y * y, axis=0)
-
+            energy = np.mean((1 - f) * u * u + f * v * v, axis=0)
             idx = g[{"low": "tom", "body": "close", "high": "oh"}[name]]
             drops[name] = round(
-                float(db(power(w)[idx].sum()) - db(energy(u, v)[idx].sum())), 3
+                float(db(power(w)[idx].sum()) - db(energy[idx].sum())), 3
             )
 
-            # Sum-vs-incoherent power relative to the two source arms. A single mic's gain change is not phase loss.
-            def ratios(A, B):
-                cov = ((A * (1 - f)).T @ A + (B * f).T @ B) / L
-                den = np.diag(cov)[:, None] + np.diag(cov)[None, :]
-                return db(1 + 2 * cov / np.maximum(1e-18, den)), den
-
-            orig, den = ratios(u, v)
-            after, _ = ratios(w, w)
+            orig, den = _ratios(u, v, f)
+            after, _ = _ratios(w, w, f)
             phase[name] = {
                 f"{i}-{k}": round(float(after[i, k] - orig[i, k]), 3)
                 for i, k in combinations(range(len(pa)), 2)
@@ -150,21 +152,21 @@ def audit(path):
             repeat = round(corr(u, v), 4)
             repdb = round(float(db(np.mean(u * u))), 2)
         out.append(
-            dict(
-                frame=j,
-                curve=entry[3] if len(entry) > 3 else "linear_sum",
-                click_mics=spike,
-                fade_db=drops,
-                tom_windows=tails,
-                relative_pair_db=phase,
-                repeat_ms=round(max(0, overlap) * 1000 / r, 3),
-                repeat_corr=repeat,
-                repeat_dbfs=repdb,
-                fade_fullscale=int((abs(z[H]) >= 1 - 2**-23).sum()),
-            )
+            {
+                "frame": j,
+                "curve": entry[3] if len(entry) > 3 else "linear_sum",
+                "click_mics": spike,
+                "fade_db": drops,
+                "tom_windows": tails,
+                "relative_pair_db": phase,
+                "repeat_ms": round(max(0, overlap) * 1000 / r, 3),
+                "repeat_corr": repeat,
+                "repeat_dbfs": repdb,
+                "fade_fullscale": int((abs(z[H]) >= 1 - 2**-23).sum()),
+            }
         )
         prev = d
-    return dict(clipping=clipping, seams=out)
+    return {"clipping": clipping, "seams": out}
 
 
 if __name__ == "__main__":

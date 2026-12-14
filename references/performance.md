@@ -30,7 +30,7 @@ The seam report compares each tom's 45–180 Hz moving energy against a time-wei
 Use a verified short [group](review.md) with clean handles. With editing authorized, create a new directory for each proposal.
 
 ```sh
-python scripts/audition.py group.json plan.json rules.json NEW_DIR
+uv run --locked scripts/audition.py group.json plan.json rules.json NEW_DIR
 ```
 
 ```json

@@ -43,8 +43,8 @@ Use unique working directories outside the skill. Keep the browser origin, port 
 - Distinct review projects need distinct IDs. Keep source hashes pinned in the generated plan. Do not modify the plan or reuse a version letter for changed audio after approval.
 
 ```sh
-python scripts/prepare.py session.json review-01
-python assets/player/serve_studio.py review-01/studio --port 18775
+uv run --locked scripts/prepare.py session.json review-01
+uv run --locked assets/player/serve_studio.py review-01/studio --port 18775
 ```
 
 Open [the local player](http://127.0.0.1:18775/index.html?1). Listen in context. Approve one version per section and settle every Revisit flag. In Details, choose **Export decisions**. Keep the downloaded `snapshot.json` in the private session directory. Alternatively evaluate [review_snapshot.js](../assets/player/review_snapshot.js) on the correct tab and save its return value.
@@ -52,11 +52,11 @@ Open [the local player](http://127.0.0.1:18775/index.html?1). Listen in context.
 ## Assemble and verify
 
 ```sh
-python scripts/delivery.py build review-01/plan.json snapshot.json release-01
-python scripts/delivery.py verify release-01/Drums/group.json release-01/Drums.zip --receipt release-01/receipt.json
+uv run --locked scripts/delivery.py build review-01/plan.json snapshot.json release-01
+uv run --locked scripts/delivery.py verify release-01/Drums/group.json release-01/Drums.zip --receipt release-01/receipt.json
 ```
 
-To generate a fresh listening copy, run `python scripts/final_player.py review-01/plan.json release-01 listen-01`. This checks the receipt and rebuilds the drum layer from the assembled dry WAVs. The backing layers come from the reviewed listening windows. Only a single drum version is written per section. Keep this copy private.
+To generate a fresh listening copy, run `uv run --locked scripts/final_player.py review-01/plan.json release-01 listen-01`. This checks the receipt and rebuilds the drum layer from the assembled dry WAVs. The backing layers come from the reviewed listening windows. Only a single drum version is written per section. Keep this copy private.
 
 The builder requires explicit schema 2 decisions, the same review project, all sections, matching preview WAV hashes, verified source hashes, matching dry microphone hashes and a common monitor reconstruction within one PCM16 step. The dry hash covers the quantized microphone matrix in frame-major order, each signed 24-bit sample stored as a little-endian 32-bit integer. The monitor hash covers the full PCM16 WAV bytes. The builder rejects cuts across a fade or active delay. Only identical whole claims can be deduplicated. Split conflicting ownership explicitly with evidence, then listen through both joins again.
 
@@ -69,8 +69,8 @@ Run [audio audits](fill-review.md) for supported layouts and listen to the assem
 For a previous studio or pre-rendered exports, selection files can specify `{"sections":[2,5],"version":"D"}` or `{"section":2,"version":"D"}`. Separate files can select different versions. Check the current browser state and record historical gaps explicitly.
 
 ```sh
-python scripts/approvals.py STUDIO_DIR snapshot.json selection1.json selection2.json
-python scripts/review_plan.py STUDIO_DIR versions.json snapshot.json
+uv run --locked scripts/approvals.py STUDIO_DIR snapshot.json selection1.json selection2.json
+uv run --locked scripts/review_plan.py STUDIO_DIR versions.json snapshot.json
 ```
 
 ```json
@@ -86,8 +86,8 @@ Use `compare_shared` with an aligned dry reader to compare overlapping claims. A
 Protect raw media, active projects, source maps, selected renders, approval history, final deliveries, checksums, backups and every dependency needed to recover them. Check open DAW documents and references outside the scanned tree. Package internals and unknown files stay protected. A matching filename or byte count cannot establish safe removal.
 
 ```sh
-python scripts/maintenance.py plan /path/to/session retention.json > retention-report.json
-python scripts/maintenance.py compare /path/to/project/player-template
+uv run --locked scripts/maintenance.py plan /path/to/session retention.json > retention-report.json
+uv run --locked scripts/maintenance.py compare /path/to/project/player-template
 ```
 
 Use `{"keep":["raw","release-01","review-01"],"retired":{"scratch/test.wav":"replace-with-full-sha256"}}`. Only explicitly retired exports with matching digests are considered. The report highlights exact duplicates of keepers and never deletes files. Verify backup restoration independently and obtain scope-specific permission before any destructive cleanup. The compare command reports drift against the bundled template. Add `--strict` to reject extra files as well.

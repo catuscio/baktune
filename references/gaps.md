@@ -3,11 +3,11 @@
 A larger cumulative delay can replay material between the two arms of a cut. Start with the approved timing and search inside its existing fades. Use the session's [dry group and rules](fill-review.md) with real overhead and tom indices, mono PCM24 sources at 32 kHz or above, and new output paths.
 
 ```sh
-python scripts/dry_report.py A/group.json rules.json > baseline.json
-python scripts/gap_fades.py A/group.json rules.json SEARCH mono.npy
-python scripts/gap_guard.py A/group.json SEARCH/group.json rules.json REVIEW
-python scripts/dry_report.py REVIEW/group.json rules.json > verified.json
-python scripts/gap_stress.py A/group.json REVIEW/group.json stereo.npy > stress.json
+uv run --locked scripts/dry_report.py A/group.json rules.json > baseline.json
+uv run --locked scripts/gap_fades.py A/group.json rules.json SEARCH mono.npy
+uv run --locked scripts/gap_guard.py A/group.json SEARCH/group.json rules.json REVIEW
+uv run --locked scripts/dry_report.py REVIEW/group.json rules.json > verified.json
+uv run --locked scripts/gap_stress.py A/group.json REVIEW/group.json stereo.npy > stress.json
 ```
 
 Inspect each result before continuing. A failed PCM map blocks further use. `mono.npy` contains one linear monitoring coefficient per mic. `stereo.npy` is an N by 2 matrix in the same order. Defaults use an equal mean and duplicated mono. Use real coefficients for stereo checks. These simulated sums omit DAW processing.

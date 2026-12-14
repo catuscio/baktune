@@ -1,6 +1,6 @@
 # Studio
 
-A local page for comparing aligned audio while a phrase loops. Use Python 3.10+ with NumPy and SoundFile for building. The browser uses Web Audio and Canvas. No web framework, package manager or external service is needed at playback time.
+A local page for comparing aligned audio while a phrase loops. Use Python 3.12+ with uv to build it. The browser uses Web Audio and Canvas. No web framework, package manager or external service is needed at playback time.
 
 ## Choose a workflow
 
@@ -13,10 +13,10 @@ A local page for comparing aligned audio while a phrase loops. Use Python 3.10+ 
 
 ## Map existing exports
 
-From the repository root, write a new manifest outside the repository.
+From the repository root, write a new manifest outside the repository. WAV input works by default. For trusted AIFF or FLAC files, use the [optional formats](../../docs/dependencies.md#optional-audio-formats) option for both scan and pack.
 
 ```sh
-python assets/player/stems.py scan /path/to/exported-files /path/to/mapping.json
+uv run --locked assets/player/stems.py scan /path/to/exported-files /path/to/mapping.json
 ```
 
 A hint names a possible role based on the filename or directory. Check alternate takes, offsets, doubles, pans, duplicate mix layers, alignment, crossing edits and any unrecognized media. Confirm the file's downbeat and alignment with a known attack. Confirm every `use` value.
@@ -49,8 +49,8 @@ A `review` value blocks packaging. Supply aligned mono or stereo exports with th
 `first` is the bar starting at sample zero. Section endpoints include the entire last bar. For final listening use `mode` set to `final` with B as the only drum mix plus any backing tracks. This path packages exports as supplied. It cannot recover multitrack edits from a mix.
 
 ```sh
-python assets/player/stems.py pack /path/to/mapping.json /path/to/new-studio
-python assets/player/serve_studio.py /path/to/new-studio --port 18775
+uv run --locked assets/player/stems.py pack /path/to/mapping.json /path/to/new-studio
+uv run --locked assets/player/serve_studio.py /path/to/new-studio --port 18775
 ```
 
 Open [the player](http://127.0.0.1:18775/index.html?1). The server listens on loopback, serves the index and numbered section files, and exits after eight idle hours. Stop it with Ctrl+C. Use short windows to limit browser memory. Preview files contain recoverable audio. Treat them as private recordings.
@@ -75,18 +75,26 @@ from section import write_section
 
 root = Path("new-studio")
 hashes = write_section(
-    root, 1, rate,
+    root,
+    1,
+    rate,
     dict(lo=5, hi=6, first=4, title="Fill", desc="Listen through the landing"),
     [("A", "Original", before), ("B", "Edit", after)],
     [("guitar", "Guitar", guitar), ("vox", "Vocals", vocals, 6)],
 )
-project = dict(song="Example", bpm=100, beats=4, ranges=["5–6"],
-               storage="example-01", hashes={"1": hashes},
-               lanes=[dict(key="guitar", label="Guitar")])
+project = dict(
+    song="Example",
+    bpm=100,
+    beats=4,
+    ranges=["5–6"],
+    storage="example-01",
+    hashes={"1": hashes},
+    lanes=[dict(key="guitar", label="Guitar")],
+)
 (root / "index.html").write_text(render(project), encoding="utf8")
 ```
 
-One common monitoring gain per section reserves headroom for enabled parts and the configured maximum vocal boost. The player expects canonical 44-byte-header PCM16 WAV previews produced by the writer. To build a shell from JSON, run `python assets/player/build.py config.json` with top-level `project` and optional `timing`. Use a new output. Add `mode="final"` to both writer and project for a single version.
+One common monitoring gain per section reserves headroom for enabled parts and the configured maximum vocal boost. The player expects canonical 44-byte-header PCM16 WAV previews produced by the writer. To build a shell from JSON, run `uv run --locked assets/player/build.py config.json` with top-level `project` and optional `timing`. Use a new output. Add `mode="final"` to both writer and project for a single version.
 
 ## Data conventions
 

@@ -5,7 +5,15 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+
+from studio import audio_io
+
+
+def _source(stream, offset: int, frames: int):
+    if offset < 0 or offset + frames > len(stream):
+        raise ValueError("Edit outside source")
+    stream.seek(offset)
+    return stream.read(frames, always_2d=True)
 
 
 def check(path):
@@ -33,18 +41,18 @@ def check(path):
             or size < 2
         ):
             raise ValueError("Invalid or overlapping fade")
-        spans.extend([(last, j, delay, None, None), (j, j + size, delay, new, curve)])
+        spans.extend([(last, j, delay, None), (j, j + size, delay, (new, curve))])
         last, delay = j + size, new
-    spans.append((last, length, delay, None, None))
+    spans.append((last, length, delay, None))
     results = []
     seen = [set(), set()]
     for src, dst in pairs:
         files = [(path.parent / p).resolve() for p in (src, dst)]
-        for group, p in zip(seen, files):
+        for group, p in zip(seen, files, strict=True):
             if p in group:
                 raise ValueError("Duplicate mic path")
             group.add(p)
-        with sf.SoundFile(files[0]) as x, sf.SoundFile(files[1]) as y:
+        with audio_io.reader(files[0]) as x, audio_io.reader(files[1]) as y:
             if (
                 x.samplerate != rate
                 or y.samplerate != rate
@@ -58,19 +66,13 @@ def check(path):
             errors = 0
             peak = 0
             first = None
-            for a, b, d, e, curve in spans:
+            for a, b, d, fade in spans:
                 for j in range(a, b, 65536):
                     n = min(b - j, 65536)
 
-                    def source(shift):
-                        loc = start + j - shift
-                        if loc < 0 or loc + n > len(x):
-                            raise ValueError("Edit outside source")
-                        x.seek(loc)
-                        return x.read(n, always_2d=True)
-
-                    expected = source(d)
-                    if e is not None:
+                    expected = _source(x, start + j - d, n)
+                    if fade is not None:
+                        e, curve = fade
                         f = (
                             0.5
                             - 0.5
@@ -81,33 +83,34 @@ def check(path):
                             "half": 0.25,
                             "power": 0.5,
                         }[curve]
-                        expected = (expected * (1 - f) + source(e) * f) / norm
+                        other = _source(x, start + j - e, n)
+                        expected = (expected * (1 - f) + other * f) / norm
                     diff = np.abs(y.read(n, always_2d=True) - expected) * unit
                     bad = np.flatnonzero(
-                        diff.max(axis=1) > (0 if e is None else 1.000001)
+                        diff.max(axis=1) > (0 if fade is None else 1.000001)
                     )
                     if len(bad) and first is None:
                         first = j + int(bad[0])
                     errors += len(bad)
                     peak = max(peak, float(diff.max()))
             results.append(
-                dict(
-                    file=dst,
-                    bad_frames=errors,
-                    first_bad_frame=first,
-                    max_error_lsb=peak,
-                )
+                {
+                    "file": dst,
+                    "bad_frames": errors,
+                    "first_bad_frame": first,
+                    "max_error_lsb": peak,
+                }
             )
-    return dict(
-        map_match=not any(r["bad_frames"] for r in results),
-        fades=len(spec["edits"]),
-        tracks=results,
-    )
+    return {
+        "map_match": not any(r["bad_frames"] for r in results),
+        "fades": len(spec["edits"]),
+        "tracks": results,
+    }
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("Usage: python check_group.py manifest.json")
+        sys.exit("Usage: uv run --locked scripts/check_group.py manifest.json")
     report = check(sys.argv[1])
     print(json.dumps(report, ensure_ascii=False, indent=2))
     sys.exit(0 if report["map_match"] else 1)

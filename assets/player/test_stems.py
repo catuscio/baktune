@@ -1,10 +1,13 @@
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+
+import audio_io
+from build import ROOT, render
 from stems import inventory, package
 
 
@@ -13,14 +16,14 @@ def fixture(root):
     src.mkdir()
     uses = ["A", "B", "micA", "micB", "vocal", "vocal", "click"] + ["part"] * 5
     for i, use in enumerate(uses):
-        sf.write(src / f"{i:02} {use}.wav", np.zeros((48000, 1 + i % 2)), 24000)
+        audio_io.write(src / f"{i:02} {use}.wav", np.zeros((48000, 1 + i % 2)), 24000)
     cfg = inventory(src)
     assert cfg["files"][4]["hints"] == ["vocal"]
     assert all(t["use"] == "review" for t in cfg["files"])
-    for row, use in zip(cfg["files"], uses):
+    for row, use in zip(cfg["files"], uses, strict=True):
         row.update(use=use, group="Room L/R")
     cfg.update(
-        aligned=True, song="Test", bpm=120, first=1, sections=[dict(first=1, last=1)]
+        aligned=True, song="Test", bpm=120, first=1, sections=[{"first": 1, "last": 1}]
     )
     return cfg
 
@@ -56,7 +59,7 @@ class Test(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_pack()
         self.cfg["aligned"] = True
-        sf.write(self.root / "recordings/00 A.wav", np.zeros(48000), 48000)
+        audio_io.write(self.root / "recordings/00 A.wav", np.zeros(48000), 48000)
         with self.assertRaises(ValueError):
             self.run_pack()
 
@@ -67,10 +70,6 @@ class Test(unittest.TestCase):
 
 class StudioBuild(unittest.TestCase):
     def test_translation_and_inlining(self):
-        import re
-
-        from build import ROOT, render
-
         translations = json.loads((ROOT / "ko.json").read_text())
         template = (ROOT / "studio.html").read_text() + (
             ROOT / "waves.html"
@@ -79,13 +78,13 @@ class StudioBuild(unittest.TestCase):
         self.assertFalse(needed - translations.keys())
         for locale in ["en", "ko"]:
             html = render(
-                dict(
-                    song="</script><script>x",
-                    locale=locale,
-                    bpm=120,
-                    beats=4,
-                    ranges=["1"],
-                )
+                {
+                    "song": "</script><script>x",
+                    "locale": locale,
+                    "bpm": 120,
+                    "beats": 4,
+                    "ranges": ["1"],
+                }
             )
             self.assertEqual(html.count("</script>"), 1)
             self.assertIn(f'lang="{locale}"', html)
@@ -94,7 +93,12 @@ class StudioBuild(unittest.TestCase):
             self.assertNotIn("{{", html)
             self.assertIn("function setupInteractive", html)
         with self.assertRaises(ValueError):
-            render(dict(song="Song", bpm=120, beats=3, ranges=["1"]))
+            render({"song": "Song", "bpm": 120, "beats": 3, "ranges": ["1"]})
+
+    def test_reject_invalid_tempo(self):
+        for value in ("120", 0, None, True, float("nan")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                render({"bpm": value, "beats": 4, "ranges": ["1"]})
 
     def test_final_mode(self):
         from section import write_section

@@ -4,9 +4,9 @@ import json
 import sys
 from pathlib import Path
 
-import soundfile as sf
 from dry_report import check, fingerprint
 from fill_audit import peaks
+from studio import audio_io
 
 
 def run(a, b, rules, dest):
@@ -46,10 +46,10 @@ def run(a, b, rules, dest):
     for i, (_, name) in enumerate(t["pairs"]):
         if Path(name).name != name:
             raise ValueError("Expected flat output")
-        y = sf.read(audio(b, t, i))[0]
+        y = audio_io.read(audio(b, t, i))[0]
         for j, L in undo:
-            y[j : j + L] = sf.read(audio(a, s, i), start=j, frames=L)[0]
-        sf.write(dest / name, y, rate, subtype="PCM_24")
+            y[j : j + L] = audio_io.read(audio(a, s, i), start=j, frames=L)[0]
+        audio_io.write(dest / name, y, rate, subtype="PCM_24")
     out = dest / "group.json"
     out.write_text(json.dumps(t, indent=2, ensure_ascii=False))
     if not check(out)["map_match"]:

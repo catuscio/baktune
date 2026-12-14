@@ -30,11 +30,11 @@ def windows(a, b, z, rate, pad, length, short=12, long=60):
         ref = (1 - f) * power(a, n)[sl] + f * power(b, n)[sl]
         delta = 10 * np.log10(power(z, n)[sl] / ref)
         k = int(delta.argmin())
-        out[str(ms)] = dict(
-            min_db=round(float(delta[k]), 3),
-            max_db=round(float(delta.max()), 3),
-            offset_ms=round((k - guard) * 1000 / rate, 3),
-            reference_dbfs=round(float(10 * np.log10(ref[k])), 2),
-            decay_delta_db=round(float(delta[-1] - delta[0]), 3),
-        )
+        out[str(ms)] = {
+            "min_db": round(float(delta[k]), 3),
+            "max_db": round(float(delta.max()), 3),
+            "offset_ms": round((k - guard) * 1000 / rate, 3),
+            "reference_dbfs": round(float(10 * np.log10(ref[k])), 2),
+            "decay_delta_db": round(float(delta[-1] - delta[0]), 3),
+        }
     return out

@@ -3,17 +3,13 @@
 import argparse
 import hashlib
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+
 from audition import render as apply_map
 from delivery import dry_hash
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "assets" / "player"))
-from build import render
-from section import write_section
+from studio import StudioProject, audio_io, render, write_section
 
 RATE = 48000
 BPM = 120
@@ -75,6 +71,24 @@ def synth():
     return kit, backing, rows
 
 
+def _edits(anchor: float, shift: int):
+    return [
+        [
+            round((anchor - 0.11) * RATE),
+            round(-shift * RATE / 1000),
+            round(0.04 * RATE),
+            "half",
+        ],
+        [round((anchor + 0.11) * RATE), 0, round(0.04 * RATE), "half"],
+    ]
+
+
+def cuts(mapping):
+    return [
+        [j / RATE, size / RATE, d * 1000 / RATE, curve] for j, d, size, curve in mapping
+    ]
+
+
 def make_demo(root, locale="en", mode="review", many=False):
     root = Path(root)
     root.mkdir(parents=True, exist_ok=False)
@@ -85,16 +99,16 @@ def make_demo(root, locale="en", mode="review", many=False):
     sources = []
     for i, name in enumerate(["Kick", "Snare", "Overhead L", "Overhead R"]):
         path = raw / f"{i + 1:02} {name}.wav"
-        sf.write(path, audio[:, i], RATE, subtype="PCM_24")
-        audio[:, i] = sf.read(path)[0]
+        audio_io.write(path, audio[:, i], RATE, subtype="PCM_24")
+        audio[:, i] = audio_io.read(path)[0]
         sources.append(
-            dict(
-                file=str(path.relative_to(root)),
-                name=path.name,
-                sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-            )
+            {
+                "file": str(path.relative_to(root)),
+                "name": path.name,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            }
         )
-    project = dict(
+    project = StudioProject(
         synthetic=True,
         song="Paper Lanterns",
         bpm=BPM,
@@ -103,7 +117,7 @@ def make_demo(root, locale="en", mode="review", many=False):
         mode=mode,
         locale=locale,
         storage="drum-tighten:example:" + root.name,
-        lanes=[dict(key="guitar", label="Guitar"), dict(key="bass", label="Bass")],
+        lanes=[{"key": "guitar", "label": "Guitar"}, {"key": "bass", "label": "Bass"}],
         titles={"1": "Backbeat", "2": "Kick return"},
         hashes={},
     )
@@ -113,27 +127,10 @@ def make_demo(root, locale="en", mode="review", many=False):
         end = start + BAR * 2
         x = audio[start:end]
 
-        def edits(shift):
-            return [
-                [
-                    round((anchor - 0.11) * RATE),
-                    round(-shift * RATE / 1000),
-                    round(0.04 * RATE),
-                    "half",
-                ],
-                [round((anchor + 0.11) * RATE), 0, round(0.04 * RATE), "half"],
-            ]
-
-        options = {"A": [], "B": edits(ms), "C": edits(round(ms / 2))}
+        options = {"A": [], "B": _edits(anchor, ms), "C": _edits(anchor, round(ms / 2))}
         if many:
             for j in range(3, 18):
-                options[chr(65 + j)] = edits(j)
-
-        def cuts(mapping):
-            return [
-                [j / RATE, size / RATE, d * 1000 / RATE, curve]
-                for j, d, size, curve in mapping
-            ]
+                options[chr(65 + j)] = _edits(anchor, j)
 
         labels = {"A": "Original", "B": "Aligned", "C": "Relaxed"}
         layers = []
@@ -145,22 +142,25 @@ def make_demo(root, locale="en", mode="review", many=False):
             hashes[key] = dry_hash(z)
             layers.append((key, labels.get(key, "Variation " + key), z @ MIX))
         first = 2 * i - 1
-        info = dict(
-            sourceStart=start,
-            dryHashes=hashes,
-            first=first,
-            lo=first,
-            hi=first + 1,
-            title=project["titles"][str(i)],
-            desc="Check the drum against the guitar. Listen past the next beat.",
-            localCuts=cuts(options["B"]),
-            loopWindow=dict(
-                label="Focus", start=anchor - 0.45, end=anchor + 0.65, anchor=anchor
-            ),
-            alternatives={
-                k: dict(cuts=cuts(v)) for k, v in options.items() if k not in ("A", "B")
+        info = {
+            "sourceStart": start,
+            "dryHashes": hashes,
+            "first": first,
+            "lo": first,
+            "hi": first + 1,
+            "title": project["titles"][str(i)],
+            "desc": "Check the drum against the guitar. Listen past the next beat.",
+            "localCuts": cuts(options["B"]),
+            "loopWindow": {
+                "label": "Focus",
+                "start": anchor - 0.45,
+                "end": anchor + 0.65,
+                "anchor": anchor,
             },
-        )
+            "alternatives": {
+                k: {"cuts": cuts(v)} for k, v in options.items() if k not in ("A", "B")
+            },
+        }
         parts = [
             ("guitar", "Guitar", backing[start:end, :1]),
             ("bass", "Bass", backing[start:end, 1:]),
@@ -168,17 +168,15 @@ def make_demo(root, locale="en", mode="review", many=False):
         project["hashes"][str(i)] = write_section(
             studio, i, RATE, info, layers, parts, mode=mode
         )
-        sections[str(i)] = dict(start=start, end=end, versions=options)
-    (studio / "index.html").write_text(
-        render(project, dict(rows=rows)), encoding="utf8"
-    )
-    plan = dict(
-        project=project["storage"],
-        studio="studio",
-        sources=sources,
-        matrix=MIX.tolist(),
-        sections=sections,
-    )
+        sections[str(i)] = {"start": start, "end": end, "versions": options}
+    (studio / "index.html").write_text(render(project, {"rows": rows}), encoding="utf8")
+    plan = {
+        "project": project["storage"],
+        "studio": "studio",
+        "sources": sources,
+        "matrix": MIX.tolist(),
+        "sections": sections,
+    }
     if mode == "review":
         (root / "plan.json").write_text(json.dumps(plan, indent=2))
     return plan

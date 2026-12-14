@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+
 from analyze import analyze
 from delivery import build, inspect, safe_names, selection, sha
 from demo import make_demo
@@ -17,6 +17,7 @@ from final_player import final_player
 from maintenance import drift, retention
 from prepare import prepare
 from review_plan import decode
+from studio import audio_io
 
 
 def save(path, obj):
@@ -25,10 +26,14 @@ def save(path, obj):
 
 def decisions(folder, versions=("C", "B")):
     plan = json.loads((folder / "plan.json").read_text())
-    state = dict(project=plan["project"], schema=2, saved={}, mode="review")
+    state = {"project": plan["project"], "schema": 2, "saved": {}, "mode": "review"}
     for i, v in enumerate(versions, 1):
         m, _, h = decode(folder / f"studio/{i:02}/data.js", v)
-        state["saved"][str(i)] = dict(approved=v, sha256=h, drySha256=m["dryHashes"][v])
+        state["saved"][str(i)] = {
+            "approved": v,
+            "sha256": h,
+            "drySha256": m["dryHashes"][v],
+        }
     save(folder / "snapshot.json", state)
     return state
 
@@ -92,8 +97,8 @@ class Delivery(unittest.TestCase):
         decisions(self.root, ("A", "A"))
         self.build()
         for src in self.plan["sources"]:
-            x = sf.read(self.root / src["file"], dtype="int32")[0]
-            y = sf.read(self.target / "Drums" / src["name"], dtype="int32")[0]
+            x = audio_io.read(self.root / src["file"], dtype="int32")[0]
+            y = audio_io.read(self.target / "Drums" / src["name"], dtype="int32")[0]
             np.testing.assert_array_equal(x, y)
 
     def test_nonzero_start_and_partial_ownership(self):
@@ -113,20 +118,20 @@ class Delivery(unittest.TestCase):
 
     def test_reject_changed_decisions(self):
         for case in [
-            dict(approved=None),
-            dict(approved="A"),
-            dict(flag=True),
-            dict(unknown=True),
-            dict(sha256="changed"),
-            dict(drySha256=None),
-            dict(approved="M"),
+            {"approved": None},
+            {"approved": "A"},
+            {"flag": True},
+            {"unknown": True},
+            {"sha256": "changed"},
+            {"drySha256": None},
+            {"approved": "M"},
         ]:
             state = json.loads(json.dumps(self.state))
             state["saved"]["1"].update(case)
             save(self.snapshot, state)
             with self.assertRaises(ValueError):
                 self.build()
-        for case in [dict(project="other"), dict(mode="final"), dict(saved={})]:
+        for case in [{"project": "other"}, {"mode": "final"}, {"saved": {}}]:
             save(self.snapshot, dict(self.state, **case))
             with self.assertRaises(ValueError):
                 self.build()
@@ -175,15 +180,15 @@ class Delivery(unittest.TestCase):
         analysis = self.root / "song.json"
         save(
             analysis,
-            dict(
-                bpm=120,
-                beats=4,
-                downbeat_sec=0,
-                tracks={
+            {
+                "bpm": 120,
+                "beats": 4,
+                "downbeat_sec": 0,
+                "tracks": {
                     "kick": [self.plan["sources"][0]["file"]],
                     "snare": [self.plan["sources"][1]["file"]],
                 },
-            ),
+            },
         )
         with contextlib.redirect_stdout(io.StringIO()):
             analyze(analysis, self.root / "analysis")
@@ -215,16 +220,19 @@ class Maintenance(unittest.TestCase):
             ]
             for n in names:
                 (root / n).write_bytes(b"same")
-            save(root / "group.json", dict(pairs=[["raw.wav", "master.wav"]]))
-            policy = dict(
-                keep=["master.wav"], retired={n: sha(root / n) for n in names[:-1]}
-            )
+            save(root / "group.json", {"pairs": [["raw.wav", "master.wav"]]})
+            policy = {
+                "keep": ["master.wav"],
+                "retired": {n: sha(root / n) for n in names[:-1]},
+            }
             policy["retired"]["wrong.wav"] = "invalid"
             result = retention(root, policy)
             self.assertEqual(
                 [r["path"] for r in result if r["action"] == "review"], ["old.wav"]
             )
             self.assertTrue((root / "old.wav").exists())
-            self.assertEqual(drift(root, root), dict(missing=[], changed=[], extra=[]))
+            self.assertEqual(
+                drift(root, root), {"missing": [], "changed": [], "extra": []}
+            )
             with self.assertRaises(ValueError):
-                retention(root, dict(keep=["../outside"]))
+                retention(root, {"keep": ["../outside"]})

@@ -4,18 +4,14 @@ import argparse
 import json
 import os
 import re
-import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+
 from audition import render as apply_map
 from delivery import dry_hash, mono_info, safe_names, sha
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "assets" / "player"))
-from build import render
-from section import write_section
+from studio import StudioProject, audio_io, render, write_section
 
 
 def prepare(config, dest, *, synthetic=False):
@@ -42,7 +38,7 @@ def prepare(config, dest, *, synthetic=False):
     for i, (path, row) in enumerate(zip(paths, all_rows, strict=True)):
         if i < len(sources) and mono_info(path) != (rate, frames):
             raise ValueError("Drum formats differ")
-        m = sf.info(path)
+        m = audio_io.info(path)
         if m.samplerate != rate or m.frames != frames or m.channels not in (1, 2):
             raise ValueError("Unaligned tracks")
         h = sha(path)
@@ -60,7 +56,7 @@ def prepare(config, dest, *, synthetic=False):
     roles = {f"part{i}": p.get("role", "part") for i, p in enumerate(parts)}
     if set(roles.values()) - {"part", "click", "vocal"}:
         raise ValueError("Unknown backing role")
-    project = dict(
+    project = StudioProject(
         song=cfg["song"],
         bpm=bpm,
         beats=4,
@@ -103,7 +99,10 @@ def prepare(config, dest, *, synthetic=False):
             project["ranges"].append(f"{lo}–{hi}" if hi != lo else str(lo))
             project["titles"][i] = row.get("title", "")
             x = np.column_stack(
-                [sf.read(p, start=start, stop=end)[0] for p in paths[: len(sources)]]
+                [
+                    audio_io.read(p, start=start, stop=end)[0]
+                    for p in paths[: len(sources)]
+                ]
             )
             options = row["versions"]
             if not {"A", "B"} <= options.keys() or options["A"]:
@@ -125,7 +124,7 @@ def prepare(config, dest, *, synthetic=False):
                 layers.append((key, row.get("labels", {}).get(key, key), z @ matrix))
             backing = []
             for k, part in enumerate(parts):
-                pcm = sf.read(
+                pcm = audio_io.read(
                     paths[len(sources) + k], start=start, stop=end, always_2d=True
                 )[0]
                 backing.append(
@@ -136,20 +135,20 @@ def prepare(config, dest, *, synthetic=False):
                         6 if roles[f"part{k}"] == "vocal" else 0,
                     )
                 )
-            info = dict(
-                sourceStart=start,
-                dryHashes=hashes,
-                first=first,
-                lo=lo,
-                hi=hi,
-                title=project["titles"][i],
-                desc=row.get("desc", ""),
-                originSec=start / rate,
-                localCuts=cuts["B"],
-                alternatives={
-                    k: dict(cuts=v) for k, v in cuts.items() if k not in ("A", "B")
+            info = {
+                "sourceStart": start,
+                "dryHashes": hashes,
+                "first": first,
+                "lo": lo,
+                "hi": hi,
+                "title": project["titles"][i],
+                "desc": row.get("desc", ""),
+                "originSec": start / rate,
+                "localCuts": cuts["B"],
+                "alternatives": {
+                    k: {"cuts": v} for k, v in cuts.items() if k not in ("A", "B")
                 },
-            )
+            }
             for field in ("cues", "loopWindow", "active"):
                 if field in row:
                     info[field] = row[field]

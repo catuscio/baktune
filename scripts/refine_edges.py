@@ -5,10 +5,37 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+from scipy.signal import butter, sosfiltfilt
+
 from check_group import check
 from optimize_fades import envelope
-from scipy.signal import butter, sosfiltfilt
+from studio import audio_io
+
+
+def _bands(t, r, groups):
+    return [
+        sosfiltfilt(
+            butter(3, [lo, hi], fs=r, btype="bandpass", output="sos"),
+            t[:, idx],
+            axis=0,
+        )
+        for lo, hi, idx in [
+            (60, 240, groups["tom"]),
+            (5000, 15000, groups["oh"]),
+            (45, 350, groups["close"]),
+        ]
+    ]
+
+
+def _gains(pos, size, curve, frames):
+    left, right = envelope(size, curve)
+    return np.pad(left[:, 0], (pos, frames - pos - size), constant_values=(1, 0))[
+        :, None
+    ], np.pad(right[:, 0], (pos, frames - pos - size), constant_values=(0, 1))[:, None]
+
+
+def _curvature(y):
+    return np.max(abs(np.diff(y, n=2, axis=0)), axis=0)
 
 
 def tune(path, output, detected):
@@ -22,21 +49,37 @@ def tune(path, output, detected):
         raise ValueError("unverified")
     pairs = [[(path.parent / p).resolve() for p in pair] for pair in spec["pairs"]]
     if r < 32000 or any(
-        sf.info(p).channels != 1 or sf.info(p).subtype != "PCM_24"
+        audio_io.info(p).channels != 1 or audio_io.info(p).subtype != "PCM_24"
         for pair in pairs
         for p in pair
     ):
         raise ValueError("mono PCM24 required")
-    if len(set(q.name for _, q in pairs)) != len(pairs):
+    if len({q.name for _, q in pairs}) != len(pairs):
         raise ValueError("duplicate names")
     dst.mkdir(parents=True, exist_ok=False)
 
     def ms(t):
         return round(t * r / 1000)
 
+    # Compare 12 ms windows with a 6 ms stride, including tails.
+    def pwr(z):
+        cs = np.r_[0, z.sum(axis=1).cumsum()]
+        h = ms(12)
+        return (cs[h:] - cs[:-h])[:: ms(6)] + 1e-12
+
+    def score(f, g, u, v):
+        ans = 0
+        for w, x, y in zip([1, 0.9, 0.55], u, v, strict=True):
+            e = 10 * np.log10(
+                pwr((f * x + g * y) ** 2)
+                / pwr((f * f * x * x + g * g * y * y) / np.maximum(f * f + g * g, 1e-8))
+            )
+            ans += w * (np.max(abs(e)) + 0.25 * np.mean(abs(e)))
+        return ans
+
     suspects = []
     hold = []
-    for name, t in detected["tracks"].items():
+    for t in detected["tracks"].values():
         suspects.extend(ms(row[0]) for row in t["extra"] + t["missing"])
         hold.extend(ms(row[0]) for row in t.get("protected", []))
     hold.extend(ms(row[0]) for row in detected.get("combined", {}).get("events", []))
@@ -63,66 +106,18 @@ def tune(path, output, detected):
         start = center - margin
         N = margin * 2
         a = np.column_stack(
-            [sf.read(p, start=pre + start - prev, frames=N)[0] for p, q in pairs]
+            [audio_io.read(p, start=pre + start - prev, frames=N)[0] for p, q in pairs]
         )
         b = np.column_stack(
-            [sf.read(p, start=pre + start - d, frames=N)[0] for p, q in pairs]
+            [audio_io.read(p, start=pre + start - d, frames=N)[0] for p, q in pairs]
         )
-        # All candidates use a fixed scoring window, with the same reference and input arrays.
-        groups = spec["groups"]
-
-        def bands(t):
-            return [
-                sosfiltfilt(
-                    butter(3, [lo, hi], fs=r, btype="bandpass", output="sos"),
-                    t[:, idx],
-                    axis=0,
-                )
-                for lo, hi, idx in [
-                    (60, 240, groups["tom"]),
-                    (5000, 15000, groups["oh"]),
-                    (45, 350, groups["close"]),
-                ]
-            ]
-
-        u, v = bands(a), bands(b)
-
-        def gains(pos, size, curve):
-            left, right = envelope(size, curve)
-            return np.pad(left[:, 0], (pos, N - pos - size), constant_values=(1, 0))[
-                :, None
-            ], np.pad(right[:, 0], (pos, N - pos - size), constant_values=(0, 1))[
-                :, None
-            ]
-
-        A, B = gains(j - start, L, oldcurve)
+        # All candidates share the same scoring window and reference.
+        u = _bands(a, r, spec["groups"])
+        v = _bands(b, r, spec["groups"])
+        A, B = _gains(j - start, L, oldcurve, N)
         ref = A * a + B * b
-
-        def diff(y):
-            return np.max(abs(np.diff(y, n=2, axis=0)), axis=0)
-
-        ceiling = np.maximum(diff(ref) * 1.18, 0.002)
-
-        def score(f, g):
-            ans = 0
-            for w, x, y in zip([1, 0.9, 0.55], u, v):
-                # Compare 12 ms windows with a 6 ms stride, including tails.
-                def pwr(z):
-                    cs = np.r_[0, z.sum(axis=1).cumsum()]
-                    h = ms(12)
-                    return (cs[h:] - cs[:-h])[:: ms(6)] + 1e-12
-
-                e = 10 * np.log10(
-                    pwr((f * x + g * y) ** 2)
-                    / pwr(
-                        (f * f * x * x + g * g * y * y)
-                        / np.maximum(f * f + g * g, 1e-8)
-                    )
-                )
-                ans += w * (np.max(abs(e)) + 0.25 * np.mean(abs(e)))
-            return ans
-
-        base = score(A, B)
+        ceiling = np.maximum(_curvature(ref) * 1.18, 0.002)
+        base = score(A, B, u, v)
         best = (
             base + min(4, max(0, delta - L) * 1000 / r * 0.24) + (2.5 if suspect else 0)
         )
@@ -153,13 +148,17 @@ def tune(path, output, detected):
                 ):
                     continue
                 for curve in ("linear_sum", "half", "power"):
-                    f, g = gains(pos, width, curve)
+                    f, g = _gains(pos, width, curve, N)
                     z = f * a + g * b
                     if np.max(abs(z[pos : pos + width])) >= 0.99 or np.any(
-                        diff(z) > ceiling
+                        _curvature(z) > ceiling
                     ):
                         continue
-                    cost = score(f, g) + abs(shift) * 0.025 + width * 1000 / r * 0.009
+                    cost = (
+                        score(f, g, u, v)
+                        + abs(shift) * 0.025
+                        + width * 1000 / r * 0.009
+                    )
                     if cost < best:
                         best = cost
                         choice = [loc, d, width, curve]
@@ -174,7 +173,7 @@ def render(spec, pairs, new, dst, report):
     pre = spec["start"]
     n = spec["frames"]
     for p, q in pairs:
-        x = sf.read(p, start=pre, frames=n)[0]
+        x = audio_io.read(p, start=pre, frames=n)[0]
         z = x.copy()
         last = delay = 0
         for row in new:
@@ -191,7 +190,7 @@ def render(spec, pairs, new, dst, report):
             delay = d
         if delay:
             raise ValueError("final delay must return to zero")
-        sf.write(dst / q.name, z, r, subtype="PCM_24")
+        audio_io.write(dst / q.name, z, r, subtype="PCM_24")
     spec.update(pairs=[[str(p), q.name] for p, q in pairs], edits=new)
     m = dst / "group.json"
     m.write_text(json.dumps(spec, ensure_ascii=False, indent=2))

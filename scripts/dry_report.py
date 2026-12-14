@@ -23,13 +23,13 @@ def fingerprint(path):
 def report(path, rules):
     spec = json.loads(Path(path).read_text())
     v = check(path)
-    out = dict(
-        rate=spec["rate"],
-        frames=spec["frames"],
-        channels=len(v["tracks"]),
-        pcm=v,
-        outputs_sha256=fingerprint(path),
-    )
+    out = {
+        "rate": spec["rate"],
+        "frames": spec["frames"],
+        "channels": len(v["tracks"]),
+        "pcm": v,
+        "outputs_sha256": fingerprint(path),
+    }
     if not v["map_match"]:
         out["status"] = "pcm_mismatch"
         return out
@@ -49,10 +49,12 @@ def report(path, rules):
         status="review" if issues or warnings else "map_verified",
         attack_warnings=issues,
         seam_warnings=warnings,
-        tail_summary=dict(
-            low_min_db=min((e["fade_db"]["low"] for e in a["seams"]), default=None),
-            high_min_db=min((e["fade_db"]["high"] for e in a["seams"]), default=None),
-            tom_min_db=min(
+        tail_summary={
+            "low_min_db": min((e["fade_db"]["low"] for e in a["seams"]), default=None),
+            "high_min_db": min(
+                (e["fade_db"]["high"] for e in a["seams"]), default=None
+            ),
+            "tom_min_db": min(
                 (
                     w["min_db"]
                     for e in a["seams"]
@@ -62,7 +64,7 @@ def report(path, rules):
                 ),
                 default=None,
             ),
-        ),
+        },
         edges=a,
         performance=f,
     )

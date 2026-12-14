@@ -3,10 +3,10 @@
 Use generated audio in a fresh browser tab. The test changes local decisions in a synthetic session and restores the old key in a finally block. It routes Web Audio through a silent gain node and closes the context at the end. Reload the tab after running it. Never run it on a musician's review.
 
 ```sh
-python scripts/demo.py ../qa-standard
-python scripts/demo.py ../qa-many --many
-python scripts/demo.py ../qa-final --mode final --locale ko
-python assets/player/serve_studio.py ../qa-standard/studio --port 18831
+uv run --locked scripts/demo.py ../qa-standard
+uv run --locked scripts/demo.py ../qa-many --many
+uv run --locked scripts/demo.py ../qa-final --mode final --locale ko
+uv run --locked assets/player/serve_studio.py ../qa-standard/studio --port 18831
 ```
 
 Run the server separately for the other two studios on ports 18832 and 18833. Use a browser runner with a Playwright-compatible page. Load [check_player.js](check_player.js) into the runner's JavaScript scope. Pass the page object to `checkPlayer`. The helper needs real pointer activation and an active tab for audio and animation frames.

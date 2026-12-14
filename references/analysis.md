@@ -25,7 +25,7 @@ Paths resolve relative to the JSON file. Omit absent roles. At least one kick or
 `beats` counts quarter notes per bar. `downbeat_sec` is the file time of bar 1, even when drums enter much later. For changing tempo, compound meter or swing, work from real beat locations instead of scoring a fixed grid.
 
 ```sh
-python scripts/analyze.py /path/to/song.json /path/to/new-analysis
+uv run --locked scripts/analyze.py /path/to/song.json /path/to/new-analysis
 ```
 
 ## Read the output

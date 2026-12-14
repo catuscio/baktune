@@ -5,11 +5,12 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+from scipy.signal import butter, sosfiltfilt
+
 from dry_report import check, fingerprint
 from fill_audit import peaks
 from optimize_fades import envelope
-from scipy.signal import butter, sosfiltfilt
+from studio import audio_io
 
 
 def db(x):
@@ -77,8 +78,10 @@ def choose(x, y, h, old, d, L, r, g, oh, tom):
         tail = []
         for i in (0, 2):
             p = powers(ws[i], i)[:, 1]
-            for a in range(h - k // 2, h + L, k // 2):
-                tail.append(db(p[a : a + k].mean()) - db(ref[i][a : a + k, 1].mean()))
+            tail.extend(
+                db(p[a : a + k].mean()) - db(ref[i][a : a + k, 1].mean())
+                for a in range(h - k // 2, h + L, k // 2)
+            )
         return np.array(vals), np.array(phase), np.array(tail)
 
     base, p0, t0 = measure(bands(y))
@@ -127,13 +130,13 @@ def choose(x, y, h, old, d, L, r, g, oh, tom):
             ):
                 winner = (off, size, curve, z[sl].copy(), val, p.min())
                 best = cost
-    return winner, dict(
-        trials=count,
-        before=base.tolist(),
-        min_pair_before=float(p0.min()),
-        score_before=float(original),
-        score_after=float(best),
-    )
+    return winner, {
+        "trials": count,
+        "before": base.tolist(),
+        "min_pair_before": float(p0.min()),
+        "score_before": float(original),
+        "score_after": float(best),
+    }
 
 
 def run(path, rules, dest, weights=None):
@@ -151,7 +154,8 @@ def run(path, rules, dest, weights=None):
     if (
         r < 32000
         or any(
-            sf.info(b).channels != 1 or sf.info(b).subtype != "PCM_24" for _, b in files
+            audio_io.info(b).channels != 1 or audio_io.info(b).subtype != "PCM_24"
+            for _, b in files
         )
         or not check(path)["map_match"]
     ):
@@ -180,7 +184,13 @@ def run(path, rules, dest, weights=None):
         prev, old = old, d
         if d <= prev:
             continue
-        row = dict(index=i + 1, frame=j, gap=d - prev, original=edit, status="keep")
+        row = {
+            "index": i + 1,
+            "frame": j,
+            "gap": d - prev,
+            "original": edit,
+            "status": "keep",
+        }
         rows.append(row)
         h = round(0.12 * r)
         m = max(abs(prev), abs(d))
@@ -190,9 +200,11 @@ def run(path, rules, dest, weights=None):
             start < 0
             or start + N > n
             or s["start"] + start < m
-            or L > round(0.1 * r)
-            or L < d - prev
-            or any(s["start"] + start + N + m > sf.info(a).frames for a, _ in files)
+            or round(0.1 * r) < L
+            or d - prev > L
+            or any(
+                s["start"] + start + N + m > audio_io.info(a).frames for a, _ in files
+            )
         ):
             row["status"] = "range_guard"
             continue
@@ -201,12 +213,12 @@ def run(path, rules, dest, weights=None):
             continue
         x = np.stack(
             [
-                sf.read(a, start=s["start"] + start - m, frames=N + 2 * m)[0]
+                audio_io.read(a, start=s["start"] + start - m, frames=N + 2 * m)[0]
                 for a, b in files
             ],
             1,
         )
-        y = np.stack([sf.read(b, start=start, frames=N)[0] for a, b in files], 1)
+        y = np.stack([audio_io.read(b, start=start, frames=N)[0] for a, b in files], 1)
         win, stats = choose(x, y, h, prev, d, L, r, g, oh, tom)
         row.update(stats)
         if win:
@@ -223,11 +235,11 @@ def run(path, rules, dest, weights=None):
     dest.mkdir(parents=True)
     s["pairs"] = []
     for i, (a, b) in enumerate(files):
-        z = sf.read(b)[0]
+        z = audio_io.read(b)[0]
         for j, patch in patches:
             z[j : j + len(patch)] = patch[:, i]
         name = f"{i + 1:02d}-{b.stem}.wav"
-        sf.write(dest / name, z, r, subtype="PCM_24")
+        audio_io.write(dest / name, z, r, subtype="PCM_24")
         s["pairs"].append([str(a), name])
     out = dest / "group.json"
     out.write_text(json.dumps(s, indent=2, ensure_ascii=False))
@@ -235,12 +247,12 @@ def run(path, rules, dest, weights=None):
         raise ValueError("Invalid output")
     (dest / "search.json").write_text(
         json.dumps(
-            dict(
-                source=fingerprint(path),
-                output=fingerprint(out),
-                weights=g.tolist(),
-                rows=rows,
-            ),
+            {
+                "source": fingerprint(path),
+                "output": fingerprint(out),
+                "weights": g.tolist(),
+                "rows": rows,
+            },
             indent=2,
         )
     )
