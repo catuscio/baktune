@@ -116,6 +116,7 @@ def make_demo(root, locale="en", mode="review", many=False):
         ranges=["1–2", "3–4"],
         mode=mode,
         locale=locale,
+        # Preserve approvals in legacy demo sessions.
         storage="drum-tighten:example:" + root.name,
         lanes=[{"key": "guitar", "label": "Guitar"}, {"key": "bass", "label": "Bass"}],
         titles={"1": "Backbeat", "2": "Kick return"},

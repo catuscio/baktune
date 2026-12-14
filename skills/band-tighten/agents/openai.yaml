@@ -1,6 +1,0 @@
-interface:
-  display_name: "Band Tighten"
-  short_description: "Coordinate drum, guitar and bass timing decisions"
-  default_prompt: "Use $band-tighten to map these performances and recommend which part should lead each passage."
-policy:
-  allow_implicit_invocation: true

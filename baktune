@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""BakTune · 박튠 — Tighten the timing. Keep the groove."""
+
+import argparse
+import os
+import shutil
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+TOOLS = {
+    "demo": "scripts/demo.py",
+    "serve": "assets/player/serve_studio.py",
+    "drums": "scripts/analyze.py",
+    "guitar": "scripts/guitar.py",
+    "bass": "scripts/bass.py",
+    "band": "scripts/band.py",
+    "prepare": "scripts/prepare.py",
+    "delivery": "scripts/delivery.py",
+    "final": "scripts/final_player.py",
+    "install-skill": "tools/install_skill.py",
+}
+
+
+def main():
+    cli = argparse.ArgumentParser(prog="baktune", description=__doc__)
+    cli.add_argument("command", choices=TOOLS)
+    cli.add_argument("arguments", nargs=argparse.REMAINDER)
+    args = cli.parse_args()
+    uv = shutil.which("uv")
+    if not uv:
+        cli.error("Install uv and make it available on PATH.")
+    os.execv(
+        uv,
+        [
+            uv,
+            "run",
+            "--project",
+            str(ROOT),
+            "--locked",
+            "--no-dev",
+            "--inexact",
+            "python",
+            str(ROOT / TOOLS[args.command]),
+            *args.arguments,
+        ],
+    )
+
+
+if __name__ == "__main__":
+    main()

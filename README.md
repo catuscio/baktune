@@ -1,31 +1,48 @@
-# Band Tighten
+# BakTune · 박튠
+
+**Tighten the timing. Keep the groove.**
 
 Review drums, guitars and bass against the same band performance. Switch versions while a phrase loops, inspect timing differences and record the musician’s choice. Everything runs locally from aligned WAVs with Python and an offline browser player.
 
 | Skill | Use it for | Output |
 | --- | --- | --- |
-| [Drum Tighten](SKILL.md) | Grouped mic edits, phase checks and fills | Review and verified dry drum delivery |
-| [Guitar Tighten](skills/guitar-tighten/SKILL.md) | Picks, strums, independent doubles and lead phrasing | Experimental listening copies and edit maps |
-| [Bass Tighten](skills/bass-tighten/SKILL.md) | Kick relationships, release timing and low-end joins | Experimental listening copies and edit maps |
-| [Band Tighten](skills/band-tighten/SKILL.md) | Choosing a reference per passage and coordinating reviews | Agent workflow using the instrument tools |
+| [BakTune Drums](skills/baktune-drums/SKILL.md) | Grouped mic edits, phase checks and fills | Review and verified dry drum delivery |
+| [BakTune Guitar](skills/baktune-guitar/SKILL.md) | Picks, strums, independent doubles and lead phrasing | Experimental listening copies and edit maps |
+| [BakTune Bass](skills/baktune-bass/SKILL.md) | Kick relationships, release timing and low-end joins | Experimental listening copies and edit maps |
+| [BakTune](SKILL.md) | Choosing a reference per passage and coordinating reviews | Agent workflow using the instrument tools |
 
 [Start a guitar or bass review](references/strings.md) · [Listening research](references/guitar-bass-research.md) · [Detection evaluation](docs/strings-evaluation.md)
 
-![Drum Tighten showing a snare moved 13 ms earlier against guitar and bass, with version C approved](docs/review.jpg)
+![BakTune Drums showing a snare moved 13 ms earlier against guitar and bass, with version C approved](docs/review.jpg)
 
 In the synthetic example above, the original snare lands 26 ms behind the grid. B moves it all the way back. C moves it halfway. Loop the phrase, switch versions while it plays, and decide how much space to leave after the previous kick.
 
 [Try the demo](#try-the-demo) · [Bring your own recordings](#bring-your-own-recordings) · [Player controls](assets/player/STUDIO.md) · [Delivery guide](references/preflight.md)
+
+## Command line
+
+Run `./baktune --help` in the checkout with Python 3 and uv on your PATH. The launcher resolves files relative to the caller and uses the locked project environment. To run it from any directory, link it into a directory on your PATH such as `ln -s "$PWD/baktune" ~/.local/bin/baktune`.
+
+| Command | Purpose |
+| --- | --- |
+| `baktune drums` | Screen drum timing from an analysis config |
+| `baktune guitar`, `baktune bass` | Analyze or build a listening studio |
+| `baktune band` | Rank passages or import annotations |
+| `baktune demo`, `baktune serve` | Generate a demo or serve a local player |
+| `baktune prepare`, `baktune delivery`, `baktune final` | Prepare, verify and review drum delivery |
+| `baktune install-skill` | Install one self-contained skill |
+
+Append `--help` to a command for its arguments. Existing script paths and saved review keys remain compatible.
 
 ## Try the demo
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use a modern browser. The project targets Python 3.12 or newer. uv can download Python and creates the local environment on first use. The demo generates its own microphones, guitar and bass. All audio stays on your machine.
 
 ```sh
-git clone https://github.com/catuscio/band-tighten.git
-cd band-tighten
-uv run --locked --no-dev scripts/demo.py ../drum-demo
-uv run --locked --no-dev assets/player/serve_studio.py ../drum-demo/studio
+git clone https://github.com/catuscio/baktune.git
+cd baktune
+./baktune demo ../drum-demo
+./baktune serve ../drum-demo/studio
 ```
 
 Open [the first section](http://127.0.0.1:18775/index.html?1). Start at a comfortable monitoring level. The server binds to loopback. Press Ctrl+C in the terminal to stop it.
@@ -90,18 +107,18 @@ A dry-map check can catch an unintended channel move. It cannot decide whether a
 
 ## Use as an agent skill
 
-Choose any of the commands below from the checkout. Each produces a self-contained directory with its own entry point and a copy of the shared runtime. No other skill is required. The repository root retains the original Drum Tighten entry point for compatibility. The source folders under skills hold just the entry metadata. Use the installer to include the runtime.
+Choose any of the commands below from the checkout. Each produces a self-contained directory with its own entry point and a copy of the shared runtime. No other skill is required. The repository root is the band skill. The source folders under skills hold just the entry metadata. Use the installer to include the runtime.
 
 ```sh
-python3 tools/install_skill.py drum-tighten
-python3 tools/install_skill.py guitar-tighten
-python3 tools/install_skill.py bass-tighten
-python3 tools/install_skill.py band-tighten
+python3 tools/install_skill.py baktune-drums
+python3 tools/install_skill.py baktune-guitar
+python3 tools/install_skill.py baktune-bass
+python3 tools/install_skill.py baktune
 ```
 
 The default parent is `~/.agents/skills`. Override it with `--location PATH`. Existing destinations are protected. Stage updates in a fresh directory, compare local changes and restart the agent session after installation.
 
-> Use $drum-tighten to inspect these exports. Rank the transitions where the drums disagree with both guitars. Leave the files untouched and show me one natural repeat for each suggestion.
+> Use $baktune-drums to inspect these exports. Rank the transitions where the drums disagree with both guitars. Leave the files untouched and show me one natural repeat for each suggestion.
 
 ## Development
 

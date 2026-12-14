@@ -1,37 +1,16 @@
 ---
-name: drum-tighten
-description: Review and tighten live multitrack drums against a band or click. Use for drum timing edits, multi-mic alignment, kick and snare placement, hat subdivisions, fill phrasing, cymbal tails, polarity checks, Logic Pro group editing, waveform comparisons, approval records, dry stem delivery and session cleanup planning. Excludes pitch correction, drum tuning and general mixing.
+name: baktune
+description: Plan and compare timing across drums, guitar and bass from aligned exports. Use for choosing a reference per passage or coordinating independent instrument reviews.
 ---
 
-# Drum Tighten
+# BakTune
 
-Help the musician decide which hits to move and hear the result in context. Preserve the performance and the original media. Work up to the requested stage. Analysis, prioritization and research are read-only. Keep measurements, listening decisions and DAW verification separate.
+Map every performance, group, origin, rate and role. Establish tempo, meter, intended coincidences and a natural repeat. Select one frozen reference per passage. A lead arpeggio can lead the outro while rhythm guitar leads a chorus. Preserve a shared push. Avoid repeatedly targeting parts that were themselves just moved.
 
-Run commands from the skill root with `uv run --locked --no-dev` and absolute paths to session files. Use Python 3.12 or newer. Prefer aligned WAV exports. For trusted non-WAV input, read [optional audio formats](docs/dependencies.md#optional-audio-formats) before loading a native decoder. Keep dependency updates separate from listening and delivery.
+Use `scripts/guitar.py` or `scripts/bass.py` with a named backing reference and `--analyze`. For drums follow [drum analysis](references/analysis.md) and [preflight](references/preflight.md). Use `scripts/band.py rank` on compatible analysis reports with a shared song origin. Rank repeated departures and shared landings using the actual reference deltas. Never sum multiple competing candidates in a backing. Rebuild each dependent listening session with a fresh storage key when its reference changes. Recheck the whole band after choices.
 
-## Establish the session
+## Workflow
 
-1. Inspect available files, current tracks, regions, start offsets, mutes, Flex, routing, sample rates and lengths. A track name does not establish that audio exists. Report unobserved regions if a tool sees only part of the session.
-2. Separate full mixes, alternate takes, composite tracks, split performances, doubles, DI/amp pairs and simultaneously recorded drum mics. Map the reference instruments and preview layers separately. Check that the stems reflect the current edits. Use [stem inventory](assets/player/STUDIO.md#map-existing-exports).
-3. Establish the click, downbeat, time signature, tempo changes, subdivisions and swing for each passage. If evidence is missing, ask only for decisions that change the work. Never assume a previous song's layout or permissions. Follow [analysis](references/analysis.md) and keep private data outside the skill directory.
+Run commands from the installed skill root with `uv run --locked --no-dev`. In a source checkout use the repository root for commands and links. Follow the [manifest guide](references/strings.md) and [listening guide](references/guitar-bass-research.md). Work only to the requested stage. Keep sources and decisions private and separate.
 
-## Listen to the phrase
-
-- Record the player's intended hits, rests, simultaneous notes, accent, landing, subdivision and a natural repeat. Distinguish the first played hat from the first grid slot. Use [performance patterns](references/performance.md) to encode this intent independently of detections.
-- Identify who leads each phrase. Compare a lead arpeggio with individual picks, a backbeat with the rhythm part, and the kick with the bass. If the band pushes together, preserve that relationship. Check the gaps before and after every proposed move. A tighter landing can create a hesitation one note earlier.
-- For a missing note, distinguish attack count from perceived accents. Inspect the beginning, final hit, next accent and masking in the band. For a quiet cymbal, check dynamics and bleed before timing. Without a dedicated hat mic, mark overhead evidence as estimated.
-- Give bar, song time, instrument, signed offsets, confidence and suggested action. Negative means early. Leave missing comparisons blank. Rank transitions, repeated departures and audible problems first. Include a natural reference and any unobserved passages.
-
-## Edit a copy
-
-- For DAW work, follow [Logic and phase](references/logic.md). For offline work, use [shared edits](references/review.md) and [the review workflow](references/preflight.md). Keep original media, current approval and candidates distinct.
-- Apply the same sample map and fade to all simultaneous drum mics. Preserve natural arrival differences. For timing-only work keep gain, EQ and polarity unchanged. Treat any sound-design test as a separate experiment.
-- Check [fills and seams](references/fill-review.md). When a hit moves later, follow [gap handling](references/gaps.md). Compare tails with unchanged attacks before changing timing again. Recheck protected hits, both joins and previously flagged spots after each change.
-- If revisiting an approval, start from its exact audio and edit map. Isolate the requested change in a fresh candidate. Keep the original comparison available and check adjacent sections. Preserve the earlier decision until an explicit replacement is made.
-
-## Review and deliver
-
-1. Use [Studio](assets/player/STUDIO.md) and its [design notes](assets/player/DESIGN.md) for interactive review. Check the real artifact with the user's preferred browser. Verify displayed range, playback source, level, zoom, drawers, keyboard, narrow screens and approval persistence. Keep the final player read-only. For player changes, follow the [interface review](assets/player/DESIGN.md#repeatable-interface-review) and run the [synthetic checks](tools/README.md) before inspecting a private session.
-2. Treat the musician's choice as authoritative. A preferred startup version, a warning-free report and an approval are three different things. Export decisions and follow [preflight](references/preflight.md). Resolve overlapping edits with explicit evidence. Hold changed, missing, ambiguous or flagged choices for review.
-3. Verify delivered files against the common edit map, section hashes and archive. Hand off dry microphones separately from preview mixes. State whether the current DAW mix was actually bounced and checked in mono. Never promise absolute phase safety from a metric.
-4. Preserve the original, selected audio, decisions, edit maps, checksums and recovery dependencies. Use [retention planning](references/preflight.md#retention) before cleanup. Report what was verified, what needs listening and what remains untouched.
+Link only channels of a confirmed shared performance. Preserve independent doubles, the common origin, existing channel delay, gain and polarity. Record expected notes and accents separately. Keep estimates distinguishable from reviewed landmarks. Listen in context, solo and mono. A warning or preferred startup version is never an approval. Export listener decisions before changing origin or project. Guitar and bass outputs are listening copies. Leave dry files and DAW projects alone.

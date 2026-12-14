@@ -1,0 +1,6 @@
+interface:
+  display_name: "BakTune Bass"
+  short_description: "Check bass timing, releases and kick relationships"
+  default_prompt: "Use $baktune-bass to compare the bass with the kick and flag uncertain matches."
+policy:
+  allow_implicit_invocation: true

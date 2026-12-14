@@ -1,0 +1,6 @@
+interface:
+  display_name: "BakTune Guitar"
+  short_description: "Review guitar attacks, phrasing and doubles"
+  default_prompt: "Use $baktune-guitar to compare this guitar phrase with its backing and preserve the articulation."
+policy:
+  allow_implicit_invocation: true

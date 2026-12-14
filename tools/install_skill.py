@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def install(name, location):
-    entry = ROOT if name == "drum-tighten" else ROOT / "skills" / name
+    entry = ROOT if name == "baktune" else ROOT / "skills" / name
     dest = location.expanduser().resolve() / name
     if ROOT in dest.parents:
         raise ValueError("Select a location outside this checkout")
@@ -29,7 +29,8 @@ def install(name, location):
                 "__pycache__", "*.pyc", "*.wav", "data.js", ".DS_Store"
             ),
         )
-    shutil.copy2(entry / "SKILL.md", dest / "SKILL.md")
+    text = (entry / "SKILL.md").read_text(encoding="utf8")
+    (dest / "SKILL.md").write_text(text.replace("](../../", "]("), encoding="utf8")
     shutil.copytree(entry / "agents", dest / "agents")
     (dest / "tools").mkdir()
     for file in ("README.md", "check_player.js"):
@@ -41,7 +42,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "name",
-        choices=["drum-tighten", "guitar-tighten", "bass-tighten", "band-tighten"],
+        choices=["baktune-drums", "baktune-guitar", "baktune-bass", "baktune"],
     )
     parser.add_argument(
         "--location", type=Path, default=Path.home() / ".agents" / "skills"

@@ -1,5 +1,5 @@
 [project]
-name = "band-tighten"
+name = "baktune"
 version = "0.1.0"
 description = "Review live drum, guitar and bass timing with a shared offline player."
 readme = "README.md"

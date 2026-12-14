@@ -21,7 +21,7 @@ const approvalText = (v) => (ko ? v + " 승인" : "Approved " + v);
 const titleFor = (i) => project.titles?.[i] || "";
 const ranges = (i) => barRange(project.ranges[i - 1]);
 const menu = $("#menu");
-document.title = project.song + " · " + ranges(n);
+document.title = project.song + " · " + ranges(n) + " · BakTune";
 $("#song").textContent = project.song;
 $("#bpm").textContent = project.bpm + " BPM";
 $("#bars").textContent = ranges(n);

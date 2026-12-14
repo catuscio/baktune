@@ -91,7 +91,7 @@ wheels = [
 ]
 
 [[package]]
-name = "band-tighten"
+name = "baktune"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

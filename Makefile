@@ -9,8 +9,8 @@ check: lint test
 lint:
 	$(UV) lock --check
 	$(EXPORT) | diff -u requirements.txt -
-	$(RUN) ruff check .
-	$(RUN) ruff format --check .
+	$(RUN) ruff check . baktune
+	$(RUN) ruff format --check . baktune
 	$(RUN) ty check
 
 test:

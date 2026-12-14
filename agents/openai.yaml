@@ -1,6 +1,6 @@
 interface:
-  display_name: "Drum Tighten"
-  short_description: "Review live drum timing and deliver aligned dry stems"
-  default_prompt: "Use $drum-tighten to compare my drums with the band, rank the passages worth hearing, and wait for my choices before editing."
+  display_name: "BakTune"
+  short_description: "Coordinate drum, guitar and bass timing decisions"
+  default_prompt: "Use $baktune to map these performances and recommend which part should lead each passage."
 policy:
   allow_implicit_invocation: true

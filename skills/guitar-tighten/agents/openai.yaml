@@ -1,6 +1,0 @@
-interface:
-  display_name: "Guitar Tighten"
-  short_description: "Review guitar attacks, phrasing and doubles"
-  default_prompt: "Use $guitar-tighten to compare this guitar phrase with its backing and preserve the articulation."
-policy:
-  allow_implicit_invocation: true
