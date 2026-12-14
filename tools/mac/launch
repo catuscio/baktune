@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+root="$HOME/Library/Application Support/BakTune"
+cd "$(cat "$root/active")"
+exec .venv/bin/python -Es scripts/mcp_server.py

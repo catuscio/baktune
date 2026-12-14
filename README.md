@@ -2,7 +2,7 @@
 
 **Tighten the timing. Keep the groove.**
 
-Review drums, guitars and bass against the same band performance. Switch versions while a phrase loops, inspect timing differences and record the musician’s choice. Everything runs locally from aligned WAVs with Python and an offline browser player.
+Work with your AI assistant to review drums, guitars and bass against the same band performance. Switch versions while a phrase loops, inspect timing differences and record the musician’s choice. Everything runs locally from aligned WAVs with Python and an offline browser player.
 
 | Skill | Use it for | Output |
 | --- | --- | --- |
@@ -10,6 +10,8 @@ Review drums, guitars and bass against the same band performance. Switch version
 | [BakTune Guitar](skills/baktune-guitar/SKILL.md) | Picks, strums, independent doubles and lead phrasing | Experimental listening copies and edit maps |
 | [BakTune Bass](skills/baktune-bass/SKILL.md) | Kick relationships, release timing and low-end joins | Experimental listening copies and edit maps |
 | [BakTune](SKILL.md) | Choosing a reference per passage and coordinating reviews | Agent workflow using the instrument tools |
+
+[Connect your AI assistant · Mac installer and local MCP](docs/local-mcp.md)
 
 [Start a guitar or bass review](references/strings.md) · [Listening research](references/guitar-bass-research.md) · [Detection evaluation](docs/strings-evaluation.md)
 
@@ -125,12 +127,12 @@ The default parent is `~/.agents/skills`. Override it with `--location PATH`. Ex
 Run `make check` for the lockfile, runtime export, Ruff, ty and both test suites. The equivalent individual checks start with a locked environment.
 
 ```sh
-uv sync --locked
-uv run --locked ruff check .
-uv run --locked ruff format --check .
-uv run --locked ty check
-uv run --locked python -m unittest discover -s scripts
-uv run --locked python -m unittest discover -s assets/player
+uv sync --locked --extra mcp
+uv run --locked --extra mcp ruff check .
+uv run --locked --extra mcp ruff format --check .
+uv run --locked --extra mcp ty check
+uv run --locked --extra mcp python -m unittest discover -s scripts
+uv run --locked --extra mcp python -m unittest discover -s assets/player
 ```
 
 Use `make audit` to look for newer versions and known advisories. Run `make update` to refresh the stable lock and test it. See [dependency maintenance](docs/dependencies.md) for optional format tests, the pip export and weekly update proposals.

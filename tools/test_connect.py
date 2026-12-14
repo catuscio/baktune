@@ -1,0 +1,42 @@
+"""Check installer merges with temporary client profiles."""
+
+import json
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+from connect import configure
+
+
+class Setup(unittest.TestCase):
+    def test_merge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            folder = home / "곡 WAV"
+            folder.mkdir()
+            path = home / ".codex/config.toml"
+            path.parent.mkdir()
+            original = b'# comment\nmodel = "test"\n'
+            path.write_bytes(original)
+            claude = home / ".claude.json"
+            claude.write_text('{"other":true}')
+            clients = ["codex", "desktop", "claude"]
+            for _ in range(2):
+                configure(home, folder, clients)
+            self.assertTrue(path.read_bytes().startswith(original))
+            server = tomllib.loads(path.read_text())["mcp_servers"]["baktune"]
+            root = home / "Library/Application Support"
+            self.assertEqual(server["command"], str(root / "BakTune/launch"))
+            for item in [claude, root / "Claude/claude_desktop_config.json"]:
+                self.assertEqual(
+                    json.loads(item.read_text())["mcpServers"]["baktune"], server
+                )
+            self.assertTrue(json.loads(claude.read_text())["other"])
+            self.assertEqual(
+                next((root / "BakTune/Backups").glob("*/config.toml")).read_bytes(),
+                original,
+            )
+            claude.write_text('{"mcpServers":{"baktune":{"command":"custom"}}}')
+            with self.assertRaises(ValueError):
+                configure(home, folder, clients)

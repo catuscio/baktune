@@ -5,6 +5,8 @@ description: Review electric or acoustic guitar timing, independently played dou
 
 # BakTune Guitar
 
+When connected to BakTune MCP, start with `inventory`. Confirm the intended reference and grouping, then use `screen_drums` or `strings` without variants for analysis. Offer a short `review_drums` or `strings` preview only when requested. Share the local URL and explain each option. For aligned previews bar 1 begins at sample zero. If this differs from the session, resolve the origin before previewing. Keep decisions separate from playback.
+
 Choose the lead voice for the passage. For chords compare like strums and keep their string spread. For arpeggios track picks and ringing strings separately. Preserve bends, slides, pull-offs, hammer-ons, vibrato, mutes and delayed repeats. A syllable is evidence of an accent. Confirm note count separately.
 
 Use `scripts/guitar.py`. Start with a whole gesture when both handles are quiet. Try local moves only in bounded transitions clear of the pick approach and the next accent. Inspect the tail and mono width against the other independent takes. For overlapping notes on a mixed chord, request an isolated performance or hold the change.

@@ -1,5 +1,5 @@
 UV ?= uv
-RUN = $(UV) run --locked
+RUN = $(UV) run --locked --extra mcp
 EXPORT = $(UV) export --locked --no-dev --no-emit-project --no-header --no-annotate
 
 .PHONY: check lint test check-formats audit update export
@@ -14,6 +14,7 @@ lint:
 	$(RUN) ty check
 
 test:
+	$(RUN) python -m unittest discover -s tools
 	$(RUN) python -m unittest discover -s scripts
 	$(RUN) python -m unittest discover -s assets/player
 

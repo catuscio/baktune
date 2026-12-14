@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 TOOLS = {
+    "mcp": "scripts/mcp_server.py",
     "demo": "scripts/demo.py",
     "serve": "assets/player/serve_studio.py",
     "drums": "scripts/analyze.py",
@@ -39,6 +40,7 @@ def main():
             "--locked",
             "--no-dev",
             "--inexact",
+            *(["--extra", "mcp"] if args.command == "mcp" else []),
             "python",
             str(ROOT / TOOLS[args.command]),
             *args.arguments,

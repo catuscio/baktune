@@ -10,12 +10,20 @@ import numpy as np
 from band import annotate, rank
 from core.audio import render
 from core.events import contour, detect, landmarks
-from core.splice import edit
+from core.splice import edit, short_loss
 from strings_review import review
 from studio import audio_io
 
 
 class Tests(unittest.TestCase):
+    def test_subwindow_loss(self):
+        y = self.x.copy()
+        self.assertEqual(short_loss(y, y, y, self.rate), 0)
+        y[1600:1920] *= 0.5
+        self.assertAlmostEqual(short_loss(self.x, self.x, y, self.rate), -6.02)
+        y.fill(0)
+        self.assertEqual(short_loss(y, y, y, self.rate), 0)
+
     def setUp(self):
         self.rate = 16000
         t = np.arange(32000) / self.rate

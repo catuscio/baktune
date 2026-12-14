@@ -5,6 +5,8 @@ description: Review bass guitar timing, kick relationships, note duration, ghost
 
 # BakTune Bass
 
+When connected to BakTune MCP, start with `inventory`. Confirm the intended reference and grouping, then use `screen_drums` or `strings` without variants for analysis. Offer a short `review_drums` or `strings` preview only when requested. Share the local URL and explain each option. For aligned previews bar 1 begins at sample zero. If this differs from the session, resolve the origin before previewing. Keep decisions separate from playback.
+
 Use `scripts/bass.py`. Match only intended unisons with the approved kick. Preserve anticipations, ties, ghost notes and held notes across double kicks. Compare finger contact, pitch arrival, the initial peak, release, space and the next attack. Treat a missing release as unknown. A player may be describing the mute rather than the attack.
 
 Protect slap and pop pairs, legato and moving pitch. Compare both joins across several low cycles, including mono and the complete backing. Check any warning in the audit. Keep note-length experiments and changes to tone separate from a timing choice.

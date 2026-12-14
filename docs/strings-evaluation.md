@@ -4,7 +4,7 @@ Development check on [IDMT-SMT-Bass Single Track](https://zenodo.org/records/754
 
 | Material | Annotated | Detected | Matched | Precision | Recall | Median absolute error of matches |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Bass, 17 tracks | 948 | 1141 | 787 | 69.0% | 83.0% | 10.6 ms |
+| Bass, 17 tracks | 948 | 1041 | 776 | 74.5% | 81.9% | 10.5 ms |
 | Guitar, 3 tracks | 131 | 135 | 108 | 80.0% | 82.4% | 4.6 ms |
 
-The evaluator uses chronological one-to-one pairing within ±30 ms. The fixed 100 BPM parameter sets detector separation only. We tuned the bass window and thresholds on these recordings. This is a development measurement with no held-out validation. The 30 ms tolerance defines scoring, not a musical target. Bass release estimates were available on 279 matched notes with median absolute difference 32.6 ms. No guitar release annotations were used. Verify all markers, especially quiet attacks, legato, changes in tone and releases. There is no automatic correction based on these statistics.
+The evaluator uses chronological one-to-one pairing within ±30 ms. The fixed 100 BPM parameter sets detector separation only. We tuned the bass window and thresholds on these recordings. This is a development measurement with no held-out validation. The 30 ms tolerance defines scoring, not a musical target. Bass release estimates were available on 303 matched notes with median absolute difference 34.8 ms. No guitar release annotations were used. Verify all markers, especially quiet attacks, legato, changes in tone and releases. There is no automatic correction based on these statistics.

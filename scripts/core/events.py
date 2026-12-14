@@ -30,7 +30,7 @@ def detect(x, rate, bpm, division, style):
         flux,
         prominence=np.maximum(
             local * (3 if sustained else 1.8),
-            flux.max() * (0.23 if sustained else 0.09),
+            flux.max() * (0.30 if sustained else 0.09),
         ),
         distance=max(1, min(0.09, distance) * rate / hop),
     )

@@ -5,6 +5,8 @@ description: Plan and compare timing across drums, guitar and bass from aligned 
 
 # BakTune
 
+When connected to BakTune MCP, start with `inventory`. Confirm the intended reference and grouping, then use `screen_drums` or `strings` without variants for analysis. Offer a short `review_drums` or `strings` preview only when requested. Share the local URL and explain each option. For aligned previews bar 1 begins at sample zero. If this differs from the session, resolve the origin before previewing. Keep decisions separate from playback.
+
 Map every performance, group, origin, rate and role. Establish tempo, meter, intended coincidences and a natural repeat. Select one frozen reference per passage. A lead arpeggio can lead the outro while rhythm guitar leads a chorus. Preserve a shared push. Avoid repeatedly targeting parts that were themselves just moved.
 
 Use `scripts/guitar.py` or `scripts/bass.py` with a named backing reference and `--analyze`. For drums follow [drum analysis](references/analysis.md) and [preflight](references/preflight.md). Use `scripts/band.py rank` on compatible analysis reports with a shared song origin. Rank repeated departures and shared landings using the actual reference deltas. Never sum multiple competing candidates in a backing. Rebuild each dependent listening session with a fresh storage key when its reference changes. Recheck the whole band after choices.

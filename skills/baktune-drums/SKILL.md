@@ -5,6 +5,8 @@ description: Review and tighten live multitrack drums against a band or click. U
 
 # BakTune Drums
 
+When connected to BakTune MCP, start with `inventory`. Confirm the intended reference and grouping, then use `screen_drums` or `strings` without variants for analysis. Offer a short `review_drums` or `strings` preview only when requested. Share the local URL and explain each option. For aligned previews bar 1 begins at sample zero. If this differs from the session, resolve the origin before previewing. Keep decisions separate from playback.
+
 Help the musician decide which hits to move and hear the result in context. Preserve the performance and the original media. Work up to the requested stage. Analysis, prioritization and research are read-only. Keep measurements, listening decisions and DAW verification separate.
 
 Run commands from the skill root with `uv run --locked --no-dev` and absolute paths to session files. Use Python 3.12 or newer. Prefer aligned WAV exports. For trusted non-WAV input, read [optional audio formats](../../docs/dependencies.md#optional-audio-formats) before loading a native decoder. Keep dependency updates separate from listening and delivery.
