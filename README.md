@@ -1,40 +1,43 @@
+<div align="center">
+
 # BakTune · 박튠
 
-**Tighten the timing. Keep the groove.**
+**An AI-assisted timing editor for bands.**
 
-Work with your AI assistant to review drums, guitars and bass against the same band performance. Switch versions while a phrase loops, inspect timing differences and record the musician’s choice. Everything runs locally from aligned WAVs with Python and an offline browser player.
+[![Watch the 28-second BakTune demo. Tighten the timing. Keep the groove.](.github/media/cover.png)](https://raw.githubusercontent.com/catuscio/baktune/main/.github/media/BakTune.mp4)
 
-| Skill | Use it for | Output |
+[Try the demo](#try-the-demo) · [Connect your AI](docs/local-mcp.md) · [Bring your tracks](#bring-your-own-recordings) · [Player controls](assets/player/STUDIO.md)
+
+</div>
+
+> “Can you tighten the snare but keep it laid back?”
+
+Ask your AI assistant to find the hit and prepare a few takes. Loop the phrase, switch versions without losing your place, and approve the one that sounds right with the band. BakTune works on local WAV exports and leaves the originals alone.
+
+## Hear the difference
+
+In the [28-second demo](https://raw.githubusercontent.com/catuscio/baktune/main/.github/media/BakTune.mp4), listen for the snare on beat four of the first bar. The guitar and bass stay put. All four drum mics move together.
+
+| Take | Snare placement | Listen from |
 | --- | --- | --- |
-| [BakTune Drums](skills/baktune-drums/SKILL.md) | Grouped mic edits, phase checks and fills | Review and verified dry drum delivery |
-| [BakTune Guitar](skills/baktune-guitar/SKILL.md) | Picks, strums, independent doubles and lead phrasing | Experimental listening copies and edit maps |
-| [BakTune Bass](skills/baktune-bass/SKILL.md) | Kick relationships, release timing and low-end joins | Experimental listening copies and edit maps |
-| [BakTune](SKILL.md) | Choosing a reference per passage and coordinating reviews | Agent workflow using the instrument tools |
+| **A** · Original | 26 ms behind the beat | 0:08 |
+| **B** · Aligned | On the beat | 0:12 |
+| **C** · Relaxed | 13 ms behind the beat | 0:16 |
 
-[Connect your AI assistant · Mac installer and local MCP](docs/local-mcp.md)
+The video uses a synthetic band and captures of the review player. Try the same passage below and make your own choice.
 
-[Start a guitar or bass review](references/strings.md) · [Listening research](references/guitar-bass-research.md) · [Detection evaluation](docs/strings-evaluation.md)
+## Start with your instrument
 
-![BakTune Drums showing a snare moved 13 ms earlier against guitar and bass, with version C approved](docs/review.jpg)
+| Skill | Ask your assistant | Output |
+| --- | --- | --- |
+| [Drums](skills/baktune-drums/SKILL.md) | “Does the last hit of this roll disappear into the crash?” | Grouped mic previews and verified dry delivery |
+| [Guitar](skills/baktune-guitar/SKILL.md) | “Compare the doubles and keep the bend intact.” | Experimental previews and edit maps |
+| [Bass](skills/baktune-bass/SKILL.md) | “Check the kick against the bass. Keep the pickups.” | Experimental previews and edit maps |
+| [Band](SKILL.md) | “Follow the rhythm guitar until the outro, then follow the lead.” | A shared reference for each passage |
 
-In the synthetic example above, the original snare lands 26 ms behind the grid. B moves it all the way back. C moves it halfway. Loop the phrase, switch versions while it plays, and decide how much space to leave after the previous kick.
+**Mac preview** · [Set up local MCP](docs/local-mcp.md) for Codex, Claude Code or Claude Desktop. The Apple silicon installer currently builds from source. It has no Apple notarization yet. Your assistant may receive filenames and analysis results.
 
-[Try the demo](#try-the-demo) · [Bring your own recordings](#bring-your-own-recordings) · [Player controls](assets/player/STUDIO.md) · [Delivery guide](references/preflight.md)
-
-## Command line
-
-Run `./baktune --help` in the checkout with Python 3 and uv on your PATH. The launcher resolves files relative to the caller and uses the locked project environment. To run it from any directory, link it into a directory on your PATH such as `ln -s "$PWD/baktune" ~/.local/bin/baktune`.
-
-| Command | Purpose |
-| --- | --- |
-| `baktune drums` | Screen drum timing from an analysis config |
-| `baktune guitar`, `baktune bass` | Analyze or build a listening studio |
-| `baktune band` | Rank passages or import annotations |
-| `baktune demo`, `baktune serve` | Generate a demo or serve a local player |
-| `baktune prepare`, `baktune delivery`, `baktune final` | Prepare, verify and review drum delivery |
-| `baktune install-skill` | Install one self-contained skill |
-
-Append `--help` to a command for its arguments. Existing script paths and saved review keys remain compatible.
+**Using an agent that supports skills?** [Install a skill directly](#use-as-an-agent-skill). For the standalone player, follow the demo steps below.
 
 ## Try the demo
 
@@ -56,7 +59,9 @@ Open [the first section](http://127.0.0.1:18775/index.html?1). Start at a comfor
 
 The selected button tells you what is playing. A check tells you what is approved. Browser decisions are local to the profile, host, port and project ID. Export your decisions before changing any of those.
 
-### Build a dry delivery
+<details>
+<summary>Build and verify a dry drum delivery</summary>
+
 
 Run the commands below from the repository root. Each build needs a new directory.
 
@@ -78,7 +83,11 @@ Open [the final player](http://127.0.0.1:18776/index.html?1) to check the assemb
 
 Keep the plan, decisions, sources, working directories and receipts together. Share the dry ZIP when that is the requested handoff. The monitoring balance, vocal fader, solo and mono controls never change the delivered microphones.
 
+</details>
+
 ## Bring your own recordings
+
+[Player screenshot](docs/review.jpg) · [Guitar and bass guide](references/strings.md) · [Research](references/guitar-bass-research.md) · [Onset evaluation](docs/strings-evaluation.md)
 
 Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. Dry delivery requires mono PCM24 WAVs. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](docs/dependencies.md#optional-audio-formats).
 
@@ -122,15 +131,32 @@ The default parent is `~/.agents/skills`. Override it with `--location PATH`. Ex
 
 > Use $baktune-drums to inspect these exports. Rank the transitions where the drums disagree with both guitars. Leave the files untouched and show me one natural repeat for each suggestion.
 
+## Command line
+
+Run `./baktune --help` in the checkout with Python 3 and uv on your PATH. The launcher resolves files relative to the caller and uses the locked project environment. To run it from any directory, link it into a directory on your PATH such as `ln -s "$PWD/baktune" ~/.local/bin/baktune`.
+
+| Command | Purpose |
+| --- | --- |
+| `baktune mcp` | Run the local stdio server for an AI client |
+| `baktune drums` | Screen drum timing from an analysis config |
+| `baktune guitar`, `baktune bass` | Analyze or build a listening studio |
+| `baktune band` | Rank passages or import annotations |
+| `baktune demo`, `baktune serve` | Generate a demo or serve a local player |
+| `baktune prepare`, `baktune delivery`, `baktune final` | Prepare, verify and review drum delivery |
+| `baktune install-skill` | Install one self-contained skill |
+
+Append `--help` to a command for its arguments. Existing script paths and saved review keys remain compatible.
+
 ## Development
 
-Run `make check` for the lockfile, runtime export, Ruff, ty and both test suites. The equivalent individual checks start with a locked environment.
+Run `make check` for the lockfile, runtime export, Ruff, ty and the installer, engine and player test suites. The equivalent individual checks start with a locked environment.
 
 ```sh
 uv sync --locked --extra mcp
-uv run --locked --extra mcp ruff check .
-uv run --locked --extra mcp ruff format --check .
+uv run --locked --extra mcp ruff check . baktune
+uv run --locked --extra mcp ruff format --check . baktune
 uv run --locked --extra mcp ty check
+uv run --locked --extra mcp python -m unittest discover -s tools
 uv run --locked --extra mcp python -m unittest discover -s scripts
 uv run --locked --extra mcp python -m unittest discover -s assets/player
 ```
