@@ -1,7 +1,6 @@
 <div align="center">
 
-<img src="assets/brand/wordmark-black.png#gh-light-mode-only" width="300" alt="BakTune · 박튠">
-<img src="assets/brand/wordmark-white.png#gh-dark-mode-only" width="300" alt="BakTune · 박튠">
+<img src="assets/brand/readme.svg" width="320" alt="BakTune · 박튠">
 
 **An AI-assisted timing editor for bands.**
 
