@@ -1,0 +1,207 @@
+"""Desktop drum review integration tests with four synthetic microphones."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+import delivery
+from demo import make_demo
+from projects import dispatch
+
+
+class SongReview(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        make_demo(self.home / "seed")
+        folder = str(self.home / "seed/raw")
+        self.project = str(self.home / "Song.baktune")
+        self.tracks = dispatch({"action": "scan", "folder": folder})["tracks"]
+        self.state = self.call(
+            "create",
+            folder=folder,
+            bpm=120,
+            microphones=[t["id"] for t in self.tracks],
+            roles={
+                t["id"]: role
+                for t, role in zip(
+                    self.tracks, ["kick", "snare", "oh", "oh"], strict=True
+                )
+            },
+        )
+        self.sections: list[dict] = [
+            {"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": -26},
+            {"first": 3, "last": 4, "bar": 3, "beat": 3, "ms": 19},
+        ]
+
+    def call(self, action, **kwargs):
+        return dispatch({"action": action, "project": self.project, **kwargs})
+
+    def prepare(self):
+        return self.call(
+            "song_prepare", revision=self.state["revision"], sections=self.sections
+        )
+
+    def save(self, view, section, code, flag=False, corrupt=False):
+        key = str(section)
+        data = self.call("song_data", review=view["review"], section=section)
+        old = view["saved"][key] or {}
+        pick = {
+            "approved": code,
+            "sha256": view["player"]["hashes"][key][code] if code else None,
+            "drySha256": data["info"]["dryHashes"][code] if code else None,
+            "flag": flag,
+        }
+        if corrupt:
+            pick["drySha256"] = "0" * 64
+        event = {
+            **pick,
+            "before": old.get("approved"),
+            "beforeSha256": old.get("sha256"),
+            "at": "2026-01-01T00:00:00Z",
+        }
+        row = {**pick, "unknown": False, "history": [*old.get("history", []), event]}
+        return self.call(
+            "song_save",
+            review=view["review"],
+            revision=view["revision"],
+            section=section,
+            row=row,
+        )
+
+    def export(self, view, **args):
+        return self.call(
+            "song_export", review=view["review"], revision=view["revision"], **args
+        )
+
+    def test_export(self):
+        view = self.prepare()
+        self.assertEqual(self.call("song_open"), view)
+        view = self.save(view, 1, "C")
+        view = self.save(view, 2, "A")
+        self.assertTrue(view["complete"])
+        result = self.export(view, output=str(self.home))
+        self.assertTrue(result["verified"])
+        self.assertEqual(self.call("song_open")["delivery"], result)
+        path = Path(result["export"])
+        delivery.inspect(path / "Drums/group.json", path / "Drums.zip")
+        data = self.call(
+            "song_data", review=view["review"], release=result["release"], section=1
+        )
+        self.assertTrue(data["audio"])
+        self.assertEqual(data["player"]["mode"], "final")
+        with (path / "Drums.zip").open("ab") as stream:
+            stream.write(b"changed")
+        self.assertNotIn("delivery", self.call("song_open"))
+
+    def test_revisit_undo_and_stale_write(self):
+        initial = self.prepare()
+        with self.assertRaises(ValueError):
+            self.export(initial)
+        with self.assertRaises(ValueError):
+            self.save(initial, 1, "B", corrupt=True)
+        view = self.save(initial, 1, "B")
+        with self.assertRaises(ValueError):
+            self.save(initial, 1, "A")
+        view = self.save(view, 1, None)
+        view = self.save(view, 2, "C", flag=True)
+        self.assertEqual(view["pending"], [1, 2])
+        view = self.save(view, 1, "A")
+        with self.assertRaises(ValueError):
+            self.export(view)
+        view = self.save(view, 2, "C")
+        self.assertEqual(view, self.call("song_open"))
+        self.assertTrue(view["complete"])
+        self.assertEqual(view["revision"], 5)
+        self.assertEqual(view["last"], 2)
+
+    def test_version_history_and_first_beat(self):
+        old = self.save(self.prepare(), 1, "A")
+        self.assertEqual(self.prepare(), old)
+        self.sections[1].update(at=0, variants=[{"ms": 15}, {"ms": -13}, {"ms": -9}])
+        self.state = self.call("open")
+        new = self.prepare()
+        self.assertEqual(new["versions"], [old["review"], new["review"]])
+        self.assertEqual(new["pending"], [1, 2])
+        old_again = self.call("song_open", review=old["review"])
+        self.assertEqual(old_again["saved"], old["saved"])
+        view = self.save(new, 1, "B")
+        view = self.save(view, 2, "D")
+        self.assertTrue(self.export(view)["verified"])
+
+    def test_relink(self):
+        view = self.save(self.save(self.prepare(), 1, "C"), 2, "A")
+        track = self.tracks[0]
+        other = Path(track["path"]).rename(self.home / "elsewhere.wav")
+        with self.assertRaises(ValueError):
+            self.export(view)
+        self.state = self.call(
+            "relink", revision=view["projectRevision"], id=track["id"], path=str(other)
+        )
+        self.assertEqual(self.prepare()["review"], view["review"])
+        self.assertTrue(self.export(view)["verified"])
+
+    def test_inflight_revision_change(self):
+        from unittest.mock import patch
+
+        from final_player import final_player
+
+        view = self.save(self.save(self.prepare(), 1, "C"), 2, "A")
+
+        def revisit(*args):
+            final_player(*args)
+            self.save(view, 1, "C", flag=True)
+
+        with (
+            patch("song_review.final_player", side_effect=revisit),
+            self.assertRaises(ValueError),
+        ):
+            self.export(view)
+        self.assertFalse(list((Path(self.project) / "exports").iterdir()))
+
+    def test_modified_data_plan_sources_and_history(self):
+        view = self.save(self.save(self.prepare(), 1, "B"), 2, "A")
+        root = Path(self.project)
+        folder = root / "versions" / view["review"]
+        snap = root / "decisions" / view["review"] / "snapshot.json"
+        for path in (
+            folder / "studio/02/data.js",
+            folder / "plan.json",
+            folder / "studio/index.html",
+            Path(self.tracks[0]["path"]),
+            snap,
+        ):
+            original = path.read_bytes()
+            path.write_bytes(
+                original + b"!"
+                if path != snap
+                else original.replace(b'"revision": 2', b'"revision": 1')
+            )
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.export(view)
+            path.write_bytes(original)
+        self.assertFalse(list((root / "exports").iterdir()))
+
+    def test_overlap_invalid_shifts(self):
+        for args in (
+            {"first": 2},
+            {"ms": 0},
+            {"ms": -51},
+            {"at": 8},
+            {"variants": [{"ms": 10}] * 2},
+            {
+                "variants": [
+                    {
+                        "edits": [
+                            [200, 51, 50, "linear_sum"],
+                            [900, 10, 50, "linear_sum"],
+                        ]
+                    }
+                ]
+            },
+        ):
+            self.sections[1] = {"first": 3, "last": 4, "beat": 2, "ms": 8, **args}
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.prepare()
+        self.assertFalse(self.call("open")["versions"])
