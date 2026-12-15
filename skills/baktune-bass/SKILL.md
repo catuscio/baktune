@@ -5,16 +5,10 @@ description: Review bass guitar timing, kick relationships, note duration, ghost
 
 # BakTune Bass
 
-Start with `inventory(compact=true)` if supported. Confirm grouping, origin and reference with the musician. Recheck track IDs with `inventory(check=[...])` before rendering. Use `strings(compact=true)` without variants for analysis. Pass the next offset to `string_notes(id, offset=next)` for more. On older servers omit compact. These windows require fixed 4/4 and bar 1 at sample zero. Compare expected and detected count, signed reference deltas, gaps and pitch motion before proposing variants. Relative attack dB is a listening cue only. Leave uncertain releases and unmatched references unknown. Open the native player through `open_player` when requested. Playback never grants approval.
+Which kicks are intended unisons? Compare with an unchanged kick and a natural repeat. A late impression may come from pitch arrival or the preceding mute. Check contact, peak, release and space around the next attack. Account for ghosts, anticipations, slap/pop pairs, legato and notes held across double kicks. For requested tests isolate timing from length or tone. Listen across several low cycles at both joins in context and mono.
 
-For a shared song, read `current_project` and write new explanations and proposal layouts in its `language`. Pass that tag to `propose_sections`. Use `<move 1>` for the first measured offset. Preserve the musician's words, names, filenames and numbers. Omit the player locale unless the musician asks to override it. For standalone reviews, use the musician's chosen language for your notes.
+Keep the original as an option. Link only confirmed channels of one performance. Preserve independent doubles, delay, gain and polarity. Check origin and rate. MCP `strings` assumes fixed 4/4 from bar 1 at sample zero. Note samples are excerpt-relative. Separate expected notes and accents from estimates, grid from reference deltas (+ late). Missing matches and uncertain releases stay unknown.
 
-Use `scripts/bass.py`. Match only intended unisons with the approved kick. Preserve anticipations, ties, ghost notes and held notes across double kicks. Compare finger contact, pitch arrival, the initial peak, release, space and the next attack. Treat a missing release as unknown. A player may be describing the mute rather than the attack.
+See [session and tools](../../references/session.md) for shared songs or connection, [manifest](../../references/strings.md) for CLI work and [listening guide](../../references/guitar-bass-research.md) for detailed checks.
 
-Protect slap and pop pairs, legato and moving pitch. Compare both joins across several low cycles, including mono and the complete backing. Check any warning in the audit. Keep note-length experiments and changes to tone separate from a timing choice.
-
-## Workflow
-
-Run commands from the installed skill root with `uv run --locked --no-dev`. In a source checkout use the repository root for commands and links. Follow the [manifest guide](../../references/strings.md) and [listening guide](../../references/guitar-bass-research.md). Work only to the requested stage. Keep sources and decisions private and separate.
-
-Link only channels of a confirmed shared performance. Preserve independent doubles, the common origin, existing channel delay, gain and polarity. Record expected notes and accents separately. Keep estimates distinguishable from reviewed landmarks. Listen in context, solo and mono. A warning or preferred startup version is never an approval. Export listener decisions before changing origin or project. MCP listening copies are separate from the native approved WAV export. Leave dry files and DAW projects alone.
+State uncertainty. A no-edit test can compare the same loop solo and in context. Stay within the request. Analysis is read-only. Keep audio local unless explicitly authorized to transfer. Preserve originals and DAW projects. Only the musician can approve or reopen a take. Never infer approval from playback, notes, defaults or metrics.

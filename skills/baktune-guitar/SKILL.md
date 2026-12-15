@@ -5,16 +5,10 @@ description: Review electric or acoustic guitar timing, independently played dou
 
 # BakTune Guitar
 
-Start with `inventory(compact=true)` if supported. Confirm grouping, origin and reference with the musician. Recheck track IDs with `inventory(check=[...])` before rendering. Use `strings(compact=true)` without variants for analysis. Pass the next offset to `string_notes(id, offset=next)` for more. On older servers omit compact. These windows require fixed 4/4 and bar 1 at sample zero. Compare expected and detected count, signed reference deltas, gaps and pitch motion before proposing variants. Relative attack dB is a listening cue only. Leave uncertain releases and unmatched references unknown. Open the native player through `open_player` when requested. Playback never grants approval.
+Who leads this passage? Compare like strums against an unchanged part. A perceived delay may be string spread or a masked pick. Check individual picks, ringing strings, bends, slides, legato, vibrato, mutes and repeats. For requested tests compare a whole gesture with quiet handles or a local move clear of neighboring attacks. Check tails and width in context and mono. Avoid separating overlapping notes without an isolated take.
 
-For a shared song, read `current_project` and write new explanations and proposal layouts in its `language`. Pass that tag to `propose_sections`. Use `<move 1>` for the first measured offset. Preserve the musician's words, names, filenames and numbers. Omit the player locale unless the musician asks to override it. For standalone reviews, use the musician's chosen language for your notes.
+Keep the original as an option. Link only confirmed channels of one performance. Preserve independent doubles, delay, gain and polarity. Check origin and rate. MCP `strings` assumes fixed 4/4 from bar 1 at sample zero. Note samples are excerpt-relative. Separate expected notes and accents from estimates, grid from reference deltas (+ late). Missing matches and uncertain releases stay unknown.
 
-Choose the lead voice for the passage. For chords compare like strums and keep their string spread. For arpeggios track picks and ringing strings separately. Preserve bends, slides, pull-offs, hammer-ons, vibrato, mutes and delayed repeats. A syllable is evidence of an accent. Confirm note count separately.
+See [session and tools](../../references/session.md) for shared songs or connection, [manifest](../../references/strings.md) for CLI work and [listening guide](../../references/guitar-bass-research.md) for detailed checks.
 
-Use `scripts/guitar.py`. Start with a whole gesture when both handles are quiet. Try local moves only in bounded transitions clear of the pick approach and the next accent. Inspect the tail and mono width against the other independent takes. For overlapping notes on a mixed chord, request an isolated performance or hold the change.
-
-## Workflow
-
-Run commands from the installed skill root with `uv run --locked --no-dev`. In a source checkout use the repository root for commands and links. Follow the [manifest guide](../../references/strings.md) and [listening guide](../../references/guitar-bass-research.md). Work only to the requested stage. Keep sources and decisions private and separate.
-
-Link only channels of a confirmed shared performance. Preserve independent doubles, the common origin, existing channel delay, gain and polarity. Record expected notes and accents separately. Keep estimates distinguishable from reviewed landmarks. Listen in context, solo and mono. A warning or preferred startup version is never an approval. Export listener decisions before changing origin or project. MCP listening copies are separate from the native approved WAV export. Leave dry files and DAW projects alone.
+State uncertainty. A no-edit test can compare the same loop solo and in context. Stay within the request. Analysis is read-only. Keep audio local unless explicitly authorized to transfer. Preserve originals and DAW projects. Only the musician can approve or reopen a take. Never infer approval from playback, notes, defaults or metrics.
