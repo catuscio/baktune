@@ -14,6 +14,7 @@ lint:
 	$(RUN) ty check
 
 test:
+	$(RUN) python -m unittest relay.test_remote
 	$(RUN) python -m unittest discover -s tools
 	$(RUN) python -m unittest discover -s scripts
 	$(RUN) python -m unittest discover -s assets/player
