@@ -22,9 +22,9 @@
 
 > 박튠을 써 보고 싶어. 내 Mac에서 어떤 AI를 열어야 하는지 알려주고, 먼저 예제 곡으로 연결을 확인해 줘.
 
-[ChatGPT로 시작](docs/agents.ko.md#chatgpt를-써요) · [Claude로 시작](docs/agents.ko.md#claude를-써요)
+[ChatGPT로 시작](docs/free-preview.ko.md#chatgpt) · [Claude로 시작](docs/free-preview.ko.md#claude)
 
-웹 대화에서 설치 안내를 받았다면 Apple M 시리즈 Mac(macOS 13 이상)에서 이어 가세요. Preview 3은 Codex, Claude Desktop, Claude Code와 로컬로 연결해요. 공개 웹 커넥터는 아직 없어요.
+박튠은 녹음이 있는 Mac에서 실행돼요. [Claude Code 세션을 브라우저에서 이어 쓰는 방법](docs/free-preview.ko.md#claude)도 확인해 보세요.
 
 ## 스네어를 13ms만 당기면 어떨까요?
 
@@ -44,7 +44,7 @@
 | [기타](docs/free-preview.ko.md#strings) | “두 번 따로 친 기타야. 벤딩은 살려 줘.” | 연주별로 한 음이나 프레이즈를 비교 |
 | [베이스](docs/free-preview.ko.md#strings) | “킥이랑 같이 치는 음만 봐 줘.” | 기준 트랙과 비교하고 승인한 연주를 WAV로 출력 |
 
-기타와 베이스는 고정 템포 4/4에서 비교·승인하고 PCM24 또는 float32 WAV로 내보낼 수 있어요. [자동 감지한 음](docs/strings-evaluation.md)은 귀로 확인하세요.
+기타와 베이스는 고정 템포 4/4에서 비교·승인하고 PCM24 또는 float32 WAV로 내보낼 수 있어요. [자동 감지한 음](docs/verification.md#onset-evaluation)은 귀로 확인하세요.
 
 ## 내 녹음과 AI
 

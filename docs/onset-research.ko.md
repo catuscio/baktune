@@ -1,6 +1,6 @@
 # 타격과 피킹 시작 시점 비교
 
-이 실험은 로컬에서만 실행한다. 앱의 기본 분석기와 기존 [기타·베이스 평가](strings-evaluation.md)는 그대로 유지했다. 모델이나 음원을 내려받지 않는다.
+이 실험은 로컬에서만 실행한다. 앱의 기본 분석기와 기존 [기타·베이스 평가](verification.md#onset-evaluation)는 그대로 유지했다. 모델이나 음원을 내려받지 않는다.
 
 ```sh
 uv run --locked scripts/evaluate_onsets.py --synthetic --method dsp
@@ -52,7 +52,7 @@ MDB Drums와 사용 허가를 받은 독립 평가 녹음, Basic Pitch와 드럼
 
 ## IDMT 개발용 녹음 재측정
 
-[기존 평가](strings-evaluation.md)와 같은 IDMT 베이스 17개와 기타 3개를 원본 폴더에서 직접 읽었다. 총 438.37초의 녹음에 정답이 각각 948개와 131개 있다. 베이스 튜닝에 쓴 곡이 포함돼 있어 `--idmt`는 개발용으로만 실행된다. 같은 곡에서 이전 결과를 재현하는 검사이며 독립 평가에는 별도로 분리한 매니페스트를 사용한다.
+[기존 평가](verification.md#onset-evaluation)와 같은 IDMT 베이스 17개와 기타 3개를 원본 폴더에서 직접 읽었다. 총 438.37초의 녹음에 정답이 각각 948개와 131개 있다. 베이스 튜닝에 쓴 곡이 포함돼 있어 `--idmt`는 개발용으로만 실행된다. 같은 곡에서 이전 결과를 재현하는 검사이며 독립 평가에는 별도로 분리한 매니페스트를 사용한다.
 
 ```sh
 uv run --locked scripts/evaluate_onsets.py --idmt /path/to/directory --method dsp

@@ -8,6 +8,8 @@ Keep the English and Korean guides in sync. Use synthetic audio for public examp
 
 ## Product and release decisions
 
+Keep the Mac workflow local. Hosted infrastructure, OAuth registration and marketplace publication are outside the core release requirements. Distinguish browser control of an existing agent session from a direct local tool connection in a normal web chat.
+
 - Start from the musician’s existing AI conversation. Identify local vs hosted capabilities. A browser user can receive installation guidance even when the published plugin cannot access the device. Never ask musicians to shuttle JSON between clients.
 - Keep two visible surfaces, plugin setup and listening. Use Astryx for all first-party controls, honor locale and keyboard navigation and keep the selected passage visible. The agent supplies validated proposals and explanations. Never execute generated scripts in the player.
 - Keep raw audio local by default. Scope each connection to a musician-selected folder. Require explicit consent for any audio transfer. Keep credentials, recoverable previews and local test paths out of public artifacts.

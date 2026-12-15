@@ -13,7 +13,7 @@ A local page for comparing aligned audio while a phrase loops. Use Python 3.12+ 
 
 ## Map existing exports
 
-From the repository root, write a new manifest outside the repository. WAV input works by default. For trusted AIFF or FLAC files, use the [optional formats](../../docs/dependencies.md#optional-audio-formats) option for both scan and pack.
+From the repository root, write a new manifest outside the repository. WAV input works by default. For trusted AIFF or FLAC files, use the [optional formats](../../docs/developer.md#optional-audio-formats) option for both scan and pack.
 
 ```sh
 uv run --locked assets/player/stems.py scan /path/to/exported-files /path/to/mapping.json

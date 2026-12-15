@@ -4,7 +4,7 @@
 
 BakTune.app configures Codex, Claude Code or Claude Desktop. The paired player opens through the installed MCP tool `open_player`. In example mode only `open_player` and the read-only `demo_decisions` are available. All configured clients share one scope. Switching to the example disables access to the recording folder for new sessions. Restart every client after a change.
 
-For a browser-only conversation, use the [client guide](agents.md). The released Mac app does not expose a public network endpoint.
+For a browser-only conversation, use the [client guide](free-preview.md#clients). The released Mac app does not expose a public network endpoint.
 
 ## Small, precise requests
 

@@ -26,9 +26,9 @@ guitar and bass A/B/C comparisons. No model turn or personal account was used.
   ChatGPT or Claude web account was involved. Test live issuer authorization,
   revocation and client compatibility before any web launch.
 
-Still needed: a clean physical Mac, native Windows, provider account tests,
+Mac follow-up checks include a clean physical Mac, local client account tests,
 independent performance annotations, real listening sessions and the five-person
-onboarding trial. Do not count development fixtures as musician feedback.
+onboarding trial. Windows is a separate platform investigation. Do not count development fixtures as musician feedback.
 
 ## Preview 2 evidence
 
@@ -45,7 +45,7 @@ Recorded on Apple silicon, macOS 27.2.1, December 2026. These results describe t
 ## Audio baseline
 
 - Synthetic drum matrix across 44.1, 48, 96 and 22.05 kHz with 2, 8, 4 and 32 mics respectively. All 46 outputs matched independent PCM24 expectations. A private eight-channel legacy map reproduced 199 fades across 45 passages with zero difference outside fades and up to one PCM24 step inside. Preserve previous approvals with their original audio. Never transfer them to a new render.
-- Two separate stereo float32 guitar performances and a mono PCM24 bass performance retained source hashes. Candidate hashes and unchanged samples outside the test passages matched. [Onset measurements](strings-evaluation.md) use development data. [Research protocol](onset-research.ko.md) describes held-out evaluation.
+- Two separate stereo float32 guitar performances and a mono PCM24 bass performance retained source hashes. Candidate hashes and unchanged samples outside the test passages matched. [Onset measurements](#onset-evaluation) use development data. [Research protocol](onset-research.ko.md) describes held-out evaluation.
 - Fixed stereo WebKit checks compared solo, mono, click and return signals. Stable windows excluded the first 60 ms and final 20 ms between switches. Verify real cymbal and tom tails, polarity, guitar bends and bass releases in context.
 - A five-minute 48 kHz synthetic 16-channel session took 4.30 s for the first analysis and 2.7 ms for cache reuse. Preparing 100 two-second edits took 2.98 s and added about 86 MiB. Peak worker RSS increased from about 202 MiB at 10 edits to 215 MiB at 100. These are observations on one setup.
 
@@ -67,3 +67,47 @@ tools/mac/check-install.sh "$out/BakTune/BakTune.app"
 Use tools/mac/check-volume.sh on a disposable Mac volume, desktop/check-mac.sh --intel with Rosetta and tools/platform-windows.ps1 on Windows as separate platform checks. For signed releases use `tools/mac/release.sh /path/to/BakTune.app --notarize` with BAKTUNE_SIGN_ID and BAKTUNE_NOTARY_PROFILE. Keep credentials out of source. Check the published ZIP and checksum after download.
 
 For each enabled client record the app version, mode, restrictions, successful tool call, open player, approval and verified export. Verify that rejection, stale proposals and disconnect preserve previous decisions. Separately test an unfamiliar Mac with five non-developer musicians. Give them only the repository link. The target is four independent completions through installation, first comparison, a requested change, approval and verified export. **No participants have been scored yet.**
+
+## Onset evaluation
+
+Development check on [IDMT-SMT-Bass Single Track](https://zenodo.org/records/7544099) and a subset of [IDMT-SMT-Guitar](https://zenodo.org/records/7544110). Recordings and annotations stay outside the repository. Follow each dataset's usage terms. Keep the bass archive as bass.zip in a private directory, with the first three Ibanez 2820 slow rock_blues 100 BPM WAVs and their matching onset TXT files alongside it. Run `uv run --locked scripts/evaluate_strings.py /path/to/directory`.
+
+| Material | Annotated | Detected | Matched | Precision | Recall | Median absolute error of matches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bass, 17 tracks | 948 | 1041 | 776 | 74.5% | 81.9% | 10.5 ms |
+| Guitar, 3 tracks | 131 | 135 | 108 | 80.0% | 82.4% | 4.6 ms |
+
+The evaluator uses chronological one-to-one pairing within ±30 ms. The fixed 100 BPM parameter sets detector separation only. We tuned the bass window and thresholds on these recordings. This is a development measurement with no held-out validation. The 30 ms tolerance defines scoring, not a musical target. Bass release estimates were available on 303 matched notes with median absolute difference 34.8 ms. No guitar release annotations were used. Verify all markers, especially quiet attacks, legato, changes in tone and releases. There is no automatic correction based on these statistics.
+
+## Browser checks
+
+Use generated audio in a fresh browser tab. The test changes local decisions in a synthetic session and restores the old key in a finally block. It routes Web Audio through a silent gain node and closes the context at the end. Reload the tab after running it. Never run it on a musician's review.
+
+```sh
+uv run --locked scripts/demo.py ../qa-standard
+uv run --locked scripts/demo.py ../qa-many --many
+uv run --locked scripts/demo.py ../qa-final --mode final --locale ko
+uv run --locked assets/player/serve_studio.py ../qa-standard/studio --port 18831
+```
+
+Run the server separately for the other two studios on ports 18832 and 18833. Use a browser runner with a Playwright-compatible page. Load [check_player.js](../tools/check_player.js) into the runner's JavaScript scope. Pass the page object to `checkPlayer`. The helper needs real pointer activation and an active tab for audio and animation frames.
+
+```js
+await page.setViewportSize({ width: 390, height: 680 })
+await page.goto("http://127.0.0.1:18831/index.html?1")
+console.log(await checkPlayer(page))
+```
+
+Check standard mode at 1440 and 768 px, many variants at 320 px and final mode at 390 and 1200 px. Inspect the screenshots for clipped labels, covered controls and waveform readability. Try keyboard navigation between sections, then verify that a canceled approval stays canceled after reload. Replace a preview in a throwaway build and check the stale-decision warning.
+
+On the actual project, check the number of sections, current title, range and playing time, drawer alignment, version availability and the controls for the supplied tracks. Compare the preview PCM with the current dry mix separately. Keep actual user decisions intact.
+
+### Regression checks
+
+Run `make check` from the repository root to include the static CSS and playback checks. Run `checkPlayer(page)` separately in each fresh demo tab. Use another fresh tab on section 1 of the many-version demo for the resize and keyboard checks.
+
+```js
+console.log(await checkResponsive(page))
+```
+
+This test switches versions, resizes the viewport, scrolls the strip, then opens and dismisses nested dialogs. It leaves decisions unchanged. For the retry check, use a disposable server with only the demo index. Load it without section data, restore the numbered demo folder and press Retry. Apply the [review checklist](../assets/player/DESIGN.md#repeatable-interface-review) to screenshots and manual checks.

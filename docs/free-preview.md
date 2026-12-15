@@ -2,9 +2,35 @@
 
 [한국어](free-preview.ko.md) · Apple silicon only · macOS 13+ · Not notarized by Apple
 
-You need **Codex, Claude Desktop or Claude Code** and internet for setup. [Already have BakTune?](#manage)
+Use the Mac that holds your recordings. Open your AI app and sign in first. Setup requires internet access. AI plans and workspace permissions can limit access to tools.
 
-[Choose an AI app first](agents.md) · [Try the example without recordings](#demo)
+[Install](#install) · [Try the example](#demo) · [Connect a song](#ai) · [Troubleshoot](#help) · [Update or uninstall](#manage)
+
+<a id="clients"></a>
+
+## Which AI do you use?
+
+<a id="chatgpt"></a>
+
+### ChatGPT
+
+- **In a browser or on a phone** · You can ask for installation help here. A standard web chat does not automatically inherit local BakTune tools. [ChatGPT connection options](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+- **In the Mac app** · Check whether you have local Codex tools under **Settings → MCP servers**. If so, try **ChatGPT (Codex)** in BakTune. [OpenAI describes a shared local configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli). This is an unverified path in Preview 3. If the option is missing, use an available Codex client or Claude Desktop.
+- **Already using Codex** · Choose **ChatGPT (Codex)**. In a local terminal session, restart Codex and check `/mcp` for `baktune`. A standard web chat does not read your local configuration.
+
+<a id="claude"></a>
+
+### Claude
+
+- **In a browser or on a phone** · [Get Claude for Mac](https://claude.ai/download), open it and sign in. Choose **Claude Desktop** in BakTune. [Claude distinguishes web and local connectors](https://support.claude.com/en/articles/11725091-when-to-use-desktop-and-web-connectors).
+- **In the Mac app** · Choose **Claude Desktop**. After restarting, start a new local conversation that has access to the BakTune tools. Access depends on your mode and workspace.
+- **Already using Claude Code in Terminal** · Choose **Claude Code**. Start a fresh local session and check `/mcp` for `baktune`.
+
+**Prefer a browser?** Connect BakTune to Claude Code on your Mac, then enter `/remote-control` in that session and open its link. [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control) keeps local tools available in the browser. Keep the Mac awake and the session running. Try the example first. This route has not been tested end to end with BakTune.
+
+<a id="install"></a>
+
+## Download and install
 
 1. Click [**Download BakTune**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.3/BakTune-preview-arm64.zip).
 2. In Finder → **Downloads**, double-click **BakTune-preview-arm64.zip**. Already see a **BakTune** folder? Skip to step 3.
@@ -48,7 +74,7 @@ Double-click BakTune again, click **Done** and return here. The button appears f
 
 First time here? [Try the example](#demo) before sharing any recordings.
 
-1. On the left, check the [app you use](agents.md). **Detected** means the app was found on this Mac.
+1. On the left, check the [app you use](#clients). **Detected** means the app was found on this Mac.
 2. On the right, choose **My recordings → Select folder**. Select a folder for one song and click **Continue** to confirm. This folder and its subfolders are shared across all connected clients. Filenames and measurements may reach your AI provider.
 
 ![Choose a Mac app on the left and My recordings on the right](../screenshots/preview3-connect.en.png)
@@ -57,7 +83,7 @@ First time here? [Try the example](#demo) before sharing any recordings.
 
 > List my recordings and open my song in BakTune. Wait before editing.
 
-Check the song name and expand **Recordings**. Once you see the right tracks, ask your AI which passages to compare. [Nothing opened?](agents.md#nothing-opened)
+Check the song name and expand **Recordings**. Once you see the right tracks, ask your AI which passages to compare. [Nothing opened?](#help)
 
 <a id="demo"></a>
 
@@ -125,3 +151,11 @@ Look for OK after the filename. Stop on a mismatch. A match confirms the file ma
 3. Restart your AI client and check that it can open the player. Then trash only the previous version. Running the old uninstaller also disconnects the new plugin.
 
 To uninstall completely, choose **Manage → Disconnect and uninstall → Review removal** in the new BakTune and move it to the Trash. Projects and settings backups remain. Keep backups private because they can include credentials.
+
+<a id="help"></a>
+
+## Nothing opened?
+
+**Settings saved** means BakTune wrote the configuration. **Player connection verified** means a connected assistant opened the player for this installation. Quit and reopen the selected client and start a fresh local conversation. Check that your workspace permits local tools. If the agent can’t see BakTune, return to setup and check which app you selected. If the agent sees the wrong tracks, stop and reconnect the correct song folder. Keep the recordings on your Mac. You never need to paste configuration files, tokens or audio into chat.
+
+[Installation warning](#security) · [Update or disconnect](#manage) · [What we tested](verification.md)

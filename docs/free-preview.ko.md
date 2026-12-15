@@ -2,9 +2,35 @@
 
 [English](free-preview.md) · Apple M 시리즈 Mac용 · macOS 13 이상 · Apple 미공증 시험판
 
-**Codex, Claude Desktop, Claude Code** 중 하나가 필요해요. 처음 설치할 때 인터넷에 연결하세요. [이전 버전에서 업데이트](#manage)
+박튠은 녹음이 있는 Mac에서 실행돼요. 먼저 사용할 AI 앱을 열고 로그인하세요. 처음 설치할 때는 인터넷이 필요해요. AI 요금제와 회사·학교 계정의 권한에 따라 쓸 수 있는 도구가 달라요.
 
-[처음이라면 AI 앱부터 선택하세요](agents.ko.md) · [녹음 없이 예제로 시작](#demo)
+[설치](#install) · [예제 듣기](#demo) · [내 녹음 연결](#ai) · [문제 해결](#help) · [업데이트와 삭제](#manage)
+
+<a id="clients"></a>
+
+## 어떤 AI를 쓰세요?
+
+<a id="chatgpt"></a>
+
+### ChatGPT
+
+- **웹이나 스마트폰** · 지금 대화에서 설치를 도와달라고 할 수 있어요. 일반 웹 채팅에는 Mac의 박튠이 자동으로 연결되지 않아요. [ChatGPT 공식 안내](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+- **Mac 앱** · **설정 → MCP 서버**에서 내 Mac의 Codex 도구를 쓸 수 있다면 박튠에서 **ChatGPT (Codex)**를 선택해 보세요. [OpenAI는 로컬 설정을 공유한다고 안내해요](https://learn.chatgpt.com/docs/extend/mcp?surface=cli). Preview 3에서 이 경로는 아직 실사용 검증 전이에요. 메뉴가 없다면 사용 가능한 Codex 앱이나 Claude Desktop을 선택하세요.
+- **이미 Codex를 사용 중** · **ChatGPT (Codex)**를 선택하세요. 터미널 사용자라면 Codex를 다시 열고 `/mcp` 목록에 `baktune`이 있는지 확인하세요. 일반 웹 대화는 Mac의 설정을 읽지 않아요.
+
+<a id="claude"></a>
+
+### Claude
+
+- **웹이나 스마트폰** · [Mac용 Claude를 받아](https://claude.ai/download) 열고 로그인하세요. 박튠에서 **Claude Desktop**을 선택하세요. [웹 연결과 Mac 연결의 차이](https://support.claude.com/en/articles/11725091-when-to-use-desktop-and-web-connectors)
+- **Mac 앱** · **Claude Desktop**을 선택하세요. 앱을 다시 연 뒤 박튠 도구를 쓸 수 있는 새 로컬 대화를 시작하세요. 회사나 학교 계정의 권한과 대화 모드에 따라 달라요.
+- **터미널에서 Claude Code 사용 중** · **Claude Code**를 선택하세요. 새 로컬 세션에서 `/mcp`를 입력해 `baktune`을 확인하세요.
+
+**브라우저에서 계속하려면** Mac의 Claude Code에 박튠을 연결한 다음 같은 세션에서 `/remote-control`을 입력하고 표시된 링크를 여세요. [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control)은 Mac에서 실행 중인 세션의 도구를 브라우저에서 쓸 수 있게 해요. Mac과 해당 세션을 켜 두세요. 박튠으로 이 경로를 실사용 검증하기 전이니 예제부터 확인하세요.
+
+<a id="install"></a>
+
+## 맥에 설치하기
 
 1. [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.3/BakTune-preview-arm64.zip)를 누르세요.
 2. Finder → **다운로드**에서 **BakTune-preview-arm64.zip**을 더블클릭하세요. 이미 **BakTune** 폴더가 보이면 다음으로 넘어가세요.
@@ -48,7 +74,7 @@ BakTune을 다시 더블클릭하고 **완료**를 누른 뒤 이 화면으로 �
 
 처음이라면 내 녹음을 연결하기 전에 [예제로 시작](#demo)해 보세요.
 
-1. 왼쪽에서 [사용할 AI 앱](agents.ko.md)을 체크하세요. **감지됨**은 이 Mac에서 앱을 찾았다는 뜻이에요.
+1. 왼쪽에서 [사용할 AI 앱](#clients)을 체크하세요. **감지됨**은 이 Mac에서 앱을 찾았다는 뜻이에요.
 2. 오른쪽에서 **내 녹음 폴더 → 폴더 선택**을 누르세요. 한 곡의 WAV만 담은 폴더를 고르고 **계속**을 누르세요. 기존 연결도 하위 폴더까지 함께 사용해요. 파일명과 분석값이 AI 서비스로 전달될 수 있어요.
 
 ![왼쪽에서 AI 앱을 체크하고 오른쪽에서 내 녹음 폴더 선택](../screenshots/preview3-connect.ko.png)
@@ -57,7 +83,7 @@ BakTune을 다시 더블클릭하고 **완료**를 누른 뒤 이 화면으로 �
 
 > 박튠으로 녹음 목록을 확인하고 내 곡을 열어 줘. 아직 편집하지 마.
 
-곡 이름과 **녹음 목록**을 확인하고 AI에게 비교할 구간을 추천해 달라고 하세요. [플레이어가 안 열려요](agents.ko.md#플레이어가-안-열려요)
+곡 이름과 **녹음 목록**을 확인하고 AI에게 비교할 구간을 추천해 달라고 하세요. [플레이어가 안 열려요](#help)
 
 <a id="demo"></a>
 
@@ -125,3 +151,11 @@ cd ~/Downloads && shasum -a 256 -c SHA256SUMS
 3. AI 앱을 다시 열어 예제 또는 녹음이 열리는지 확인하세요. 확인 후 이전 버전만 휴지통으로 옮기세요. 이전 설치 도우미에서 연결 제거를 누르면 새 연결도 해제됩니다.
 
 완전히 삭제하려면 새 BakTune에서 **관리 → 박튠 연결 및 설치 파일 제거 → 제거 확인**를 실행한 뒤 BakTune을 휴지통으로 옮기세요. 프로젝트와 설정 백업은 남아요. 백업에는 인증 정보가 있을 수 있으니 공유하지 마세요.
+
+<a id="help"></a>
+
+## 플레이어가 안 열려요
+
+**설정을 저장했어요**는 연결 정보를 기록했다는 뜻이에요. 연결된 AI가 플레이어를 열면 **플레이어 연결 확인**으로 바뀌어요. 선택한 AI 앱을 완전히 종료하고 다시 열어 새 로컬 대화를 시작하세요. 계정에서 로컬 도구 사용을 허용하는지 확인하세요. AI가 박튠을 찾지 못하면 설정에서 선택한 앱을 확인하세요. 다른 곡이 보이면 작업을 멈추고 올바른 폴더를 다시 연결하세요. 설정 파일, 인증 정보, 녹음은 채팅에 붙여 넣지 마세요.
+
+[첫 실행 경고](#security) · [업데이트 또는 연결 해제](#manage) · [검증 범위](verification.md)

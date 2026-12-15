@@ -22,9 +22,9 @@ Requires a compatible Mac client · Free preview · Not notarized by Apple.
 
 > Help me try BakTune. Which AI should I open on my Mac? Check the connection using the example song first.
 
-[Start with ChatGPT](docs/agents.md#i-use-chatgpt) · [Start with Claude](docs/agents.md#i-use-claude)
+[Start with ChatGPT](docs/free-preview.md#chatgpt) · [Start with Claude](docs/free-preview.md#claude)
 
-In a web chat? Ask for setup help here, then switch to an Apple silicon Mac with macOS 13 or later. Preview 3 connects locally to Codex, Claude Desktop or Claude Code. No public web connector is available.
+BakTune runs on your Mac. A web chat can guide setup. [Continue a local Claude Code session in a browser](docs/free-preview.md#claude).
 
 ## What does 13 ms sound like?
 
@@ -44,7 +44,7 @@ Loop the phrase and switch takes without losing your place. If the original feel
 | [Guitar](docs/free-preview.md#strings) | “These are separate doubles. Keep the bends intact.” | Compare one note or a phrase in each performance. |
 | [Bass](docs/free-preview.md#strings) | “Check the unison hits with the kick. Keep the pickups.” | Compare against a reference and export the approved performance. |
 
-Compare, approve and export guitar and bass as PCM24 or float32 WAVs in fixed-tempo 4/4. Verify [detected notes](docs/strings-evaluation.md) by ear.
+Compare, approve and export guitar and bass as PCM24 or float32 WAVs in fixed-tempo 4/4. Verify [detected notes](docs/verification.md#onset-evaluation) by ear.
 
 ## Your recordings and AI
 

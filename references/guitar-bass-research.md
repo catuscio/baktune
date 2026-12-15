@@ -66,7 +66,7 @@ In a controlled [study of 21 guitarists and 21 bassists](https://pubmed.ncbi.nlm
 - **Then** — compare release-aware edits with whole-phrase moves. Score both joins across all linked channels. Keep timing-only, note-length and tonal experiments separate.
 - **Evaluation** — test synthetic opposite-polarity pairs, delayed mics, independent doubles, missing kicks, pickup notes, ringing chords, quiet ghosts, slides and low sine splices. Measure missed or extra markers, wrong matches, timing error and release error separately. Include unchanged controls and blinded listening choices.
 
-The [review implementation](strings.md) now supports manual landmarks, linked audio, adjustable subdivisions and local edit plans. See [measured limitations](../docs/strings-evaluation.md).
+The [review implementation](strings.md) now supports manual landmarks, linked audio, adjustable subdivisions and local edit plans. See [measured limitations](../docs/verification.md#onset-evaluation).
 
 ### Material for evaluation and viewing
 

@@ -4,8 +4,8 @@
 
 ## Start here
 
-- [Choose an AI client](https://github.com/catuscio/baktune/blob/main/docs/agents.md): Identify the computer and client before suggesting a download. Browser chat can guide setup. The public preview has no hosted web connector.
-- [AI 선택](https://github.com/catuscio/baktune/blob/main/docs/agents.ko.md): 한국어 사용자 시작 안내.
+- [Choose an AI client](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md#clients): Identify the computer and client before suggesting a download. Browser chat can guide setup. The public preview has no hosted web connector.
+- [AI 선택](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md#clients): 한국어 사용자 시작 안내.
 - [Install on Mac](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md): Illustrated installation, first comparison, export and recovery.
 - [Mac 설치](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md): 한국어 설치와 첫 곡 듣기.
 

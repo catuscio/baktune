@@ -11,7 +11,7 @@ The musician works in an AI conversation. BakTune has two user-facing jobs, conn
 3. The agent requests measurements, gets role confirmation and proposes ranges, moves and explanations in the musician’s language. The renderer validates proposal data and supplies the controls. No agent-generated script runs in the player. See the [proposal protocol](local-mcp.md#work-with-a-desktop-song).
 4. The musician listens with the band, may keep the original and explicitly approves each passage. The engine checks source identity, approvals and edit boundaries before publishing output. Monitoring changes stay in the player.
 
-Web clients need an authenticated route to the device. The [relay work](../relay/) is for development. Preview 3 ships no public endpoint, marketplace integration or browser-only pairing. Never publish a local playback URL as a workaround.
+BakTune processing, playback and approval stay on the recording Mac. A supported AI client may expose its own local session in a browser. No BakTune account, public gateway or custom OAuth provider is required. Never expose the loopback player to the network.
 
 ## Storage and recovery
 
