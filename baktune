@@ -12,6 +12,7 @@ TOOLS = {
     "demo": "scripts/demo.py",
     "serve": "assets/player/serve_studio.py",
     "drums": "scripts/analyze.py",
+    "timing-map": "scripts/timing_map.py",
     "guitar": "scripts/guitar.py",
     "bass": "scripts/bass.py",
     "band": "scripts/band.py",
