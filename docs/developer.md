@@ -176,3 +176,14 @@ The project disables prereleases. [uv audit](https://docs.astral.sh/uv/reference
 [Dependabot](../.github/dependabot.yml) proposes weekly uv, npm, Cargo and GitHub Actions updates. Review each proposal and run the relevant build and compatibility checks before merging.
 
 For Python proposals, review `pyproject.toml` and `uv.lock`, run `make audit`, regenerate the pip export with `make export`, then run `make check` and `make check-formats`. Include an updated export if it changed. Check the [supported package managers](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#package-ecosystem) for lockfile compatibility. [Security alerts](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-the-dependabot-yml-file) are a separate repository setting.
+
+## Compare a DAW copy
+
+After importing a dry drum delivery, point `--media` to the independent WAV
+copies with their original names. This verifies the edit map and ZIP, then
+compares every mono PCM24 sample while allowing DAW metadata chunks to differ.
+It cannot assess region positions, fades, plug-ins or playback routing.
+
+```sh
+./baktune delivery verify /delivery/Drums/group.json /delivery/Drums.zip --media "/project/Media/Audio Files"
+```

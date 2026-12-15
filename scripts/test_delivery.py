@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
 import zipfile
@@ -13,7 +14,7 @@ from unittest.mock import patch
 import numpy as np
 
 from analyze import analyze
-from delivery import build, inspect, safe_names, selection, sha
+from delivery import build, inspect, safe_names, selection, sha, verify_media
 from demo import make_demo
 from final_player import final_player
 from maintenance import drift, retention
@@ -68,6 +69,23 @@ class Delivery(unittest.TestCase):
             z.writestr("unrelated.txt", "wrong")
         with self.assertRaisesRegex(ValueError, "ZIP"):
             inspect(group, archive)
+
+    def test_daw_media_compares_samples_not_metadata(self):
+        self.build()
+        group = self.target / "Drums/group.json"
+        report = inspect(group, self.target / "Drums.zip")
+        media = self.target / "Media"
+        shutil.copytree(group.parent, media)
+        wav = media / next(iter(report["files"]))
+        data = bytearray(wav.read_bytes())
+        data.extend(b"JUNK" + bytes(4))
+        data[4:8] = (len(data) - 8).to_bytes(4, "little")
+        wav.write_bytes(data)
+        self.assertEqual(verify_media(group, media, report), 4)
+        data[-10] ^= 1
+        wav.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "samples differ"):
+            verify_media(group, media, report)
 
     def test_final_is_derived_from_delivery(self):
         self.build()

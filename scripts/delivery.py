@@ -108,6 +108,36 @@ def inspect(group, archive):
     }
 
 
+def verify_media(group: Path, media: Path, report: dict) -> int:
+    """Compare samples to a DAW media folder, ignoring container metadata."""
+    if not media.is_dir():
+        raise ValueError("Select the DAW audio files folder")
+    for name, expected in report["files"].items():
+        reference, candidate = group.parent / name, media / name
+        if (
+            candidate.is_symlink()
+            or not candidate.is_file()
+            or candidate.samefile(reference)
+        ):
+            raise ValueError(f"Expected an independent DAW copy of {name}")
+        if mono_info(candidate) != (report["rate"], report["frames"]):
+            raise ValueError(f"DAW format or duration changed for {name}")
+        with audio_io.reader(reference) as a, audio_io.reader(candidate) as b:
+            for start in range(0, report["frames"], 262144):
+                left, right = (
+                    a.read(262144, dtype="int32"),
+                    b.read(262144, dtype="int32"),
+                )
+                if left.shape != right.shape:
+                    raise ValueError(f"Truncated DAW media for {name}")
+                if not np.array_equal(left, right):
+                    frame = start + int(np.argmax(left != right))
+                    raise ValueError(f"DAW samples differ in {name} at frame {frame}")
+        if sha(reference) != expected:
+            raise ValueError(f"Delivery changed during verification for {name}")
+    return len(report["files"])
+
+
 def selection(plan_path, snapshot_path):
     """Reconstruct every selected window before resolving edit ownership."""
     plan_path = Path(plan_path)
@@ -363,6 +393,11 @@ def main():
     verify.add_argument("group", type=Path)
     verify.add_argument("archive", type=Path)
     verify.add_argument("--receipt", type=Path)
+    verify.add_argument(
+        "--media",
+        type=Path,
+        help="Compare independent DAW copies of all delivered PCM24 WAVs",
+    )
     args = parser.parse_args()
     if args.action == "build":
         result = build(args.plan, args.snapshot, args.destination)
@@ -372,6 +407,8 @@ def main():
             previous = json.loads(args.receipt.read_text())
             if any(result[k] != previous.get(k) for k in result):
                 parser.error("Receipt mismatch")
+        if args.media:
+            result["media_pcm_verified"] = verify_media(args.group, args.media, result)
     print(json.dumps(result, indent=2))
 
 
