@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from delivery import codes, dry_hash, sha, write_mic
+from delivery import _stamp, codes, dry_hash, publish_directory, sha, write_mic
 from review_plan import decode
 from strings_review import review
 from studio import audio_io
@@ -122,7 +122,7 @@ def prepare(manifest, dest):
         root = Path(tmp) / "review"
         review(spec, root, spec["instrument"], fingerprint=performance_hash(paths))
         _fresh(dest)
-        root.rename(dest)
+        publish_directory(root, dest)
 
 
 def _choices(spec, studio, fresh, state):
@@ -235,6 +235,7 @@ def export(manifest, studio, snapshot, dest, *, expected=None):
             target = output / f"{spec['instrument']}-{i:02}.wav"
             write_mic(p, target, plan, floating=audio_io.info(p).subtype == "FLOAT")
             tracks.append(target)
+        stamps = {t: _stamp(t) for t in tracks}
         _verify(paths, tracks, choices)
         receipt = {
             **plan,
@@ -245,12 +246,19 @@ def export(manifest, studio, snapshot, dest, *, expected=None):
             "subtypes": [audio_io.info(p).subtype for p in tracks],
             "files": {t.name: sha(t) for t in tracks},
         }
-        (output / "receipt.json").write_text(json.dumps(receipt, indent=2))
+        record = output / "receipt.json"
+        record.write_text(json.dumps(receipt, indent=2))
+        stamps[record] = _stamp(record)
         if any(sha(p) != h for p, h in [*source_hashes.items(), *pinned.items()]):
             raise ValueError("Source, manifest or decisions changed during export")
         _choices(spec, studio, fresh, state)
         _fresh(dest)
-        output.rename(dest)
+        if set(output.iterdir()) != set(stamps) or any(
+            t.is_symlink() or t.stat().st_nlink != 1 or _stamp(t) != stamp
+            for t, stamp in stamps.items()
+        ):
+            raise ValueError("Staged export changed during verification")
+        publish_directory(output, dest)
 
 
 def main():

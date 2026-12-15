@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -75,6 +76,38 @@ class IsolatedTests(unittest.TestCase):
     def export(self):
         self.snapshot.write_text(json.dumps(self.state))
         export(self.manifest, self.studio, self.snapshot, self.dest)
+
+    def test_staged_mutation(self):
+        self.prepare()
+
+        def mutate(paths, tracks, choices):
+            _verify(paths, tracks, choices)
+            with tracks[0].open("r+b") as f:
+                f.seek(-1, 2)
+                f.write(b"X")
+
+        with (
+            patch("strings_export._verify", mutate),
+            self.assertRaisesRegex(ValueError, "Staged export"),
+        ):
+            self.export()
+        self.assertFalse(self.dest.exists())
+
+    def test_competing_directory(self):
+        from delivery import publish_directory
+
+        self.prepare()
+
+        def compete(staged, dest):
+            dest.mkdir()
+            publish_directory(staged, dest)
+
+        with (
+            patch("strings_export.publish_directory", compete),
+            self.assertRaises(FileExistsError),
+        ):
+            self.export()
+        self.assertEqual(list(self.dest.iterdir()), [])
 
     def test_mixed_precision_linked_guitar(self):
         source = self.targets[0]
