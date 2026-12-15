@@ -22,7 +22,8 @@ const titleFor = (i) => project.titles?.[i] || "";
 const ranges = (i) => barRange(project.ranges[i - 1]);
 const menu = $("#menu");
 document.title = project.song + " · " + ranges(n) + " · BakTune";
-$("#song").textContent = project.song;
+$("#song").textContent = project.song +
+  (["guitar", "bass"].includes(project.instrument) ? (ko ? " · 실험용 비교 청취" : " · Experimental preview") : "");
 $("#bpm").textContent = project.bpm + " BPM";
 $("#bars").textContent = ranges(n);
 $("#sectionName").textContent = titleFor(n);

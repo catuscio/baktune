@@ -1,0 +1,42 @@
+"""Static HTML subset for optional visual explanations of a timing proposal."""
+
+import html
+import re
+
+TAGS = {"p", "strong", "em", "ol", "ul", "li", "h3", "small", "section"}
+SLOT = re.compile(r"<move ([1-9][0-9]?)>")
+
+
+def render(layout: str, rows: list[dict]) -> str:
+    """Accept balanced plain tags and one-based move IDs. Never forward attributes."""
+    if not layout or len(layout) > 4096:
+        return ""
+    stack = []
+    out = []
+    for part in re.split(r"(<[^<>]*>)", layout):
+        if match := SLOT.fullmatch(part):
+            index = int(match[1]) - 1
+            if index >= len(rows):
+                return ""
+            row = rows[index]
+            ms = float(row["ms"])
+            if not 0 < abs(ms) <= 50:
+                return ""
+            out.append(
+                f'<b>#{index + 1} · {ms:+g} ms</b> <meter min="-50" max="50" value="{ms}"></meter>'
+            )
+        elif part.startswith("<") and part.endswith(">"):
+            tag = part[1:-1]
+            if tag in TAGS and len(stack) < 8:
+                stack.append(tag)
+            elif not (tag.startswith("/") and stack and stack.pop() == tag[1:]):
+                return ""
+            out.append(part)
+        else:
+            out.append(html.escape(part))
+    if stack:
+        return ""
+    return (
+        """<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'"><meta name="color-scheme" content="light dark">"""
+        + "".join(out)
+    )

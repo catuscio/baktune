@@ -90,6 +90,7 @@ export function Songs({ active, show, locale, t }: Props) {
   const [busy, progress] = useState("");
   const [error, fail] = useState("");
   const [notice, note] = useState("");
+  const [chart, setChart] = useState("");
   const [shared, share] = useState("");
   const [tab, select] = useState("compare");
   const job = useRef("");
@@ -122,6 +123,7 @@ export function Songs({ active, show, locale, t }: Props) {
     setReview(undefined);
     setProject(undefined);
     setStorage(undefined);
+    setChart("");
     setRows([defaults]);
     share("");
     note("");
@@ -666,6 +668,22 @@ export function Songs({ active, show, locale, t }: Props) {
                   "One hit per range. Negative moves earlier. Compare the original, full and half shifts.",
                 )}
               </p>
+              {chart && (
+                <details>
+                  <summary>
+                    {t(
+                      "AI가 제안한 원래 이동량",
+                      "AI proposal · original offsets",
+                    )}
+                  </summary>
+                  <iframe
+                    sandbox=""
+                    referrerPolicy="no-referrer"
+                    title={t("이동량 설명", "Proposed shifts")}
+                    srcDoc={chart}
+                  />
+                </details>
+              )}
               {rows.map((row, i) => (
                 <div className="line shifts" key={i}>
                   {(Object.keys(defaults) as (keyof Section)[]).map((k, j) => (
@@ -733,7 +751,30 @@ export function Songs({ active, show, locale, t }: Props) {
                   <span>
                     {c.source} {c.ms} ms
                   </span>
+                  {(["rhythm", "lead", "bass"] as const).map(
+                    (role) =>
+                      c[role] !== "" &&
+                      c[role] != null && (
+                        <span key={role}>
+                          {t(roles[role], role)} {c[role]} ms
+                        </span>
+                      ),
+                  )}
+                  {c.flags && (
+                    <small>
+                      {t("직접 확인", "Check phrasing")} · {c.flags}
+                    </small>
+                  )}
                   {btn(t("비교안에 담기", "Use in comparison"), () => {
+                    setChart("");
+                    const role = project.tracks.find(
+                      (x: Track) => x.id === project.reference,
+                    )?.role;
+                    const matched =
+                      ["rhythm", "lead", "bass"].includes(role) &&
+                      c[role] !== "" &&
+                      c[role] != null;
+                    const delta = matched ? Number(c[role]) : c.ms;
                     setRows([
                       {
                         first: c.bar,
@@ -743,9 +784,15 @@ export function Songs({ active, show, locale, t }: Props) {
                           +c.beat +
                           Math.max(0, ["1", "e", "&", "a"].indexOf(c.sub)) *
                             0.25,
-                        ms: Math.max(-50, Math.min(50, -Math.round(c.ms))),
+                        ms: Math.max(-50, Math.min(50, -Math.round(delta))),
                       },
                     ]);
+                    note(
+                      (!matched ? t("눈금", "Grid") : t(roles[role], role)) +
+                        " · " +
+                        delta +
+                        " ms",
+                    );
                     select("compare");
                   })}
                 </div>
@@ -761,6 +808,9 @@ export function Songs({ active, show, locale, t }: Props) {
                 {t("남은 공간", "Free")} {size(storage.free_bytes)}
               </p>
               <div className="line">
+                {btn(t("기본 캐시 위치 복원", "Reset cache location"), () =>
+                  stored("cache_location", { folder: null }),
+                )}
                 {btn(t("캐시 위치 변경", "Move future cache"), async () => {
                   const folder = await pick("folder");
                   if (folder) await stored("cache_location", { folder });
@@ -802,6 +852,7 @@ export function Songs({ active, show, locale, t }: Props) {
                       );
                     if (reply.sections) {
                       setRows(reply.sections);
+                      setChart(reply.view || "");
                       select("compare");
                     }
                     note(t("✓ 도구 호출 확인", "✓ Tool call confirmed"));

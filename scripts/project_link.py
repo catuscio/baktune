@@ -11,6 +11,8 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from measurement_view import render
+
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
 
@@ -57,6 +59,7 @@ def exchange(req, home=HOME):
     reply = read(base / "reply.json")
     if data and reply.get("token") == data["token"] and "sections" in reply:
         validate(reply["sections"])
+        reply["view"] = render(reply.get("layout", ""), reply["sections"])
     return {
         "id": data.get("id"),
         "reply": reply if reply.get("token") == data.get("token") and data else None,
@@ -140,12 +143,18 @@ def register_project(server: FastMCP, home: Path, root: Path):
         return data
 
     @server.tool()
-    def propose_sections(token: str, sections: list[dict]) -> dict[str, Any]:
-        """Send a proposal to the musician. Use current_project token and rows with first,last,bar (integers), beat (1-based) and signed ms. User must preview and approve."""
+    def propose_sections(
+        token: str, sections: list[dict], layout: str = ""
+    ) -> dict[str, Any]:
+        """Send a proposal to the musician. Use current_project token and rows with first,last,bar (integers), beat (1-based) and signed ms. User must preview and approve. Optional static HTML layout can use p, strong, em, h3, ol, ul, li, small, section (no attributes) and <move 1> for the first proposal."""
         data = active()
         if token != data["token"]:
             raise ValueError("The shared version changed")
-        reply(data, sections=validate(sections))
+        reply(
+            data,
+            sections=validate(sections),
+            layout=layout if len(layout) <= 4096 else "",
+        )
         return {"pending_user_review": True}
 
     @server.tool()

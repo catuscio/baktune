@@ -106,8 +106,28 @@
       await until(() => window.songHost.read(2)?.approved === "A");
       const view = await call("song_open");
       if (!view.complete) throw Error("incomplete");
-      const { review, revision } = view;
-      const out = await call("song_export", { review, revision });
+      const clickLabel = async (label) => {
+        const button = await until(() =>
+          Array.from(document.querySelectorAll("button:not(:disabled)")).find(
+            (b) => b.innerText.trim() === label,
+          ),
+        );
+        button.click();
+      };
+      await clickLabel("‹ Session");
+      await clickLabel("Export");
+      await clickLabel("Export in project");
+      await clickLabel("Listen to final");
+      const finalFrame = await until(() =>
+        document.querySelector(".live iframe"),
+      );
+      await until(
+        () =>
+          finalFrame.contentDocument?.querySelector("main")?.hidden === false &&
+          finalFrame.contentDocument.querySelector("#play") &&
+          window.songHost.player.mode === "final",
+      );
+      const { review, delivery: out } = await call("song_open");
       const data = await call("song_data", {
         review,
         section: 1,
