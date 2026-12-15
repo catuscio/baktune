@@ -26,12 +26,13 @@
     )
       throw Error("home focus or layout");
     const theme = document.querySelector(".actions button");
+    const oldMode = theme.textContent;
+    theme.click();
+    await until(() => theme.textContent !== oldMode);
     theme.click();
     await wait(100);
-    theme.click();
-    await wait(100);
-    if (state.revision > 2) {
-      await log("DONE");
+    if (state.revision > 2 && document.documentElement.lang !== "en") {
+      document.querySelector(".actions button:last-child").click();
       return;
     }
     document.querySelector("section button").click();
@@ -56,7 +57,15 @@
     await log(
       "ready " + frame.contentWindow.location + " " + el("#ab").innerText,
     );
-    if (state.revision === 2) {
+    if (state.revision === 5) {
+      if (
+        !el("#ab").textContent.includes("Relaxed") ||
+        !el("#C").classList.contains("approved") ||
+        el("#flag").getAttribute("aria-pressed") !== "true"
+      )
+        throw Error("English restore");
+      await log("English OK");
+    } else if (state.revision === 2) {
       if (!el("#C").classList.contains("approved"))
         throw Error("lost approval");
       await log("restored C and A");
@@ -72,7 +81,11 @@
       const w = frame.contentWindow;
       el("#A").focus();
       el("#A").dispatchEvent(
-        new w.KeyboardEvent("keydown", { code: "KeyC", key: "c", bubbles: true }),
+        new w.KeyboardEvent("keydown", {
+          code: "KeyC",
+          key: "c",
+          bubbles: true,
+        }),
       );
       if (!el("#audition").textContent.includes("C")) throw Error("keyboard");
       if (window.bakHost.read(1)) throw Error("audition changed approval");
