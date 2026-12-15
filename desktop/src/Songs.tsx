@@ -1,3 +1,4 @@
+import { language, locale as uiLocale, choiceLabel } from "./locale";
 import { ListenButton } from "./ListenButton";
 import {
   useEffect,
@@ -14,7 +15,7 @@ const AlertDialog = lazy(() =>
     default: m.AlertDialog,
   })),
 );
-const StringsExport = lazy(() => import("./StringsExport"));
+const StringsPanel = lazy(() => import("./StringsPanel"));
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Group, Status, Completion } from "./Workspace";
@@ -58,7 +59,9 @@ declare global {
 const invoke = window.__TAURI__.core.invoke;
 const pick = (kind: string) => invoke<string | null>("pick", { kind });
 const api = async (action: string, args: Obj = {}) => {
-  const result = await invoke<Obj>("engine", { request: { ...args, action } });
+  const result = await invoke<Obj>("engine", {
+    request: { locale: uiLocale, ...args, action },
+  });
   if (result.error) throw Error(result.error);
   return result;
 };
@@ -99,6 +102,8 @@ export function Songs({ active, show, locale, t }: Props) {
   const [folder, setFolder] = useState("");
   const [tracks, setTracks] = useState<Track[]>([]);
   const [mics, setMics] = useState<string[]>([]);
+  const [changes, setChanges] = useState<string[]>([]);
+  const [downbeat, setDownbeat] = useState(0);
   const [bpm, setBpm] = useState(120);
   const [ref, setRef] = useState("");
   const [embed, setEmbed] = useState(false);
@@ -137,6 +142,8 @@ export function Songs({ active, show, locale, t }: Props) {
     remember(list);
   }
   function clear() {
+    setChanges([]);
+    setDownbeat(0);
     setFolder("");
     setTracks([]);
     setMics([]);
@@ -241,7 +248,14 @@ export function Songs({ active, show, locale, t }: Props) {
           reference: ref || null,
           microphones: mics,
           embed,
-          downbeat_sec: 0,
+          ...(changes.length ? { tempoChanges: changes } : {}),
+          ...(downbeat
+            ? {
+                downbeatFrame: Math.round(
+                  downbeat * (tracks.find((x) => x.id === mics[0])?.rate || 0),
+                ),
+              }
+            : {}),
         });
         await load(p);
       },
@@ -256,7 +270,8 @@ export function Songs({ active, show, locale, t }: Props) {
       timing: { rows: [], cuts: [], demo: [], ...r.timing },
       digest: sha256,
       read: (i: number) => current.saved?.[i] || null,
-      label: (i: number, k: string) => current.labels?.[i]?.[k] || k,
+      label: (i: number, k: string) =>
+        choiceLabel(current.labels?.[i]?.[k] || k),
       data: async (section: number) => {
         try {
           return await api("song_data", { ...opts, section });
@@ -360,6 +375,10 @@ export function Songs({ active, show, locale, t }: Props) {
         token,
         name: project!.name,
         bpm: project!.bpm,
+        locale,
+        language,
+        tempoChanges: project!.tempoChanges,
+        downbeatFrame: project!.downbeatFrame,
         revision: project!.revision,
         reference: project!.tracks.find(
           (x: Track) => x.id === project!.reference,
@@ -462,7 +481,7 @@ export function Songs({ active, show, locale, t }: Props) {
             show(false);
           })}
           <div className="session-name">
-            <h1>{t("기타·베이스 내보내기", "Export guitar or bass")}</h1>
+            <h1>{t("기타·베이스", "Guitar and bass")}</h1>
           </div>
           <Status flag label={t("실험 기능", "Experimental")} />
         </div>
@@ -473,7 +492,7 @@ export function Songs({ active, show, locale, t }: Props) {
           }
         >
           <div inert={!!busy}>
-            <StringsExport {...{ t, run, api, pick, btn }} />
+            <StringsPanel {...{ t, run, api, pick, btn, locale }} />
           </div>
         </Suspense>
       </div>
@@ -492,7 +511,7 @@ export function Songs({ active, show, locale, t }: Props) {
             </p>
           </div>
           <div className="cluster">
-            {btn(t("기타·베이스 출력", "Guitar / bass export"), () => {
+            {btn(t("기타·베이스", "Guitar / bass"), () => {
               clear();
               setStrings(true);
               show(true);
@@ -563,14 +582,18 @@ export function Songs({ active, show, locale, t }: Props) {
             {project
               ? [
                   project.bpm + " BPM",
-                  "4/4",
+                  project.tempoChanges?.length
+                    ? project.tempoChanges
+                        .map((x: string) => x.split(":")[2])
+                        .join(" → ")
+                    : "4/4",
                   project.microphones.length + t("개 마이크", " mics"),
                   t("기준 ", "Reference ") +
                     (selected?.name || t("박자 눈금", "Grid")),
                 ].join(" · ")
               : t(
-                  "첫 마디가 파일 시작점인 4/4 고정 템포 녹음을 사용하세요.",
-                  "Use fixed 4/4 recordings starting at bar one.",
+                  "같은 시작점으로 내보낸 WAV를 선택하세요.",
+                  "Use WAVs exported from the same starting point.",
                 )}
           </p>
         </div>
@@ -606,6 +629,10 @@ export function Songs({ active, show, locale, t }: Props) {
                 t,
                 bpm,
                 setBpm,
+                changes,
+                setChanges,
+                downbeat,
+                setDownbeat,
                 reference: ref,
                 setRef,
                 embed,

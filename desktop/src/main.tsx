@@ -1,3 +1,4 @@
+import { locale } from "./locale";
 import { Wordmark } from "./Wordmark";
 import { ListenButton } from "./ListenButton";
 import { Completion, Status } from "./Workspace";
@@ -44,7 +45,7 @@ const invoke = window.__TAURI__.core.invoke;
 const useScreen = create<{ review?: Review; busy: boolean; error: boolean }>(
   () => ({ busy: false, error: false }),
 );
-const locale = localStorage.getItem("bak.lang") === "en" ? "en" : "ko";
+
 const t = (ko: string, en: string) => (locale === "ko" ? ko : en);
 const labels = ["", t("박에 맞춤", "Aligned"), t("느낌 유지", "Relaxed")];
 const title = (i: number) =>

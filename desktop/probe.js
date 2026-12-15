@@ -101,7 +101,8 @@
         b.click();
         await wait(80);
       };
-      await click("Guitar / bass export");
+      await click("Guitar / bass");
+      await click("Export external review");
       for (let i = 0; i < 3; i++) await click("Choose");
       const exportLabel = "Choose folder and export";
       const exportButton = await until(() => buttonByText(exportLabel));
@@ -115,6 +116,42 @@
       await until(() => document.body.innerText.includes("receipt.json"));
       await click("‹ Sessions");
       await log("Strings confirmation, linked export and receipt OK");
+      for (const instrument of ["guitar", "bass"]) {
+        await click("Guitar / bass");
+        await until(() => document.querySelector(".take-view .timing-row"));
+        if (instrument === "bass") {
+          const selector = document.querySelector(
+            ".take-view .timing-row [role=combobox],.take-view .timing-row button",
+          );
+          if (!selector) throw Error("Missing instrument control");
+          selector.click();
+          const bass = await until(() =>
+            Array.from(document.querySelectorAll("[role=option]")).find(
+              (o) => o.textContent.trim() === "Bass",
+            ),
+          );
+          bass.click();
+        }
+        await click("Choose performance");
+        await click("Analyze notes");
+        await click("Select note");
+        await click("Prepare comparison");
+        const frame = await until(() => document.querySelector(".live iframe"));
+        const get = (q) => frame.contentDocument?.querySelector(q);
+        await until(
+          () => get("#C") && !get("#done").disabled && !get("main").hidden,
+        );
+        if (window.songHost.player.instrument !== instrument)
+          throw Error("Wrong instrument");
+        get("#B").click();
+        get("#done").click();
+        await until(() => window.songHost.read(1)?.approved === "B");
+        await click("‹ Session");
+        await click("Export WAVs");
+        await until(() => document.body.innerText.includes("Verified"));
+        await click("‹ Sessions");
+        await log(instrument + " native analysis, approval and export OK");
+      }
       const folder = home + "/paper-v1/raw";
       const ids = (await call("scan", { folder })).tracks.map((t) => t.id);
       const roles = Object.fromEntries(

@@ -11,6 +11,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "scripts"))
 from demo import make_demo  # noqa: E402
+from studio import render  # noqa: E402
 
 
 def score(demo, dest):
@@ -55,6 +56,28 @@ def prepare():
                 + engine
             )
             (dest / f"live-{lang}.html").write_text(live)
+            for instrument in ("guitar", "bass"):
+                template = render(
+                    {
+                        "instrument": instrument,
+                        "bpm": 120,
+                        "beats": 4,
+                        "locale": lang,
+                        "ranges": ["1"],
+                    }
+                )
+                intro, rest = template.split("const project=", 1)
+                tail = rest.split(",localeStrings=", 1)[1]
+                shell = (
+                    intro.replace(
+                        "<head>",
+                        "<head><script>document.documentElement.dataset.theme=parent.document.documentElement.dataset.theme;window.bakHost=parent.songHost;</script>",
+                        1,
+                    )
+                    + "const project=window.bakHost.player,timing=window.bakHost.timing,localeStrings="
+                    + tail
+                )
+                (dest / f"{instrument}-{lang}.html").write_text(shell)
             manifest = {}
             for section in plan["sections"]:
                 part = f"{int(section):02}"

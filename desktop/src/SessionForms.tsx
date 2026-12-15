@@ -1,3 +1,4 @@
+import { choiceLabel } from "./locale";
 import { ListenButton } from "./ListenButton";
 import type { ReactNode } from "react";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -23,6 +24,10 @@ type Existing = Common & {
   api: (action: string, args: Obj) => Promise<Obj>;
 };
 type ImportProps = Common & {
+  changes: string[];
+  setChanges: (v: string[]) => void;
+  downbeat: number;
+  setDownbeat: (v: number) => void;
   bpm: number;
   setBpm: (v: number) => void;
   reference: string;
@@ -58,6 +63,10 @@ export function ImportTracks({
   t,
   bpm,
   setBpm,
+  changes,
+  setChanges,
+  downbeat,
+  setDownbeat,
   reference,
   setRef,
   embed,
@@ -102,8 +111,9 @@ export function ImportTracks({
         <NumberInput
           label={t("템포 (BPM)", "Tempo (BPM)")}
           value={bpm}
-          min={30}
-          max={300}
+          min={changes.length ? 20 : 30}
+          max={changes.length ? 400 : 300}
+          isDisabled={changes.length > 0}
           isWheelEnabled={false}
           onChange={setBpm}
           width="100%"
@@ -124,6 +134,89 @@ export function ImportTracks({
           onChange={setEmbed}
         />
       </div>
+      <details className="sf-panel">
+        <summary>
+          {t(
+            "첫 마디 위치 · 템포와 박자 변화",
+            "First downbeat · tempo and meter changes",
+          )}
+        </summary>
+        <NumberInput
+          width="100%"
+          label={t("첫 마디 시작 (초)", "Bar one starts at (seconds)")}
+          min={0}
+          step={0.01}
+          value={downbeat}
+          isWheelEnabled={false}
+          onChange={setDownbeat}
+        />
+        {changes.map((item, i) => {
+          const [bar, speed, meter] = item.split(":");
+          function update(field: number, value: string) {
+            const next = item.split(":");
+            next[field] = value;
+            setChanges(changes.map((v, j) => (j === i ? next.join(":") : v)));
+            if (i === 0 && field === 1) setBpm(Number(value));
+          }
+          return (
+            <div className="timing-row" key={i}>
+              <NumberInput
+                label={t("시작 마디", "From bar")}
+                value={+bar}
+                min={1}
+                isIntegerOnly
+                isDisabled={!i}
+                isWheelEnabled={false}
+                onChange={(v) => update(0, String(v))}
+                width="100%"
+              />
+              <NumberInput
+                label="BPM"
+                value={+speed}
+                min={20}
+                max={400}
+                isWheelEnabled={false}
+                onChange={(v) => update(1, String(v))}
+                width="100%"
+              />
+              <NumberInput
+                label={t("박 수", "Beats")}
+                value={+meter.split("/")[0]}
+                min={1}
+                max={32}
+                isIntegerOnly
+                isWheelEnabled={false}
+                onChange={(v) => update(2, v + "/" + meter.split("/")[1])}
+                width="100%"
+              />
+              <Selector
+                label={t("음표 단위", "Beat unit")}
+                value={meter.split("/")[1]}
+                options={["1", "2", "4", "8", "16", "32"].map((v) => ({
+                  value: v,
+                  label: "1/" + v,
+                }))}
+                onChange={(v) => update(2, meter.split("/")[0] + "/" + v)}
+                width="100%"
+              />
+              {btn(
+                t("삭제", "Remove"),
+                () => setChanges(changes.filter((_, j) => j !== i)),
+                false,
+                !i && changes.length > 1,
+              )}
+            </div>
+          );
+        })}
+        {btn(t("박자 추가", "Add meter"), () =>
+          setChanges([
+            ...changes,
+            changes.length
+              ? changes.at(-1)!.replace(/^\d+/, (v) => String(+v + 1))
+              : "1:" + bpm + ":4/4",
+          ]),
+        )}
+      </details>
       <div className="sf-title">
         <Heading level={4} accessibilityLevel={3}>
           {t("드럼 마이크 묶기", "Group drum microphones")}
@@ -324,6 +417,8 @@ export function ComparePanel({
       );
     const track = project.tracks[0];
     if (
+      !project.tempoChanges &&
+      !project.downbeatFrame &&
       track &&
       (row.last * 240 * track.rate) / project.bpm > track.frames + 0.5
     )
@@ -340,12 +435,15 @@ export function ComparePanel({
             60
         ? 1
         : 0;
-    if (((row.last - row.first + 1 + pad) * 240) / project.bpm > 20)
+    if (
+      !project.tempoChanges &&
+      ((row.last - row.first + 1 + pad) * 240) / project.bpm > 20
+    )
       return t(
         "구간을 20초 이내로 줄여 주세요.",
         "Shorten this range to 20 seconds.",
       );
-    if (row.beat < 1 || row.beat >= 5)
+    if (!project.tempoChanges && (row.beat < 1 || row.beat >= 5))
       return t(
         "박은 1 이상 5 미만으로 입력하세요.",
         "Enter a beat from 1 up to but excluding 5.",
@@ -408,7 +506,7 @@ export function ComparePanel({
                   {r?.flag
                     ? t("다시 듣기", "Revisit")
                     : r?.approved
-                      ? `✓ ${r.approved}  ${review.labels?.[i]?.[r.approved] ?? ""}`
+                      ? `✓ ${r.approved}  ${choiceLabel(review.labels?.[i]?.[r.approved] ?? "")}`
                       : t("미선택", "Pending")}
                 </span>
                 <div role="group" aria-label={range}>

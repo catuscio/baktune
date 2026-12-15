@@ -20,7 +20,7 @@ run_probe(){
     HOME="$h" CFFIXED_USER_HOME="$h" "$binary" >"$log" 2>&1 &
     pid=$!
     trap 'kill -TERM "$pid" 2>/dev/null || true' EXIT
-    for _ in {1..160}; do
+    for _ in {1..240}; do
         grep -Eq '^PROBE (DONE|ERROR)' "$log" && break
         sleep 0.2
     done
@@ -66,8 +66,8 @@ finally:
 PYFIXTURE
 export BAKTUNE_SONG_PROBE=1
 run_probe song 5
-test "$(find "$h/strings/output" -name '*.wav' | wc -l)" -eq 2
-test "$(find "$h/strings/output" -name receipt.json | wc -l)" -eq 1
+test "$(find "$h/strings/output" -name '*.wav' | wc -l)" -eq 4
+test "$(find "$h/strings/output" -name receipt.json | wc -l)" -eq 3
 grep -q "PROBE English OK" "$h/language.log"
 if "$py" ../scripts/delivery.py build "$h/paper-v1/plan.json" "$snapshot" "$h/blocked" >"$h/blocked.log" 2>&1; then
     exit 1

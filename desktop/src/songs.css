@@ -137,3 +137,27 @@
     max-width: 40%;
   }
 }
+.timing-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: 14px;
+  align-items: end;
+  margin-block: 16px;
+}
+.sf-panel > summary {
+  cursor: pointer;
+  margin-block: 8px;
+}
+.take-note-list {
+  max-height: 260px;
+  overflow: auto;
+}
+.take-note-list .setting {
+  padding-block: 12px;
+}
+.take-view .setting {
+  overflow-wrap: anywhere;
+}
+.take-view .setting > div {
+  min-width: 0;
+}
