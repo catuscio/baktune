@@ -10,6 +10,7 @@ import numpy as np
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from project_link import exchange, running
 from studio import audio_io
 
 
@@ -25,6 +26,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
             (root / "link.wav").symlink_to(Path(tmp) / "outside.wav")
             params = StdioServerParameters(
                 command=sys.executable,
+                env={"HOME": tmp},
                 args=[
                     str(Path(__file__).with_name("mcp_server.py").resolve()),
                     "--root",
@@ -38,7 +40,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 ClientSession(*streams) as session,
             ):
                 await session.initialize()
-                self.assertEqual(len((await session.list_tools()).tools), 6)
+                self.assertEqual(len((await session.list_tools()).tools), 9)
 
                 guidance = await session.get_prompt("workflow", {"instrument": "drums"})
                 self.assertIn("BakTune", str(guidance.messages))
@@ -48,6 +50,47 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(response.isError, str(response.content)[:300])
                     return response.structuredContent
 
+                home = Path(tmp) / "Library/Application Support/BakTune"
+                home.mkdir(parents=True, exist_ok=True)
+                (home / "folder.txt").write_text(str(root))
+                self.assertTrue(
+                    (await session.call_tool("current_project", {})).isError
+                )
+                summary = {
+                    "token": "one",
+                    "id": "sample",
+                    "choices": [{"selected": "C"}],
+                }
+                exchange({"action": "share", "summary": summary}, home)
+                self.assertEqual(await call("current_project"), summary)
+                row = {"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": 12}
+                await call("propose_sections", token="one", sections=[row])
+                self.assertEqual(
+                    exchange({"action": "inbox"}, home)["reply"]["sections"], [row]
+                )
+                for token, move in [("one", 100), ("old", 12)]:
+                    self.assertTrue(
+                        (
+                            await session.call_tool(
+                                "propose_sections",
+                                {"token": token, "sections": [{**row, "ms": move}]},
+                            )
+                        ).isError
+                    )
+                with running({"job": "abc", "action": "analyze", "token": "one"}, home):
+                    await call("request_cancel", token="one", job="abc")
+                    self.assertTrue((home / "Jobs/abc.cancel").exists())
+                self.assertTrue(
+                    (
+                        await session.call_tool(
+                            "request_cancel", {"token": "one", "job": "abc"}
+                        )
+                    ).isError
+                )
+                exchange({"action": "unshare"}, home)
+                self.assertTrue(
+                    (await session.call_tool("current_project", {})).isError
+                )
                 listing = await session.call_tool("inventory", {})
                 self.assertIn("bass.wav", str(listing.content))
                 self.assertNotIn("link.wav", str(listing.content))

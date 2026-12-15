@@ -16,6 +16,7 @@ from band import rank
 from demo import make_demo
 from desktop_review import register
 from prepare import prepare
+from project_link import register_project
 from serve_studio import StudioServer
 from strings_review import review
 from studio import audio_io
@@ -36,6 +37,7 @@ def bridge(root: Path, output: Path):
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     server = FastMCP("BakTune", instructions=GUIDE)
     register(server, HOME.resolve())
+    register_project(server, HOME.resolve(), root)
 
     @server.prompt()
     def workflow(
