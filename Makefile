@@ -35,3 +35,12 @@ update:
 	$(UV) audit --locked
 	$(MAKE) export
 	$(MAKE) check
+
+.PHONY: check-tla check-p0
+
+check-tla:
+	./formal/check.sh
+
+check-p0: check check-tla
+	./desktop/check-mac.sh
+	cd desktop/src-tauri && PATH="$$HOME/.cargo/bin:$$PATH" cargo test --release --locked
