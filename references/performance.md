@@ -19,11 +19,13 @@ Add these fields to [the rules file](fill-review.md). Times are milliseconds fro
 
 `fill_audit.py` pairs edited detections to slots one to one. An unobserved lane and an unresolved hit have different meanings. A signal on a rest might be bleed. Lanes with `sequence: false` carry estimated evidence. Check individual times because spread may include estimates. `return_slot` starts at one. Compare deviations to the same slot in a natural reference of equal length. Allow for arrangement and mic distance.
 
+Report focal attacks separately from the reference repeat and the landing. For a clock cue, check the requested second before expanding the loop. If a detector misses a stroke, inspect the waveform and compare the close mics separately. A matching peak adds evidence, while bleed can affect both mics. Never fill a missing slot just to match the expected count.
+
 For a quiet attack set a positive `candidate_floor` below the lane's `floor`. Weak candidates inform listening without changing the main matches. `clarity_ms` compares 18 ms strength, rise above the preceding 30 ms, strength relative to the strongest hit and nearby peaks. Relative levels below −9 dB and rises below 3 dB are prompts to listen. Check the first and last notes against the next accent and the band. Preserve gain on timing-only work.
 
 ## Distinguish decay from a new note
 
-The seam report compares each tom's 45–180 Hz moving energy against a time-weighted blend of both source arms. Inspect 12 and 60 ms windows, `min_db`, `max_db`, `offset_ms`, `reference_dbfs` and `decay_delta_db`. A short window can span less than one cycle. Listen around quiet tails, attacks and nearby edits.
+The seam report compares each tom's 45–180 Hz moving energy against a time-weighted blend of both source arms. Inspect 12 and 60 ms windows, `min_db`, `max_db`, `offset_ms`, `reference_dbfs` and `decay_delta_db`. A short window can span less than one cycle. Report the absolute song time and both window lengths together. A long average can hide a brief dip. Without dry audio and reliable alignment, leave its cause unresolved. Listen around quiet tails, attacks and nearby edits.
 
 ## Audition one change
 
