@@ -1,6 +1,9 @@
 <div align="center">
 
-# BakTune · 박튠
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/wordmark-white.png">
+  <img src="assets/brand/wordmark-black.png" width="300" alt="BakTune · 박튠">
+</picture>
 
 **밴드의 연주 타이밍을 AI와 함께 다듬는 도구**
 

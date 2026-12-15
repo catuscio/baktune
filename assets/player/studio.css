@@ -617,6 +617,11 @@ body.docked {
   max-height: calc(100dvh - var(--head) - 24px);
   box-shadow: none;
 }
+#sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .drawerHead {
   display: flex;
   align-items: center;
@@ -993,7 +998,12 @@ nav strong {
   background: var(--primary);
   padding: 0;
 }
-#drawer:modal .drawerHead {
+#drawer:modal #sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.drawerHead {
   gap: 6px;
 }
 #closePanel {

@@ -1,3 +1,4 @@
+import { Wordmark } from "./Wordmark";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@astryxdesign/core/Button";
@@ -116,7 +117,9 @@ function Connect() {
     <Theme theme={neutralTheme} mode={dark ? "dark" : "light"}>
       <main>
         <header>
-          <strong>BakTune Connect</strong>
+          <strong>
+            <Wordmark dark={dark} /> Connect
+          </strong>
           <Button
             label={dark ? t("밝게", "Light") : t("어둡게", "Dark")}
             clickAction={() => toggle(!dark)}

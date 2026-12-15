@@ -73,12 +73,6 @@ main.shell {
   padding-bottom: 16px;
   border-bottom: 1px solid var(--rule);
 }
-.brandbar strong {
-  font-size: 18px;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
 .actions {
   gap: 4px;
 }

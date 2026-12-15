@@ -21,6 +21,8 @@ footer,
   gap: 12px;
 }
 header strong {
+  display: flex;
+  align-items: center;
   margin-right: auto;
   font-size: 16px;
 }

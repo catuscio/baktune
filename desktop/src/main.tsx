@@ -1,6 +1,7 @@
+import { Wordmark } from "./Wordmark";
 import { ListenButton } from "./ListenButton";
 import { Completion, Status } from "./Workspace";
-import { AudioLines, Sun, Moon, Languages } from "lucide-react";
+import { Sun, Moon, Languages } from "lucide-react";
 import { Songs } from "./Songs";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
@@ -150,10 +151,7 @@ function App() {
       ) : (
         <main className="shell">
           <header className="brandbar">
-            <strong>
-              <AudioLines size={24} aria-hidden />
-              BakTune
-            </strong>
+            <Wordmark dark={dark} />
             <div className="actions">
               <Button
                 variant="ghost"
