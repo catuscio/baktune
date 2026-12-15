@@ -12,10 +12,10 @@ jar="${TLA2TOOLS_JAR:-$HOME/.local/share/mise/installs/http-tla2tools/1.7.4/tla2
 if [[ ! -f "$jar" ]]; then echo "Set TLA2TOOLS_JAR to the absolute path of tla2tools.jar" >&2; exit 1; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp Review.* "$tmp/"
+cp Review.* Projects.* "$tmp/"
 cd "$tmp"
 run(){
-    "$java_bin" -Xmx512m -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -metadir "$1" -config "$1.cfg" Review
+    "$java_bin" -Xmx512m -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -metadir "$1" -config "$1.cfg" "${2:-Review}"
 }
 run Review
 # Negative controls must fail on the intended invariant, not on a parser error.
@@ -34,4 +34,19 @@ for guard in GuardAtomic GuardRevision GuardPublish GuardFlag; do
     grep -Fq "bad = \"$expected\"" "$guard.log"
     echo "$guard disabled: expected counterexample"
     grep 'bad = "' "$guard.log" | tail -1
+done
+run Projects Projects
+for guard in CheckDigest CheckCancel CheckSource; do
+    case "$guard" in
+        CheckDigest) expected="invalid hit" ;;
+        CheckCancel) expected="cancelled write" ;;
+        CheckSource) expected="changed source" ;;
+    esac
+    sed "s/$guard = TRUE/$guard = FALSE/" Projects.cfg >"$guard.cfg"
+    if run "$guard" Projects >"$guard.log" 2>&1 || ! grep -q "Invariant Safety is violated" "$guard.log"; then
+        cat "$guard.log"
+        exit 1
+    fi
+    grep -Fq "bad = \"$expected\"" "$guard.log"
+    echo "$guard disabled: expected counterexample ($expected)"
 done

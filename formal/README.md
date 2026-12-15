@@ -36,3 +36,19 @@ share the desktop lock.
 When changing persistence, cancellation, cache ownership or delivery, update
 the model or add a smaller model for the new protocol. Keep a counterexample
 test and a corresponding implementation regression test for each new guard.
+
+## Project analysis
+
+Projects.tla models one cache key with two callers. The lock serializes the
+lookup, digest check and analysis. A waiting caller can leave independently.
+A cancelled owner or crashed worker drops pending work, then the next caller
+can retry. Source change represents a mismatch at final revalidation.
+Publication is one transition at the last cancellation checkpoint. A cancel
+request arriving after it need not unpublish a result. Corruption and eviction
+between uses must force a miss. This does not model maliciously forged hashes,
+process scheduling or changes between the last check and physical rename.
+
+The same runner checks 102 distinct states and requires three independent
+counterexamples for bypassing digest, cancellation and source checks.
+See scripts/test_projects.py and scripts/test_song_review.py for filesystem
+and worker tests. The Review model separately covers stale delivery decisions.
