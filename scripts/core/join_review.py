@@ -25,7 +25,6 @@ def risks(x, z, hits, edits, rate, bpm):
     """Screen the source intervals on each side of every crossfade."""
     reasons = set()
     old = 0
-    sixteenth = rate * 15 / bpm
     for j, new, length, _ in edits:
         a, b = j - old, j - new
         lo, hi = sorted((a, b))
@@ -37,7 +36,8 @@ def risks(x, z, hits, edits, rate, bpm):
         after = hits[hits >= b + length]
         if len(before) and len(after):
             spacing = after[0] + new - before[-1] - old
-            nearby = [sixteenth]
+            tempo = bpm(j) if callable(bpm) else bpm
+            nearby = [rate * 15 / tempo]
             if len(before) > 1:
                 nearby.append(before[-1] - before[-2])
             if len(after) > 1:

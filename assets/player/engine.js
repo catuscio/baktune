@@ -195,6 +195,19 @@ async function init() {
   const bar = (60 * project.beats) / project.bpm,
     dur = frames / rate,
     vol = $("#volume");
+  // Beat positions are shared by the click, time display and both waveform views.
+  const mapped = info.beatMap;
+  function beatAt(seconds) {
+    if (!mapped) return null;
+    const frame = seconds * rate + 1e-6;
+    let lo = 0, hi = mapped.length;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (mapped[mid][0] <= frame) lo = mid;
+      else hi = mid;
+    }
+    return mapped[lo];
+  }
   const versions = new Set(tracks.filter((t) => t.version).map((t) => t.key));
   const playable = [...versions].filter(validVersion).sort();
   if (
@@ -818,9 +831,11 @@ async function init() {
         const tick = ctx.createBuffer(1, frames, rate);
         const data = tick.getChannelData(0);
         const period = (rate * 60) / project.bpm;
-        for (let beat = 0; beat * period < frames; beat++) {
-          const offset = Math.round(beat * period);
-          const hz = beat % project.beats === 0 ? 1560 : 1040;
+        const count = mapped?.length ?? Math.ceil(frames / period);
+        for (let beat = 0; beat < count; beat++) {
+          const offset = mapped ? mapped[beat][0] : Math.round(beat * period);
+          const downbeat = mapped ? mapped[beat][3] === 1 : beat % project.beats === 0;
+          const hz = downbeat ? 1560 : 1040;
           const end = Math.min(frames - offset, Math.round(rate * 0.035));
           for (let j = 0; j < end; j++) {
             const seconds = j / rate;
@@ -946,10 +961,15 @@ async function init() {
       String(ms % 1000).padStart(3, "0");
     if (label !== last) {
       clock.data = last = label;
+      const marker = beatAt(t);
+      if (marker) {
+        const tempo = marker[4] + " BPM · " + marker[5];
+        if ($("#bpm").textContent !== tempo) $("#bpm").textContent = tempo;
+      }
       const location =
-        barText(first + Math.floor(t / bar)) +
+        barText(marker ? marker[2] : first + Math.floor(t / bar)) +
         " · " +
-        beatText(1 + Math.floor(((t % bar) * project.beats) / bar));
+        beatText(marker ? marker[3] : 1 + Math.floor(((t % bar) * project.beats) / bar));
       if (position.textContent !== location) position.textContent = location;
     }
   }

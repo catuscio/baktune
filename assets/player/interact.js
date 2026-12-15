@@ -189,7 +189,8 @@ function setupInteractive() {
   $("#zoomHit").onclick = () => {
     if (!selection) return;
     const r = selection;
-    span = span <= beat ? dur : Math.min(beat, dur);
+    const length = beatLength(r.a);
+    span = span <= length ? dur : Math.min(length, dur);
     pick(r);
   };
   const xy = (e) => {

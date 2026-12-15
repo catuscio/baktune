@@ -17,6 +17,16 @@ const scope = (() => {
   const beat = bar / project.beats,
     origin = info.originSec ?? (first - 1) * bar,
     clamp = (t, a, b) => Math.max(a, Math.min(t, b));
+  const bars = mapped?.filter((row) => row[3] === 1);
+  function beatLength(seconds) {
+    const row = beatAt(seconds);
+    return row ? (row[1] - row[0]) / rate : beat;
+  }
+  function hitGrid(b, q) {
+    if (!mapped) return (b - first) * bar + (q * beat) / 4;
+    const row = mapped.find((r) => r[2] === b && r[3] === Math.floor(q / 4) + 1);
+    return row ? (row[0] + (row[1] - row[0]) * (q % 4) / 4) / rate : NaN;
+  }
   /* PERFORMANCE */
   const baselineCuts =
     info.localCuts ??
@@ -27,7 +37,7 @@ const scope = (() => {
   const rolls = project.rollPeaks?.[n];
   const events = (info.localRows ?? timing.rows)
     .map(([b, q, k, d, shift, ...other]) => {
-      const grid = (b - first) * bar + (q * beat) / 4,
+      const grid = hitGrid(b, q),
         a = grid + d / 1000;
       if (info.localCuts)
         shift = info.localCuts.reduce(
@@ -87,7 +97,7 @@ const scope = (() => {
     focusKey = "",
     buttons = [],
     mounted = false;
-  const originalDemo = isFinal
+  const originalDemo = isFinal || mapped
     ? []
     : timing.demo.filter(([b]) => b >= first && b < first + frames / rate / bar);
   let demo = originalDemo;
@@ -211,7 +221,7 @@ const scope = (() => {
   }
   function detail() {
     $("#hitActions").hidden = pair;
-    $("#zoomHit").textContent = span <= beat ? tr("Entire section") : tr("Zoom to hit");
+    $("#zoomHit").textContent = span <= beatLength(selection?.a ?? from) ? tr("Entire section") : tr("Zoom to hit");
     const t = $("#hit");
     t.replaceChildren();
     if (pair) {
@@ -290,28 +300,54 @@ const scope = (() => {
     const narrow = w < 490,
       step = span / (right - left),
       tick = bar / division;
-    const unit = tick / step < 6 ? bar : tick / step < 23 ? beat : tick;
-    $("#axis").textContent =
-      tr("Grid") + " · " + (unit === bar ? tr("1 bar") : unit === beat ? tr("1 beat") : "1/" + division);
-    const gridFrom = from;
-    for (let i = Math.ceil(gridFrom / unit - 1e-6); i * unit < from + span - 0.000001; i++) {
-      const t = unit * i;
-      if (!between(t)) continue;
-      const bi = Math.round(t / tick),
-        major = bi % (division / 4) === 0,
-        px = x(t);
-      line(px, 21, px, h, bi % division === 0 ? barLine : major ? beatLine : gridLine);
-      if (!pair && (span > bar * 2 || beat / step < 42)) {
-        if (bi % division === 0 && right - px > 20) at(px + 3, 15, String(first + bi / division), muted);
-      } else if (major && right - px > 24)
-        at(
-          px + 3,
-          15,
-          (pair ? "" : first + Math.floor(bi / division) + ".") + (1 + (Math.floor(bi * 4 / division) % 4)) + "",
-          muted,
-        );
-      else if (division === 16 && unit === tick && tick / step > 32)
-        at(px + 3, 15, ["", "e", "&", "a"][bi % 4], muted);
+    if (mapped) {
+      $("#axis").textContent = tr("Grid") + " · " + tr("1 beat");
+      let nextLabel = left;
+      for (const [a, end, measure, number] of mapped) {
+        if (end / rate <= from || a / rate >= from + span) continue;
+        const t = a / rate;
+        const width = (end - a) / rate / step;
+        if (between(t)) {
+          const px = x(t);
+          if (number === 1 || width >= 6)
+            line(px, 21, px, h, number === 1 ? barLine : beatLine);
+          if (px >= nextLabel && right - px > 20 && (number === 1 || width >= 50)) {
+            const label = width >= 50 ? measure + "." + number : String(measure);
+            at(px + 3, 15, label, muted);
+            nextLabel = px + 12 + label.length * 7;
+          }
+        }
+        if (width >= 92) {
+          for (let q = 1; q < 4; q++) {
+            const sub = (a + q * (end - a) / 4) / rate;
+            if (between(sub)) line(x(sub), 21, x(sub), h, gridLine);
+          }
+        }
+      }
+    } else {
+      const unit = tick / step < 6 ? bar : tick / step < 23 ? beat : tick;
+      $("#axis").textContent =
+        tr("Grid") + " · " + (unit === bar ? tr("1 bar") : unit === beat ? tr("1 beat") : "1/" + division);
+      const gridFrom = from;
+      for (let i = Math.ceil(gridFrom / unit - 1e-6); i * unit < from + span - 0.000001; i++) {
+        const t = unit * i;
+        if (!between(t)) continue;
+        const bi = Math.round(t / tick),
+          major = bi % (division / 4) === 0,
+          px = x(t);
+        line(px, 21, px, h, bi % division === 0 ? barLine : major ? beatLine : gridLine);
+        if (!pair && (span > bar * 2 || beat / step < 42)) {
+          if (bi % division === 0 && right - px > 20) at(px + 3, 15, String(first + bi / division), muted);
+        } else if (major && right - px > 24)
+          at(
+            px + 3,
+            15,
+            (pair ? "" : first + Math.floor(bi / division) + ".") + (1 + (Math.floor(bi * 4 / division) % 4)) + "",
+            muted,
+          );
+        else if (division === 16 && unit === tick && tick / step > 32)
+          at(px + 3, 15, ["", "e", "&", "a"][bi % 4], muted);
+      }
     }
     const av = isFinal ? version : (viewPair()?.a ?? "A");
     const bv = viewPair()?.b ?? (mode === "inv" ? "invB" : comparison());
@@ -378,8 +414,8 @@ const scope = (() => {
       }
       return;
     }
-    const beginBar = first + Math.floor((from + 0.000001) / bar),
-      lastBar = first + Math.floor((from + span - 0.000001) / bar);
+    const beginBar = beatAt(from)?.[2] ?? first + Math.floor((from + 0.000001) / bar),
+      lastBar = beatAt(from + span - 0.000001)?.[2] ?? first + Math.floor((from + span - 0.000001) / bar);
     $("#windowTitle").textContent =
       (beginBar === lastBar ? barText(beginBar) : barRange(beginBar + "–" + lastBar)) +
       " · " +
@@ -407,7 +443,7 @@ const scope = (() => {
       drawWave(k, cy, 28, sides[i % sides.length], get(k).peak, 0.7);
     }
     const inspecting = !$("#inspector").hidden;
-    if (span > bar * 2 && !inspecting) return;
+    if ((mapped ? lastBar - beginBar >= 2 : span > bar * 2) && !inspecting) return;
     const labelX = (px) => clamp(px, left + 46, right - 46);
     const selectedX = selection && between(selection.bx) ? labelX(x(selection.bx)) : -Infinity;
     let end = -Infinity;
@@ -780,6 +816,25 @@ const scope = (() => {
       ctx.fillRect(i, 31 - height, 1, 2 * height);
     }
     ctx.font = "11px system-ui";
+    if (bars) {
+      let nextLabel = 0;
+      for (const [i, [start, , number]] of bars.entries()) {
+        const px = width * start / frames;
+        const end = width * (bars[i + 1]?.[0] ?? frames) / frames;
+        ctx.fillStyle = barLine;
+        ctx.fillRect(px, 0, 1, 48);
+        if (px >= nextLabel) {
+          ctx.fillStyle = muted;
+          ctx.fillText(number, px + 5, 13);
+          nextLabel = px + 12 + String(number).length * 7;
+        }
+        if (active.includes(number)) {
+          ctx.fillStyle = amber;
+          ctx.fillRect(px + 2, 48, Math.max(1, end - px - 4), 2);
+        }
+      }
+      return;
+    }
     const dx = (width * bar) / dur;
     for (let i = 0; i * bar < dur - 0.001; i++) {
       ctx.fillStyle = barLine;

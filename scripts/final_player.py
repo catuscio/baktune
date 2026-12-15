@@ -94,6 +94,7 @@ def final_player(plan_path, release, dest):
                     "hi",
                     "title",
                     "originSec",
+                    "beatMap",
                     "active",
                     "cues",
                     "loopWindow",

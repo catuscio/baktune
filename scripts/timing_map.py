@@ -1,23 +1,21 @@
-"""Experimental bar and beat sample calculator. No audio or project edits."""
+"""Bar and beat positions for local analysis, listening and sample-aligned edits."""
 
 import argparse
 import csv
 import re
 import sys
+from bisect import bisect_right
 from fractions import Fraction
 
 
-def timing_map(bars, rate, changes, *, offset=0, frames=None):
-    """Return half-open sample ranges with one row per denominator unit."""
-    if not 1 <= bars <= 10000 or not 8000 <= rate <= 384000:
-        raise ValueError("Use 1–10000 bars and 8000–384000 Hz.")
-    if not 0 <= offset < 2**53 or (frames is not None and not offset < frames <= 2**53):
-        raise ValueError("Check sample offset and recording length.")
-    if not 1 <= len(changes) <= 256:
+def _points(changes, rate, bars):
+    if not isinstance(changes, (list, tuple)) or not 1 <= len(changes) <= 256:
         raise ValueError("Provide 1–256 changes starting at bar 1.")
     points = {}
     previous = 0
     for item in changes:
+        if not isinstance(item, str):
+            raise ValueError("Use BAR:BPM:METER strings.")
         match = re.fullmatch(
             r"([0-9]{1,5}):([0-9]{1,3}(?:\.[0-9]{1,6})?):([0-9]{1,2})/(1|2|4|8|16|32)",
             item,
@@ -36,6 +34,128 @@ def timing_map(bars, rate, changes, *, offset=0, frames=None):
         points[first] = (bpm, top, bottom, Fraction(rate * 240, bottom) / tempo)
         previous = first
 
+    return points
+
+
+def meter_changes(changes):
+    """Numerator at each change for validating sample-rate-independent proposals."""
+    return {bar: point[1] for bar, point in _points(changes, 1, 10000).items()}
+
+
+class SongGrid:
+    """Sparse tempo segments, preserving fractional sample carry through each change."""
+
+    def __init__(self, changes, rate, offset, frames):
+        if type(offset) is not int or not 0 <= offset < frames <= 2**53:
+            raise ValueError("Check the first downbeat frame against recording length.")
+        self.rate = rate
+        self.offset = offset
+        self.changes = changes
+        self.points = _points(changes, rate, 10000)
+        self.bars = list(self.points)
+        self.origins = [Fraction(offset)]
+        for first, last in zip(self.bars[:-1], self.bars[1:], strict=True):
+            _, top, _, step = self.points[first]
+            self.origins.append(self.origins[-1] + (last - first) * top * step)
+        if round(self.origins[-1]) >= frames:
+            raise ValueError("A tempo change falls outside the recording.")
+
+    @property
+    def fields(self):
+        return {
+            "tempoChanges": self.changes,
+            "downbeatFrame": self.offset,
+            "bpm": float(self.points[1][0]),
+        }
+
+    def measure(self, bar):
+        if not 1 <= bar <= 10001:
+            raise ValueError("Check the bar number in the tempo map.")
+        i = bisect_right(self.bars, bar) - 1
+        first = self.bars[i]
+        bpm, top, bottom, step = self.points[first]
+        return self.origins[i] + (bar - first) * step * top, step, top, bottom, bpm
+
+    def sample(self, bar, beat=1):
+        base, step, top, _, _ = self.measure(bar)
+        if not 1 <= beat < top + 1:
+            raise ValueError(
+                f"{bar}마디에는 {top}박이 있어요. 박 위치를 확인해 주세요."
+            )
+        return round(base + step * (Fraction(str(beat)) - 1))
+
+    def locate(self, frame):
+        """Return the bar containing this frame, including rounded bar boundaries."""
+        i = bisect_right(self.origins, Fraction(frame) + Fraction(1, 2)) - 1
+        if i < 0 or frame < self.offset:
+            raise ValueError("Position precedes the first downbeat.")
+        if round(self.origins[i]) > frame:
+            i -= 1
+        bar = self.bars[i]
+        _, top, _, step = self.points[bar]
+        bar += max(0, (frame - self.origins[i]) // (step * top))
+        if self.sample(bar + 1) <= frame:
+            bar += 1
+        if bar > 10000:
+            raise ValueError("Tempo map exceeds 10,000 bars.")
+        return bar
+
+    def nearby(self, seconds):
+        """Return bar, quarter-of-beat, grid time and local step length."""
+        frame = round(seconds * self.rate)
+        bar = self.locate(frame)
+        base, step, top, _, _ = self.measure(bar)
+        k = round((frame - base) * 4 / step)
+        if k == top * 4:
+            bar += 1
+            k = 0
+            base, step, _, _, _ = self.measure(bar)
+        return (
+            (bar, k),
+            float((base + k * step / 4) / self.rate),
+            float(step / (4 * self.rate)),
+        )
+
+    def window(self, start, end):
+        first, last = self.locate(start), self.locate(end - 1)
+        if self.sample(first) != start:
+            raise ValueError("Start each listening window on a bar")
+        markers = []
+        for bar in range(first, last + 1):
+            base, step, top, bottom, bpm = self.measure(bar)
+            for i in range(top):
+                pos = round(base + i * step)
+                if pos >= end:
+                    break
+                markers.append(
+                    [
+                        pos - start,
+                        round(base + (i + 1) * step) - start,
+                        bar,
+                        i + 1,
+                        float(bpm),
+                        f"{top}/{bottom}",
+                    ]
+                )
+        return first, last, markers
+
+
+def song_grid(config, rate, frames):
+    """Absent timing fields retain the original fixed-tempo engine path."""
+    offset = config.get("downbeatFrame", 0)
+    if "tempoChanges" not in config and type(offset) is int and offset == 0:
+        return None
+    changes = config.get("tempoChanges", [f"1:{config['bpm']}:4/4"])
+    return SongGrid(changes, rate, offset, frames)
+
+
+def timing_map(bars, rate, changes, *, offset=0, frames=None):
+    """Return half-open sample ranges with one row per denominator unit."""
+    if not 1 <= bars <= 10000 or not 8000 <= rate <= 384000:
+        raise ValueError("Use 1–10000 bars and 8000–384000 Hz.")
+    if not 0 <= offset < 2**53 or (frames is not None and not offset < frames <= 2**53):
+        raise ValueError("Check sample offset and recording length.")
+    points = _points(changes, rate, bars)
     cursor = Fraction(offset)
     rows = []
     current = points[1]

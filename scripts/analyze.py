@@ -1,4 +1,4 @@
-"""Local constant-tempo, common-origin stem screening. No DAW writes."""
+"""Local bar-aligned, common-origin stem screening. No DAW writes."""
 
 import argparse
 import csv
@@ -10,6 +10,7 @@ import numpy as np
 from scipy import fft, signal
 
 from studio import audio_io
+from timing_map import song_grid
 
 
 def check(ok, msg):
@@ -97,7 +98,7 @@ def analyze(config, out):
     origin = float(c["downbeat_sec"])
     check(
         math.isfinite(origin)
-        and 0 < bpm < 400
+        and 0 < bpm <= 400
         and type(beats) is int
         and 1 <= beats <= 32,
         "Check fixed BPM, downbeat_sec and quarter-note count",
@@ -148,8 +149,18 @@ def analyze(config, out):
     )
     sr = meta[drums[0]].samplerate
     check(origin < meta[drums[0]].duration, "Downbeat outside recording")
-    step = 60 / bpm / 4
-    window = min(0.085, 0.45 * step)
+    grid = song_grid(c, sr, meta[drums[0]].frames)
+    if grid:
+        check(origin == 0, "Use downbeatFrame only for a mapped recording.")
+        origin = grid.offset / sr
+
+    def nearest(t):
+        if grid:
+            return grid.nearby(t)
+        step = 60 / bpm / 4
+        j = round((t - origin) / step)
+        return j, origin + j * step, step
+
     out.mkdir(parents=True, exist_ok=False)
     refs = {}
     hits = []
@@ -165,9 +176,11 @@ def analyze(config, out):
             if not found:
                 warnings.append(tag + " no clear attacks")
             for t, v in found:
-                j = round((t - origin) / step)
+                if grid and (t < origin or t >= meta[drums[0]].duration):
+                    continue
+                j, position, step = nearest(t)
                 if role in ("rhythm", "lead", "bass"):
-                    if abs(t - origin - j * step) <= window:
+                    if abs(t - position) <= min(0.085, 0.45 * step):
                         refs.setdefault((role, j), []).append((v, t, tag))
                 else:
                     hits.append((t, role, tag, v))
@@ -181,16 +194,21 @@ def analyze(config, out):
     slots = {}
     for t, r, _, _ in hits:
         if r in ("kick", "snare", "tom"):
-            slots.setdefault(round((t - origin) / step), []).append(t)
+            slots.setdefault(nearest(t)[0], []).append(t)
     for t, r, tag, _ in sorted(hits):
         if r == "oh":
             if t - last < 0.04 or np.any(np.abs(strong - t) < 0.05):
                 continue
             last = t
-        j = round((t - origin) / step)
-        bar, k = divmod(j, beats * 4)
-        bar += 1
-        off = round((t - origin - j * step) * 1000, 1)
+        j, position, step = nearest(t)
+        if grid:
+            bar, k = j
+        else:
+            bar, k = divmod(j, beats * 4)
+            bar += 1
+        off = round(
+            (t - position) * 1000 if grid else (t - origin - j * step) * 1000, 1
+        )
         flags = []
         values = []
         diffs = []

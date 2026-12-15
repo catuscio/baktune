@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from measurement_view import render
 from platform_io import check_running
+from timing_map import meter_changes
 
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
@@ -59,7 +60,7 @@ def exchange(req, home=HOME):
         return {}
     reply = read(base / "reply.json")
     if data and reply.get("token") == data["token"] and "sections" in reply:
-        validate(reply["sections"])
+        validate(reply["sections"], data.get("tempoChanges"))
         reply["view"] = render(reply.get("layout", ""), reply["sections"])
     return {
         "id": data.get("id"),
@@ -90,7 +91,8 @@ def running(req, home=HOME):
             path.unlink(missing_ok=True)
 
 
-def validate(sections):
+def validate(sections, changes=None):
+    meters = meter_changes(changes) if changes is not None else {1: 4}
     if not 1 <= len(sections) <= 100:
         raise ValueError("Provide 1–100 sections")
     for row in sections:
@@ -101,12 +103,13 @@ def validate(sections):
             or not 1 <= row["first"] <= row["bar"] <= row["last"]
         ):
             raise ValueError("Check bar numbers")
+        top = meters[max(i for i in meters if i <= row["bar"])]
         if (
             not all(
                 type(row[k]) in (float, int) and math.isfinite(row[k])
                 for k in ("beat", "ms")
             )
-            or not 1 <= row["beat"] < 5
+            or not 1 <= row["beat"] < top + 1
             or row["ms"] == 0
         ):
             raise ValueError("Check beat and nonzero movement")
@@ -147,13 +150,13 @@ def register_project(server: FastMCP, home: Path, root: Path):
     def propose_sections(
         token: str, sections: list[dict], layout: str = ""
     ) -> dict[str, Any]:
-        """Send a proposal to the musician. Use current_project token and rows with first,last,bar (integers), beat (1-based) and signed ms. User must preview and approve. Optional static HTML layout can use p, strong, em, h3, ol, ul, li, small, section (no attributes) and <move 1> for the first proposal."""
+        """Send a proposal to the musician. Use current_project token and rows with first,last,bar (integers), beat (1-based denominator units in the current tempoChanges map) and signed ms. User must preview and approve. Optional static HTML layout can use p, strong, em, h3, ol, ul, li, small, section (no attributes) and <move 1> for the first proposal."""
         data = active()
         if token != data["token"]:
             raise ValueError("The shared version changed")
         reply(
             data,
-            sections=validate(sections),
+            sections=validate(sections, data.get("tempoChanges")),
             layout=layout if len(layout) <= 4096 else "",
         )
         return {"pending_user_review": True}

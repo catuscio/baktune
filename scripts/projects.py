@@ -21,6 +21,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from platform_io import acquire, lock_file
+from timing_map import song_grid
 
 APP = Path.home() / "Library/Application Support/BakTune"
 DEFAULT_CACHE = Path.home() / "Library/Caches/BakTune"
@@ -390,7 +391,7 @@ def _create(req):
         raise ValueError("사용하지 않은 .baktune 이름을 지정하세요.")
     bpm = float(req["bpm"])
     if (
-        not 30 <= bpm <= 300
+        ("tempoChanges" not in req and not 30 <= bpm <= 300)
         or req.get("downbeat_sec", 0) != 0
         or req.get("beats", 4) != 4
     ):
@@ -418,6 +419,7 @@ def _create(req):
     if reference is not None and reference not in by_id:
         raise ValueError("기준 악기를 다시 선택하세요.")
     anchor = by_id[mics[0]]
+    grid = song_grid(req, anchor["rate"], anchor["frames"])
     physical = set()
     for t in tracks:
         st = Path(t["path"]).stat()
@@ -473,6 +475,7 @@ def _create(req):
                     "id": uuid4().hex,
                     "name": dest.stem,
                     "bpm": bpm,
+                    **(grid.fields if grid else {}),
                     "beats": 4,
                     "downbeat_sec": 0,
                     "microphones": mics,
@@ -603,12 +606,17 @@ def cached_analysis(path, job=None):
         raise ValueError("원본을 다시 연결하고 분석하세요.")
     groups, signatures = _analysis_tracks(state)
     inputs = {"bpm": state["bpm"], "downbeat_sec": 0, "beats": 4}
+    if "tempoChanges" in state:
+        inputs.update(
+            tempoChanges=state["tempoChanges"], downbeatFrame=state["downbeatFrame"]
+        )
     root = _cache()
     engine = Path(__file__).with_name("analyze.py")
     key = _digest(
         [
             1,
             _sha(engine),
+            _sha(engine.with_name("timing_map.py")),
             _sha(engine.parent.parent / "assets/player/audio_io.py"),
             installed_version("numpy"),
             installed_version("scipy"),

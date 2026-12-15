@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 import re
 import tempfile
 from pathlib import Path
@@ -12,7 +11,10 @@ import numpy as np
 from audition import render as apply_map
 from core.join_review import attacks, risks
 from delivery import dry_hash, mono_info, safe_names, sha
+from group_edits import sections as build_sections
+from platform_io import relative_path
 from studio import StudioProject, audio_io, render, write_section
+from timing_map import song_grid
 
 
 def prepare(config, dest, *, synthetic=False, source_digest=None):
@@ -29,7 +31,7 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
     ):
         raise ValueError("Confirm alignment, a unique project ID and fixed 4/4")
     bpm = cfg["bpm"]
-    if not 0 < bpm < 400:
+    if not 0 < bpm <= 400:
         raise ValueError("Invalid BPM")
     sources = cfg["sources"]
     safe_names([row["name"] for row in sources])
@@ -38,6 +40,10 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
     if len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(paths):
         raise ValueError("Duplicate input")
     rate, frames = mono_info(paths[0])
+    grid = song_grid(cfg, rate, frames) if "tempoChanges" in cfg else None
+    if grid:
+        cfg.update(grid.fields)
+        bpm = cfg["bpm"]
     for i, (path, row) in enumerate(zip(paths, all_rows, strict=True)):
         if i < len(sources) and mono_info(path) != (rate, frames):
             raise ValueError("Drum formats differ")
@@ -47,7 +53,7 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
         h = digest(path)
         if row.get("sha256", h) != h:
             raise ValueError("Input digest changed")
-        row.update(file=os.path.relpath(path, dest.resolve()), sha256=h)
+        row.update(file=relative_path(path, dest.resolve()), sha256=h)
     matrix = np.asarray(cfg["matrix"], dtype=float)
     if (
         matrix.shape not in ((len(sources), 1), (len(sources), 2))
@@ -72,6 +78,11 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
         synthetic=synthetic,
     )
     sections = cfg["sections"]
+    if isinstance(sections, list):
+        if cfg.get("downbeatFrame", 0) and not grid:
+            grid = song_grid(cfg, rate, frames)
+        sections = build_sections(sections, bpm, rate, frames, project["locale"], grid)
+        cfg["sections"] = sections
     if not sections or set(sections) != {str(i + 1) for i in range(len(sections))}:
         raise ValueError("Use consecutive section numbers starting at 1")
     bar = 240 * rate / bpm
@@ -92,10 +103,14 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
                 or not 0 <= start < end <= frames
             ):
                 raise ValueError("Invalid sample range")
-            first = 1 + round((start - origin) / bar)
-            last = 1 + int(np.floor((end - origin - 1) / bar))
-            if start - origin != round((first - 1) * bar):
-                raise ValueError("Start each listening window on a bar")
+            markers = []
+            if grid:
+                first, last, markers = grid.window(start, end)
+            else:
+                first = 1 + round((start - origin) / bar)
+                last = 1 + int(np.floor((end - origin - 1) / bar))
+                if start - origin != round((first - 1) * bar):
+                    raise ValueError("Start each listening window on a bar")
             lo, hi = row.get("bars", [first, last])
             if not first <= lo <= hi <= last:
                 raise ValueError("Review bars outside audio")
@@ -113,7 +128,14 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
             layers = []
             hashes = {}
             cuts = {}
-            hits = attacks(x, rate, bpm)
+            # Use the shortest detection window in a mixed-tempo passage.
+            hits = attacks(x, rate, max((m[4] for m in markers), default=bpm))
+
+            def local_bpm(frame, start=start):
+                return (
+                    float(grid.measure(grid.locate(start + frame))[-1]) if grid else bpm
+                )
+
             alternatives = {}
             for key, edits in options.items():
                 if not re.fullmatch("[A-Z]", key) or any(
@@ -127,7 +149,9 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
                     for j, d, size, curve in edits
                 ]
                 if edits:
-                    warnings = risks(x, z, hits, edits, rate, bpm)
+                    warnings = risks(
+                        x, z, hits, edits, rate, local_bpm if grid else bpm
+                    )
                     if warnings or key != "B":
                         alternatives[key] = {
                             "cuts": cuts[key],
@@ -160,6 +184,8 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
                 "localCuts": cuts["B"],
                 "alternatives": alternatives,
             }
+            if markers:
+                info["beatMap"] = markers
             for field in ("cues", "loopWindow", "active"):
                 if field in row:
                     info[field] = row[field]
