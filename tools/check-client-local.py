@@ -115,6 +115,42 @@ async def codex_check(binary, home, env):
         print(
             "PASS Codex app-server inventory, analysis, pending proposal and A/B preview"
         )
+        # Add two isolated, synthetic performances only after checking the original kit.
+        import wave
+        from array import array
+        from math import pi, sin
+
+        for instrument, frequency in (("guitar", 220), ("bass", 55)):
+            filename = f"{instrument}.wav"
+            samples = array("h", [0]) * 96000
+            for start in (12000, 36000, 60000):
+                for index in range(9000):
+                    samples[start + index] = round(
+                        7000 * sin(2 * pi * frequency * index / 48000)
+                    )
+            if sys.byteorder != "little":
+                samples.byteswap()
+            with wave.open(str(home / "demo/raw" / filename), "wb") as output:
+                output.setparams((1, 2, 48000, len(samples), "NONE", "not compressed"))
+                output.writeframes(samples.tobytes())
+            fields = {
+                "instrument": instrument,
+                "target": filename,
+                "bpm": 120,
+                "first": 1,
+                "last": 1,
+                "reference": "Kick",
+                "backing": {"Kick": names[0]},
+                "locale": "ko",
+            }
+            analysis = await call("strings", **fields)
+            assert analysis["url"] is None and analysis["rate"] == 48000
+            assert analysis["notes"] and analysis["locale"] == "ko"
+            play = await call("strings", **fields, variants=[{"ms": -76}, {"ms": -38}])
+            assert set(play["variants"]) == {"B", "C"}
+            assert play["url"].startswith("http://127.0.0.1:")
+            assert play["variants"]["B"]["edits"][0][1] == -3648
+            print(f"PASS Codex {instrument} analysis, kick reference and A/B/C preview")
 
     finally:
         writer.close()
