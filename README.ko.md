@@ -8,19 +8,22 @@
 
 **Apple 미공증 시험판** · [설치 방법](docs/free-preview.ko.md) · [무료 다운로드 · Apple Silicon Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/BakTune-preview-arm64.zip)
 
-![드럼 파형과 기타·베이스를 함께 보며 스네어 위치를 비교하는 박튠 플레이어](docs/review.jpg)
-
-[데모 체험](#데모-체험) · [AI 연결](docs/local-mcp.md) · [내 녹음으로 시작하기](#내-녹음으로-시작하기) · [플레이어 사용법](assets/player/STUDIO.md)
-
-[Mac 화면 19장](screenshots/README.md) · [호환성 검증](docs/compatibility.ko.md)
-
 </div>
 
-**Mac 앱 시험판** · [예제부터 내 녹음 불러오기와 드럼 출력까지](docs/implementation.ko.md) · [설치와 업데이트](docs/distribution.ko.md). 아래 브라우저 데모의 선택은 앱과 따로 저장됩니다.
+## 처음이라면 예제곡부터 들어보세요
 
-> “스네어가 살짝 늦게 들려. 뒤로 기대는 느낌은 살리면서 조금만 당겨볼까?”
+**녹음 파일, AI 계정, 터미널 없이** 스네어 한 타가 달라지면 합주가 어떻게 들리는지 비교할 수 있어요.
 
-평소 쓰는 AI에게 어색하게 들리는 구간을 설명해 보세요. AI가 박튠으로 녹음을 분석하고 비교할 버전을 준비합니다. 같은 구간을 반복해서 들으면서 원본과 보정본을 바꿔 보세요. 밴드 전체와 가장 잘 어울리는 버전을 직접 승인할 수 있어요. 원본 WAV는 그대로 남습니다.
+1. 위 ZIP을 Mac에서 받아 더블 클릭하세요. 풀린 **BakTune** 폴더를 응용 프로그램으로 옮기세요. [처음 열 때 경고가 뜨나요?](docs/free-preview.ko.md#security)
+2. 폴더 안에서 **BakTune**을 여세요. **BakTune Connect**는 나중에 내 녹음을 쓰거나 AI를 연결할 때 여는 설정 앱이에요.
+3. 홈에서 **Paper Lanterns** 오른쪽의 큰 **▶**를 누르세요. 파형이 열리면 아래 가운데 **▶**로 재생하세요.
+
+![위쪽 A·B·C로 버전을 바꾸고 아래 중앙에서 재생하는 박튠 예제](screenshots/07-compare-takes.png)
+
+4. 위쪽 **A 원본 → B 박에 맞춤 → C 느낌 유지**를 번갈아 눌러 보세요. 첫 마디에 “하나, 둘, 셋, 넷”을 세면서 **넷**에 스네어가 기타와 어떻게 만나는지 들어보세요.
+5. 마음에 드는 버전을 띄우고 오른쪽 아래 **승인**을 누르세요. 색은 지금 듣는 버전, ✓는 저장한 선택이에요. 원본도 승인할 수 있어요.
+
+[화면 보며 처음부터 따라 하기](docs/free-preview.ko.md) · [내 드럼](docs/free-preview.ko.md#drums) · [기타·베이스](docs/free-preview.ko.md#strings) · [AI 연결](docs/free-preview.ko.md#ai) · [화면 19장](screenshots/README.md)
 
 ## 어떤 차이가 들리나요?
 
@@ -41,27 +44,16 @@
 | [베이스](skills/baktune-bass/SKILL.md) | “킥이랑 같이 치는 음만 봐줘. 미리 들어가는 음은 살려 줘.” | 비교·승인 후 원본 형식으로 개별 WAV 출력 · 실험 단계 |
 | [밴드](SKILL.md) | “후렴은 리듬 기타, 아웃트로는 리드 기타를 기준으로 봐줘.” | 구간별 기준 트랙과 검토 순서 |
 
-**Mac에서 AI 연결하기** · [로컬 MCP 설정 안내](docs/local-mcp.md)를 따라 Codex, Claude Code, Claude Desktop에 연결할 수 있습니다. 선택한 폴더 아래의 WAV 파일 이름과 분석 결과는 AI 서비스에 전달될 수 있어요.
+AI에 연결하면 선택한 폴더의 파일 이름과 분석 결과가 서비스에 전달될 수 있어요. [연결 전에 확인할 점](docs/free-preview.ko.md#ai) · [업데이트와 삭제](docs/free-preview.ko.md#manage) · [호환성 검증](docs/compatibility.ko.md)
 
-[무료 미리보기와 설치](docs/free-preview.ko.md) · [기타·베이스](docs/strings-export.ko.md) · [드럼 변박과 템포](docs/timing-map.ko.md) · [이전 편집 가져오기](docs/legacy-import.ko.md) · [웹 AI](docs/web-handoff.ko.md)
+## 더 알아보기
 
-**기타·베이스**에서 편집할 연주와 기준 트랙을 고르고 **음 분석**을 누르세요. 개별 음을 선택하거나 양 끝에 무음이 있는 프레이즈를 통째로 옮길 수 있어요. 원본, 지정한 이동량, 절반 이동량을 듣고 구간마다 승인한 뒤 **WAV 내보내기**를 누르세요. 같은 연주를 동시에 녹음한 DI와 앰프만 연결하세요.
-
-앱은 시스템 언어를 따르며 직접 선택한 언어를 기억합니다. 화면은 한국어와 영어를 지원합니다. 드럼의 AI 탭에서는 웹 대화창에 복사할 측정값을 확인하고 응답을 붙여 넣을 수 있어요. 앱은 웹으로 자동 전송하지 않으며 제안만으로 승인 상태가 바뀌지 않습니다.
-
-스킬을 지원하는 AI에서는 [스킬을 직접 설치](#스킬-설치)해도 됩니다. 녹음 없이 플레이어부터 살펴보려면 아래 데모를 실행하세요.
+[드럼 변박과 템포](docs/timing-map.ko.md) · [이전 편집 가져오기](docs/legacy-import.ko.md) · [기타·베이스 출력](docs/strings-export.ko.md) · [플레이어 사용법](assets/player/STUDIO.md)
 
 <details>
-<summary>Mac에서 업데이트하거나 연결 해제하기</summary>
+<summary>개발자용 브라우저 데모와 명령어 펼치기</summary>
 
-연결한 AI 앱을 종료하고 새 버전의 BakTune.app을 여세요.
-
-- **설치 또는 녹음 폴더 변경**을 선택하면 이미 연결된 앱도 새 폴더를 같이 사용합니다.
-- **이 버전으로 업데이트**는 앱 연결과 녹음 폴더를 유지합니다. 기존 폴더를 옮겼다면 설치 메뉴에서 다시 지정하세요.
-- **박튠 연결 및 설치 파일 제거**는 모든 앱의 박튠 연결을 해제하고 설치기가 관리하는 실행 파일과 스킬을 휴지통으로 옮깁니다. 직접 수정했거나 이전 설치기가 설치해 관리 기록이 없는 스킬은 보존합니다.
-- 원본 녹음과 승인 기록, 비교본, 설정 백업은 남습니다. `~/Library/Application Support/BakTune/Backups`에는 인증 정보가 포함될 수 있으니 공유하지 마세요.
-
-</details>
+Mac 앱과 브라우저 데모는 선택을 따로 저장합니다. 앱으로 작업한다면 이 부분은 건너뛰세요.
 
 ## 데모 체험
 
@@ -108,7 +100,11 @@ uv run --locked assets/player/serve_studio.py ../drum-demo/listen --port 18776
 
 </details>
 
+</details>
+
 ## 내 녹음으로 시작하기
+
+[Mac에서 화면을 보며 내 녹음 열기](docs/free-preview.ko.md#setup)
 
 모든 트랙을 같은 시점부터 WAV로 내보내세요. 연주가 늦게 시작하는 트랙도 앞쪽 무음을 유지해야 합니다. 기본 설치는 WAVEX를 포함한 PCM·IEEE float WAV를 읽습니다. 믹싱용 드럼 출력에는 모노 PCM24 원본이 필요합니다. AIFF나 FLAC은 [추가 형식과 주의 사항](docs/dependencies.md#optional-audio-formats)을 확인하세요.
 

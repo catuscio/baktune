@@ -8,23 +8,26 @@
 
 **Not notarized by Apple** · [Installation guide](docs/free-preview.md) · [Free download · Apple silicon Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/BakTune-preview-arm64.zip)
 
-![BakTune comparing snare placement with guitar and bass](docs/review.jpg)
-
-[Try the demo](#try-the-demo) · [Connect your AI](docs/local-mcp.md) · [Bring your tracks](#bring-your-own-recordings) · [Player controls](assets/player/STUDIO.md)
-
-[Mac screenshots](screenshots/README.md)
-
 </div>
 
-**Mac preview** · [Start a desktop session and review Mac results (Korean)](docs/implementation.ko.md). Compare the built-in example, open aligned WAVs, resume approvals and export verified drums. The browser demo stores separate choices.
+## Hear your first edit
 
-> “Can you tighten the snare but keep it laid back?”
+Try the built-in song **without a recording, an AI account or Terminal**.
 
-Ask your AI assistant to find the hit and prepare a few takes. Loop the phrase, switch versions without losing your place, and approve the one that sounds right with the band. BakTune works on local WAV exports and leaves the originals alone.
+1. Double-click the ZIP on your Mac. Move the extracted **BakTune** folder into Applications. [Seeing a security alert?](docs/free-preview.md#security)
+2. Open **BakTune** inside that folder. Save **BakTune Connect** for setting up your own tracks or an AI assistant later.
+3. Click the large **▶** next to **Paper Lanterns**. When the waveform appears, click **▶** at the bottom center to play.
+
+![The example player with take buttons above the waveforms and playback below](screenshots/07-compare-takes.png)
+
+4. Switch between **A Original**, **B Aligned** and **C Relaxed** at the top. Count the first bar out loud. On **four**, listen for where the snare meets the guitar.
+5. Choose the take you like and click **Approve** at the bottom right. The highlight follows playback. A check marks the saved choice. You can keep the original.
+
+[Illustrated guide](docs/free-preview.md) · [My drums](docs/free-preview.md#drums) · [Guitar and bass](docs/free-preview.md#strings) · [Connect AI](docs/free-preview.md#ai) · [All 19 screens](screenshots/README.md)
 
 ## Hear the difference
 
-In the [interactive demo](#try-the-demo), listen for the snare on beat four of the first bar. The guitar and bass stay put. All four drum mics move together.
+In the built-in example, listen for the snare on beat four of the first bar. The guitar and bass stay put. All four drum mics move together.
 
 | Take | Snare placement | Change from A |
 | --- | --- | --- |
@@ -41,15 +44,16 @@ In the [interactive demo](#try-the-demo), listen for the snare on beat four of t
 | [Bass](skills/baktune-bass/SKILL.md) | “Check the kick against the bass. Keep the pickups.” | Experimental A/B/C reviews and verified PCM24 or float32 WAVs |
 | [Band](SKILL.md) | “Follow the rhythm guitar until the outro, then follow the lead.” | A shared reference for each passage |
 
-**Mac preview** · [Set up local MCP](docs/local-mcp.md) for Codex, Claude Code or Claude Desktop. Your assistant may receive filenames and analysis results.
+Connecting an assistant can share filenames and analysis results with its service. [Before connecting](docs/free-preview.md#ai) · [Update or uninstall](docs/free-preview.md#manage) · [Player controls](assets/player/STUDIO.md)
 
-**Mac workflows** · [Free preview and installation](docs/free-preview.md) · [Guitar and bass](docs/strings-export.ko.md) · [Drum tempo maps](docs/timing-map.ko.md) · [Import earlier edits](docs/legacy-import.ko.md) · [Web AI](docs/web-handoff.ko.md)
+## Further reading
 
-Choose **Guitar / bass** and open one performance. Add a timing reference and any backing tracks, then select **Analyze notes**. Pick a note or move a whole phrase with quiet ends. Compare the original with the full and half moves. Approve each passage and choose **Export WAVs**. Link DI and amp recordings only when they capture the same take.
+[Local AI setup](docs/local-mcp.md) · [Tempo maps](docs/timing-map.ko.md) · [Import earlier edits](docs/legacy-import.ko.md) · [Guitar and bass export](docs/strings-export.ko.md) · [Mac verification](docs/compatibility.ko.md) (last four in Korean)
 
-BakTune follows your preferred language and remembers a manual selection. Controls support English and Korean. For web assistants, the drum AI panel can prepare a request with timing measurements only. You choose what to send and paste back. A proposal never approves a take.
+<details>
+<summary>Browser demo and commands for developers</summary>
 
-**Using an agent that supports skills?** [Install a skill directly](#use-as-an-agent-skill). For the standalone player, follow the demo steps below.
+The browser demo keeps separate choices. Skip this section if you are using the Mac app.
 
 ## Try the demo
 
@@ -97,7 +101,11 @@ Keep the plan, decisions, sources, working directories and receipts together. Sh
 
 </details>
 
+</details>
+
 ## Bring your own recordings
+
+[Open your recordings in the Mac app](docs/free-preview.md#setup)
 
 [Player screenshot](docs/review.jpg) · [Guitar and bass guide](references/strings.md) · [Research](references/guitar-bass-research.md) · [Onset evaluation](docs/strings-evaluation.md)
 
