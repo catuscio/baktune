@@ -2,10 +2,12 @@
 
 import argparse
 import contextlib
+import ctypes
 import hashlib
 import json
+import os
 import re
-import shutil
+import sys
 import tempfile
 import unicodedata
 import zipfile
@@ -274,6 +276,8 @@ def write_mic(source, target, spec, *, floating=False):
             target, spec["rate"], src.channels, "FLOAT" if floating else "PCM_24"
         ) as write,
     ):
+        if len(src) != spec["frames"] or src.samplerate != spec["rate"]:
+            raise ValueError("Source rate or length changed")
 
         def copy_to(end):
             while src.tell() < end:
@@ -328,11 +332,45 @@ def publication_lock(snapshot):
         yield
 
 
+def publish_directory(staged, dest):
+    """Atomically install a complete directory without replacing a competing target."""
+    if sys.platform == "win32":
+        Path(staged).rename(dest)
+        return
+    libc = ctypes.CDLL(None, use_errno=True)
+    src, dst = os.fsencode(staged), os.fsencode(dest)
+    if b"\0" in src or b"\0" in dst:
+        raise ValueError("Invalid publication path")
+    if sys.platform == "darwin":
+        status = libc.renamex_np(src, dst, 4)  # RENAME_EXCL
+    elif sys.platform == "linux" and hasattr(libc, "renameat2"):
+        status = libc.renameat2(-100, src, -100, dst, 1)  # AT_FDCWD, RENAME_NOREPLACE
+    else:
+        raise OSError("Exclusive directory rename unavailable")
+    if status:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), dest)
+
+
+def _stamp(path):
+    info = path.stat()
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
 def build(plan, snapshot, dest):
     dest = Path(dest)
     if dest.exists() or dest.is_symlink():
         raise FileExistsError(dest)
+    plan, snapshot = Path(plan), Path(snapshot)
     plan_hash, snapshot_hash = sha(plan), sha(snapshot)
+    config = json.loads(plan.read_text())
+    studio = plan.parent / config["studio"]
+    review = [studio / "index.html"]
+    review.extend(studio / f"{int(i):02}/data.js" for i in config["sections"])
+    pinned = {p: sha(p) for p in review}
+    for row in [*config["sources"], *config.get("parts", [])]:
+        pinned[plan.parent / row["file"]] = row["sha256"]
+    inputs = {p: _stamp(p) for p in [plan, snapshot, *pinned]}
     spec, paths, names, choices = selection(plan, snapshot)
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".dry-") as tmp:
@@ -361,22 +399,22 @@ def build(plan, snapshot, dest):
         with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as z:
             for name in names:
                 z.write(folder / name, name)
+        staged = {p: _stamp(p) for p in [archive, folder, *folder.iterdir()]}
         result = inspect(group, archive)
-        for path, row in zip(
-            paths, json.loads(Path(plan).read_text())["sources"], strict=True
-        ):
-            if sha(path) != row["sha256"]:
-                raise ValueError("Source changed during render")
         result.update(
             choices=choices, plan_sha256=plan_hash, snapshot_sha256=snapshot_hash
         )
         (root / "receipt.json").write_text(json.dumps(result, indent=2))
+        staged[root / "receipt.json"] = _stamp(root / "receipt.json")
+        staged[root] = _stamp(root)
+        if any(sha(p) != expected for p, expected in pinned.items()):
+            raise ValueError("Source or review changed during render")
         with publication_lock(snapshot):
             if sha(plan) != plan_hash or sha(snapshot) != snapshot_hash:
                 raise ValueError("Plan or snapshot changed during render")
-            dest.mkdir()
-            for file in (folder, root / "receipt.json", archive):
-                shutil.move(file, dest / file.name)
+            if any(_stamp(p) != stamp for p, stamp in (inputs | staged).items()):
+                raise ValueError("Inputs or verified files changed during render")
+            publish_directory(root, dest)
     return result
 
 

@@ -43,19 +43,24 @@ def check(path):
             raise ValueError("Invalid or overlapping fade")
         spans.extend([(last, j, delay, None), (j, j + size, delay, (new, curve))])
         last, delay = j + size, new
+    if delay:
+        raise ValueError("Last edit must return to zero delay")
     spans.append((last, length, delay, None))
     results = []
-    seen = [set(), set()]
+    seen = set()
     for src, dst in pairs:
         files = [(path.parent / p).resolve() for p in (src, dst)]
-        for group, p in zip(seen, files, strict=True):
-            if p in group:
+        for p in files:
+            info = p.stat()
+            identity = info.st_dev, info.st_ino
+            if identity in seen:
                 raise ValueError("Duplicate mic path")
-            group.add(p)
+            seen.add(identity)
         with audio_io.reader(files[0]) as x, audio_io.reader(files[1]) as y:
             if (
                 x.samplerate != rate
                 or y.samplerate != rate
+                or start + length > len(x)
                 or len(y) != length
                 or x.channels != y.channels
                 or x.subtype != y.subtype
@@ -85,6 +90,13 @@ def check(path):
                         }[curve]
                         other = _source(x, start + j - e, n)
                         expected = (expected * (1 - f) + other * f) / norm
+                        # Legacy fades can differ by one code, but that tolerance
+                        # must never disguise a clipped theoretical waveform.
+                        if (
+                            expected.min() < -1
+                            or np.rint(expected.max() * unit) >= unit
+                        ):
+                            raise ValueError("Fade overload: " + dst)
                     diff = np.abs(y.read(n, always_2d=True) - expected) * unit
                     bad = np.flatnonzero(
                         diff.max(axis=1) > (0 if fade is None else 1.000001)

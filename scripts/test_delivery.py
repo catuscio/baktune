@@ -189,7 +189,8 @@ class Delivery(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "Desktop lock requires flock")
     def test_desktop_holds_writer_lock_through_publication(self):
         import fcntl
-        import shutil
+
+        from delivery import publish_directory
 
         folder = self.root / "Song.baktune" / "decisions"
         folder.mkdir(parents=True)
@@ -197,16 +198,15 @@ class Delivery(unittest.TestCase):
         save(self.snapshot, self.state)
         lock = folder / "write.lock"
         lock.touch()
-        move = shutil.move
 
         def check_move(*args):
             with lock.open("rb") as other, self.assertRaises(BlockingIOError):
                 fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return move(*args)
+            return publish_directory(*args)
 
-        with patch("delivery.shutil.move", side_effect=check_move) as intercepted:
+        with patch("delivery.publish_directory", side_effect=check_move) as intercepted:
             self.build()
-        self.assertEqual(intercepted.call_count, 3)
+        intercepted.assert_called_once()
         with lock.open("rb") as other:
             fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
