@@ -12,7 +12,7 @@ jar="${TLA2TOOLS_JAR:-$HOME/.local/share/mise/installs/http-tla2tools/1.7.4/tla2
 if [[ ! -f "$jar" ]]; then echo "Set TLA2TOOLS_JAR to the absolute path of tla2tools.jar" >&2; exit 1; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp Review.* Projects.* Release.* Relay.* "$tmp/"
+cp Authorization.* Review.* Projects.* Release.* Relay.* "$tmp/"
 cd "$tmp"
 run(){
     "$java_bin" -Xmx512m -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -metadir "$1" -config "$1.cfg" "${2:-Review}"
@@ -67,4 +67,21 @@ for guard in CheckOwner CheckEpoch CheckDelivery; do
         exit 1
     fi
     echo "$guard disabled: expected counterexample"
+done
+run Authorization Authorization
+for guard in UserOnly CheckInputs RejectFailed RejectUnknown BindOutput HonorCancel AtomicPublish; do
+    case "$guard" in
+        UserOnly) expected=UserApproval ;;
+        CheckInputs) expected=Fresh ;;
+        RejectFailed|RejectUnknown) expected=Passed ;;
+        BindOutput) expected=SameOutput ;;
+        HonorCancel) expected=NoCancelledDelivery ;;
+        AtomicPublish) expected=Complete ;;
+    esac
+    sed "s/$guard = TRUE/$guard = FALSE/" Authorization.cfg >"$guard.cfg"
+    if run "$guard" Authorization >"$guard.log" 2>&1 || ! grep -Fq "Invariant $expected is violated" "$guard.log"; then
+        cat "$guard.log"
+        exit 1
+    fi
+    echo "$guard disabled: expected counterexample ($expected)"
 done

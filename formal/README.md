@@ -67,3 +67,20 @@ TLC checks account isolation, rejection of stale work after reconnecting, and
 at-most-once dispatch per request. Three negative controls remove these guards
 individually. Cryptography, network availability and client retries with new
 request IDs are outside this finite model.
+
+## Export authorization
+
+[Authorization.tla](Authorization.tla) specifies a safety contract for one
+proposal and a two-file delivery. Only the musician may approve. Source and
+edit map changes independently invalidate the proposal for publication.
+The mandatory checks yield a single verdict for the staged bundle. A failed
+or unknown verdict blocks publication, as does replacing the bundle after
+validation. Cancellation before publication must leave zero new files
+visible. Publication makes both files visible in one terminal step.
+
+Seven negative controls exercise approval, input freshness, each nonpassing
+verdict, bundle identity, cancellation and partial visibility. This model
+assumes reliable change detection and an atomic final check and publish.
+It does not verify file hashes, authenticate the caller or establish that
+an implementation meets the contract. Review covers decision revisions
+and Release covers recovery of earlier deliveries.
