@@ -9,6 +9,17 @@ def envelope(length, curve):
     return (1 - f) / norm, f / norm
 
 
+def working_divisor(x):
+    """Reserve headroom for float recordings above unity using exact binary scaling."""
+    peak = max(float(x.max()), -float(x.min()))
+    if peak < 1:
+        return 1.0
+    if not np.isfinite(peak):
+        raise ValueError("Invalid float peak")
+    # A power crossfade can sum up to sqrt(2) times either input.
+    return 2.0 ** (int(np.frexp(peak)[1]) + 1)
+
+
 def render(x, edits):
     if (
         x.ndim != 2

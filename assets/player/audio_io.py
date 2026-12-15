@@ -48,6 +48,7 @@ _EXTRA_FORMATS = {".aif", ".aiff", ".aifc", ".flac", ".caf", ".m4a", ".mp3", ".o
 _PCM = {8: "PCM_U8", 16: "PCM_16", 24: "PCM_24", 32: "PCM_32"}
 _FLOAT = {32: "FLOAT", 64: "DOUBLE"}
 _HEADER = struct.Struct("<4sI4s4sIHHIIHH4sI")
+_FLOAT_HEADER = struct.Struct("<4sI4s4sIHHIIHHH4sII4sI")
 
 
 @dataclass(frozen=True)
@@ -230,8 +231,10 @@ def writer(
     *,
     exclusive: bool = True,
 ) -> Generator[Callable[[np.ndarray], None]]:
-    """Write canonical PCM WAVs, padding an odd data chunk outside the sample count."""
-    width = {"PCM_16": 2, "PCM_24": 3}[subtype]
+    """Stream integer PCM or IEEE float WAVs, padding odd data chunks."""
+    floating = subtype == "FLOAT"
+    header = _FLOAT_HEADER if floating else _HEADER
+    width = {"PCM_16": 2, "PCM_24": 3, "FLOAT": 4}[subtype]
     stride = width * channels
     if not 0 < samplerate <= 0xFFFFFFFF // max(1, stride) or not 0 < stride <= 65535:
         raise ValueError("Invalid WAV rate or channels")
@@ -241,7 +244,7 @@ def writer(
         else Path(target).open("xb" if exclusive else "wb")
     ) as stream:
         stream.seek(0)
-        stream.write(bytes(_HEADER.size))
+        stream.write(bytes(header.size))
 
         def append(block: np.ndarray) -> None:
             data = np.asarray(block)
@@ -252,6 +255,15 @@ def writer(
                 raise ValueError("Unexpected output channels")
             if stream.tell() + len(data) * stride - 8 >= 2**32 - 1:
                 raise ValueError("Output exceeds the RIFF WAV size limit")
+            if floating:
+                if data.dtype.kind != "f":
+                    raise ValueError("Expected IEEE float samples")
+                with np.errstate(over="ignore"):
+                    samples = data.astype("<f4", copy=False)
+                if not np.isfinite(samples).all():
+                    raise ValueError("Expected finite float32 samples")
+                stream.write(samples.tobytes())
+                return
             if data.dtype.kind == "f" and np.isfinite(data).all():
                 # Match the original conversion through signed, full-scale int32.
                 data = np.clip(
@@ -265,24 +277,26 @@ def writer(
             stream.write(packed[:, 4 - width :].tobytes())
 
         yield append
-        size = stream.tell() - _HEADER.size
+        size = stream.tell() - header.size
         if size & 1:
             stream.write(b"\x00")
         end = stream.tell()
         stream.seek(0)
         stream.write(
-            _HEADER.pack(
+            header.pack(
                 b"RIFF",
                 end - 8,
                 b"WAVE",
                 b"fmt ",
-                16,
-                1,
+                18 if floating else 16,
+                3 if floating else 1,
                 channels,
                 samplerate,
                 samplerate * stride,
                 stride,
                 width * 8,
+                # Float WAV needs WAVEFORMATEX cbSize and fact frame count.
+                *((0, b"fact", 4, size // stride) if floating else ()),
                 b"data",
                 size,
             )

@@ -16,6 +16,7 @@ import numpy as np
 
 from audition import render
 from check_group import check
+from core.audio import working_divisor
 from review_plan import boundaries, decode, ownership
 from studio import audio_io
 
@@ -235,16 +236,21 @@ def selection(plan_path, snapshot_path):
     return spec, paths, names, choices
 
 
-def write_mic(source, target, spec):
+def write_mic(source, target, spec, *, floating=False):
     """Stream unchanged audio directly, rendering each closed edit interval once."""
     with (
         audio_io.reader(source) as src,
-        audio_io.writer(target, spec["rate"], src.channels, "PCM_24") as write,
+        audio_io.writer(
+            target, spec["rate"], src.channels, "FLOAT" if floating else "PCM_24"
+        ) as write,
     ):
 
         def copy_to(end):
             while src.tell() < end:
-                block = src.read(min(65536, end - src.tell()), dtype="int32")
+                block = src.read(
+                    min(65536, end - src.tell()),
+                    dtype="float32" if floating else "int32",
+                )
                 if not len(block):
                     raise ValueError("Truncated source")
                 write(block)
@@ -261,8 +267,12 @@ def write_mic(source, target, spec):
                 stop = min(len(src), j + size + radius)
                 src.seek(start)
                 x = src.read(stop - start, always_2d=True)
+                divisor = working_divisor(x) if floating else 1.0
+                if divisor != 1:
+                    x /= divisor
                 z = render(x, [[k - start, *args] for k, *args in group])
-                write(codes(z[anchor - start : j + size - start]) << 8)
+                moved = z[anchor - start : j + size - start]
+                write(moved * divisor if floating else codes(moved) << 8)
                 src.seek(j + size)
                 group = []
         if group:

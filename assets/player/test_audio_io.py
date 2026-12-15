@@ -91,6 +91,28 @@ class WaveIO(unittest.TestCase):
                     buf = fixture(x.tobytes(), tag=3, bits=bits, extended=extended)
                     np.testing.assert_array_equal(audio_io.read(buf)[0], x)
 
+    def test_float_writer_bit_exact(self):
+        samples = np.array(
+            [[-1.75, 1.25], [-0.0, 2**-125], [0.333333, 1.0]], dtype="<f4"
+        )
+        buf = io.BytesIO()
+        with audio_io.writer(buf, 48000, 2, "FLOAT") as append:
+            append(samples[:1])
+            append(samples[1:])
+        self.assertEqual(audio_io.info(buf).subtype, "FLOAT")
+        self.assertEqual(
+            struct.unpack_from("<4sII", buf.getvalue(), 38), (b"fact", 4, len(samples))
+        )
+        self.assertEqual(buf.getvalue()[58:], samples.tobytes())
+        self.assertEqual(
+            audio_io.read(buf, dtype="float32")[0].tobytes(), samples.tobytes()
+        )
+        for invalid in (np.inf, np.nan, 1e50):
+            with self.assertRaises(ValueError):
+                audio_io.write(
+                    io.BytesIO(), np.array([invalid]), 48000, subtype="FLOAT"
+                )
+
     def test_pcm_widths(self):
         for bits, raw in [
             (8, b"\x00\x80\xc0"),
@@ -165,6 +187,16 @@ class Interop(unittest.TestCase):
                         expected = sf.read(old, dtype="int32", always_2d=True)[0]
                         actual = audio_io.read(new, dtype="int32", always_2d=True)[0]
                         np.testing.assert_array_equal(expected, actual)
+
+    def test_float_wav_interop(self):
+        sf = import_module("soundfile")
+        buf = io.BytesIO()
+        samples = np.array([-1.5, 1.0, -0.0, 2**-40], dtype=np.float32)
+        audio_io.write(buf, samples, 48000, subtype="FLOAT")
+        buf.seek(0)
+        actual, rate = sf.read(buf, dtype="float32")
+        self.assertEqual(rate, 48000)
+        self.assertEqual(samples.tobytes(), actual.tobytes())
 
     def test_trusted_extra_formats(self):
         sf = import_module("soundfile")
