@@ -2,6 +2,7 @@
 # Run the packaged helper in a fresh home. Never write to the caller's profiles.
 set -euo pipefail
 res="$(cd "$1/Contents/Resources" && pwd)"
+codesign --verify --deep --strict "$1"
 home="$(mktemp -d /private/tmp/bktune-install.XXXXXXXX)"
 echo "$home"
 root="$home/Library/Application Support/BakTune"
@@ -42,4 +43,5 @@ test "$(cat "$root/Reviews/check")" = keep
 for config in "$home/.codex/config.toml" "$home/.claude.json" "$home/Library/Application Support/Claude/claude_desktop_config.json"; do
   if grep -q baktune "$config"; then exit 1; fi
 done
-echo "PASS: offline failure, retry, engine, demo, three profiles, update, removal, retention"
+codesign --verify --deep --strict "$1"
+echo "PASS: offline failure, retry, engine, demo, three profiles, update, removal, retention, bundle integrity"

@@ -6,7 +6,7 @@ root="$HOME/Library/Application Support/BakTune"
 if [[ -L "$root" ]]; then echo "Linked BakTune directory" >&2; exit 1; fi
 if [[ "$1" = --remove ]]; then
   cd "$resources/source"
-  exec "$resources/uv" run --no-config --offline --no-project --managed-python --python 3.12 python -Es tools/connect.py --remove
+  exec "$resources/uv" run --no-config --offline --no-project --managed-python --python 3.12 python -EsB tools/connect.py --remove
 fi
 if [[ "$1" = --update && ! -f "$root/active" ]]; then echo "먼저 박튠을 설치하세요." >&2; exit 1; fi
 if [[ "$1" = --engine ]]; then
