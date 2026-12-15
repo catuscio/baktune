@@ -1,0 +1,45 @@
+#!/bin/bash
+# Run the packaged helper in a fresh home. Never write to the caller's profiles.
+set -euo pipefail
+res="$(cd "$1/Contents/Resources" && pwd)"
+home="$(mktemp -d /private/tmp/bktune-install.XXXXXXXX)"
+echo "$home"
+root="$home/Library/Application Support/BakTune"
+song="$home/테스트 곡"
+mkdir -p "$song" "$root/Reviews"
+echo keep > "$root/Reviews/check"
+setup() {
+  env -i HOME="$home" PATH=/usr/bin:/bin LANG=en_US.UTF-8 UV_OFFLINE="$offline" \
+    /bin/bash "$res/setup.sh" "$@" >>"$home/log" 2>&1
+}
+offline=1
+if setup --engine; then exit 1; fi
+test ! -e "$root/active"
+test -z "$(find "$root" -name 'runtime.*' -print -quit)"
+offline=0
+setup --engine
+test -x "$root/launch"
+test ! -e "$home/.codex/config.toml"
+du -sh "$root" "$home/.local/share/uv"
+offline=1
+setup --demo codex desktop claude
+test ! -s "$root/folder.txt"
+setup "$song" codex desktop claude
+old="$(cat "$root/active")"
+test -f "$old/scripts/desktop_worker.py"
+test "$(cat "$root/folder.txt")" = "$song"
+setup --update
+test ! -e "$old"
+test "$(cat "$root/folder.txt")" = "$song"
+for config in "$home/.codex/config.toml" "$home/.claude.json" "$home/Library/Application Support/Claude/claude_desktop_config.json"; do
+  grep -q baktune "$config"
+done
+setup --remove
+test ! -e "$root/active"
+test ! -e "$root/launch"
+test -d "$song"
+test "$(cat "$root/Reviews/check")" = keep
+for config in "$home/.codex/config.toml" "$home/.claude.json" "$home/Library/Application Support/Claude/claude_desktop_config.json"; do
+  if grep -q baktune "$config"; then exit 1; fi
+done
+echo "PASS: offline failure, retry, engine, demo, three profiles, update, removal, retention"

@@ -1,0 +1,52 @@
+#!/bin/bash
+# Package the two apps together. No Apple submission unless explicitly requested.
+set -euo pipefail
+if [[ $# -lt 1 || $# -gt 2 || ( $# == 2 && "$2" != --notarize ) ]]; then
+  echo "Usage: tools/mac/release.sh /path/to/BakTune.app [--notarize]" >&2
+  exit 2
+fi
+src="$(cd "$1" && pwd)"
+test -x "$src/Contents/MacOS/BakTune"
+codesign --verify --deep --strict "$src"
+cd "$(dirname "$0")/../.."
+if [[ $# == 2 ]]; then
+  : "${BAKTUNE_SIGN_ID:?Developer ID Application identity required}"
+  : "${BAKTUNE_NOTARY_PROFILE:?Keychain profile required}"
+  [[ "$BAKTUNE_SIGN_ID" == "Developer ID Application: "* ]]
+  security find-identity -v -p codesigning | grep -Fq "\"$BAKTUNE_SIGN_ID\""
+  xcrun --find notarytool >/dev/null
+fi
+helper="$(tools/mac/build.sh | tail -1)/BakTune.app"
+out="$(mktemp -d "$PWD/../BakTune-release.XXXXXXXX")"
+bundle="$out/BakTune"
+app="$bundle/BakTune.app"
+connect="$bundle/BakTune Connect.app"
+mkdir "$bundle"
+ditto "$src" "$app"
+ditto "$helper" "$connect"
+for folder in scripts assets; do
+  diff -qr "$app/Contents/Resources/$folder" "$connect/Contents/Resources/source/$folder"
+done
+archive=BakTune-preview-arm64.zip
+if [[ $# == 2 ]]; then
+  for binary in "$connect/Contents/Resources/uv" "$connect" "$app"; do
+    codesign --force --options runtime --timestamp --sign "$BAKTUNE_SIGN_ID" "$binary"
+  done
+  ditto -c -k --keepParent "$bundle" "$out/submission.zip"
+  xcrun notarytool submit "$out/submission.zip" --keychain-profile "$BAKTUNE_NOTARY_PROFILE" \
+    --wait --output-format json > "$out/submission.json"
+  test "$(plutil -extract status raw "$out/submission.json")" = Accepted
+  for target in "$app" "$connect"; do
+    xcrun stapler staple "$target"
+    xcrun stapler validate "$target"
+    spctl --assess --type execute "$target"
+  done
+  archive=BakTune-arm64.zip
+fi
+for target in "$app" "$connect"; do
+  codesign --verify --deep --strict "$target"
+done
+cd "$out"
+ditto -c -k --keepParent BakTune "$archive"
+shasum -a 256 "$archive" > SHA256SUMS
+echo "$out"
