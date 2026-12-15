@@ -10,7 +10,7 @@
 
 [데모 체험](#데모-체험) · [AI 연결](docs/local-mcp.md) · [내 녹음으로 시작하기](#내-녹음으로-시작하기) · [플레이어 사용법](assets/player/STUDIO.md)
 
-[Mac 화면 17장](screenshots/README.md)
+[Mac 화면 18장](screenshots/README.md)
 
 </div>
 

@@ -1,10 +1,10 @@
 # BakTune for Mac · 박튠 화면 둘러보기
 
-합성 예제 **Paper Lanterns**로 촬영한 Mac 시험판 화면입니다. 이미지 제목을 누르면 원본이 열립니다.
+Astryx를 적용한 Mac 시험판입니다. 녹음과 파형은 합성 예제 **Paper Lanterns**를 사용했습니다. 이미지 제목을 누르면 원본이 열립니다.
 
 These Mac preview screenshots use the synthetic song **Paper Lanterns**. Tap a title to open the full image.
 
-[작업 시작](#part-1) · [연결과 관리](#part-2) · [비교 청취](#part-3) · [승인과 출력](#part-4)
+[작업 시작](#part-1) · [연결과 관리](#part-2) · [비교 청취](#part-3) · [승인과 출력](#part-4) · [설치와 업데이트](#part-5)
 
 <a id="part-1"></a>
 
@@ -89,3 +89,11 @@ These Mac preview screenshots use the synthetic song **Paper Lanterns**. Tap a t
 ### [17 · 라이트 모드와 최근 작업 · Light mode and recent sessions](17-light-mode-and-recent-sessions.png)
 
 ![라이트 모드와 최근 작업 · Light mode and recent sessions](17-light-mode-and-recent-sessions.png)
+
+<a id="part-5"></a>
+
+## 설치와 업데이트 · Setup and updates
+
+### [18 · 박튠 연결 설정 · BakTune Connect](18-connect.png)
+
+![박튠 연결 설정 · BakTune Connect](18-connect.png)
