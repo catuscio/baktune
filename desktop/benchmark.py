@@ -14,6 +14,56 @@ from demo import make_demo
 from prepare import prepare
 
 
+def project_run(root, tracks):
+    from projects import dispatch
+
+    folder = str(root)
+    project = root / "Test.baktune"
+    names = {name: role for role, files in tracks.items() for name in files}
+
+    def call(action, **kw):
+        start = time.monotonic()
+        result = dispatch({"action": action, "project": str(project), **kw})
+        print(action, round(time.monotonic() - start, 4), result.get("cached", ""))
+        return result
+
+    files = call("scan", folder=folder)["tracks"]
+    roles = {t["id"]: names[t["name"]] for t in files if t["name"] in names}
+    assert len(roles) == 16
+    state = call(
+        "create",
+        folder=folder,
+        bpm=120,
+        roles={t["id"]: roles.get(t["id"], "skip") for t in files},
+        microphones=list(roles),
+    )
+    assert not call("analyze")["cached"]
+    assert call("analyze")["cached"]
+
+    def size():
+        return sum(p.stat().st_size for p in project.rglob("*") if p.is_file())
+
+    initial = size()
+    start = time.monotonic()
+    revision = state["revision"]
+    for i in range(10):
+        view = call(
+            "song_prepare",
+            revision=revision,
+            sections=[{"first": 1, "last": 1, "bar": 1, "beat": 4, "ms": -(i + 1)}],
+        )
+        revision = view["projectRevision"]
+    print(
+        "ten desktop edits",
+        round(time.monotonic() - start, 3),
+        "s",
+        size() - initial,
+        "bytes",
+        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        "peak RSS",
+    )
+
+
 def run(root):
     make_demo(root / "seed")
     inputs = sorted((root / "seed/raw").glob("*.wav"))
@@ -36,6 +86,9 @@ def run(root):
     config = root / "input.json"
     config.write_text(json.dumps({"bpm": 120, "downbeat_sec": 0, "tracks": tracks}))
     print("WAV bytes", sum(p.stat().st_size for p in root.glob("*.wav")))
+    if "--projects" in sys.argv:
+        project_run(root, tracks)
+        return
     for i in range(2):
         start = time.monotonic()
         analyze(config, root / f"analysis{i}")
@@ -82,4 +135,8 @@ def run(root):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        run(Path(tmp))
+        if "--projects" in sys.argv:
+            import os
+
+            os.environ["HOME"] = tmp
+        run(Path(tmp).resolve())

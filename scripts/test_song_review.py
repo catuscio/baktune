@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import delivery
 from demo import make_demo
@@ -74,6 +75,27 @@ class SongReview(unittest.TestCase):
         return self.call(
             "song_export", review=view["review"], revision=view["revision"], **args
         )
+
+    def test_preview_reuses_only_unchanged_sources(self):
+        import prepare
+        import projects
+
+        with (
+            patch.object(projects, "_sha", wraps=projects._sha) as hashes,
+            patch.object(prepare, "sha", side_effect=AssertionError("redundant scan")),
+        ):
+            self.state["revision"] = self.prepare()["projectRevision"]
+            self.sections[0]["ms"] = -21
+            self.state["revision"] = self.prepare()["projectRevision"]
+            hashes.assert_not_called()
+        source = Path(self.tracks[0]["path"])
+        with source.open("r+b") as f:
+            f.seek(-2, 2)
+            sample = f.read(1)[0]
+            f.seek(-1, 1)
+            f.write(bytes([sample ^ 1]))
+        with self.assertRaises(ValueError):
+            self.prepare()
 
     def test_export(self):
         view = self.prepare()

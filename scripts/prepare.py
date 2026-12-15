@@ -14,7 +14,9 @@ from delivery import dry_hash, mono_info, safe_names, sha
 from studio import StudioProject, audio_io, render, write_section
 
 
-def prepare(config, dest, *, synthetic=False):
+def prepare(config, dest, *, synthetic=False, source_digest=None):
+    # Desktop may supply a process-local verifier. CLI input cannot set it.
+    digest = source_digest or sha
     config, dest = Path(config), Path(dest)
     if dest.exists() or dest.is_symlink():
         raise FileExistsError(dest)
@@ -41,7 +43,7 @@ def prepare(config, dest, *, synthetic=False):
         m = audio_io.info(path)
         if m.samplerate != rate or m.frames != frames or m.channels not in (1, 2):
             raise ValueError("Unaligned tracks")
-        h = sha(path)
+        h = digest(path)
         if row.get("sha256", h) != h:
             raise ValueError("Input digest changed")
         row.update(file=os.path.relpath(path, dest.resolve()), sha256=h)
@@ -160,7 +162,7 @@ def prepare(config, dest, *, synthetic=False):
         )
         cfg["studio"] = "studio"
         (root / "plan.json").write_text(json.dumps(cfg, indent=2, allow_nan=False))
-        if any(sha(p) != r["sha256"] for p, r in zip(paths, all_rows, strict=True)):
+        if any(digest(p) != r["sha256"] for p, r in zip(paths, all_rows, strict=True)):
             raise ValueError("Source changed while preparing")
         dest.mkdir()
         (root / "plan.json").rename(dest / "plan.json")

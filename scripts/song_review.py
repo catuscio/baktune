@@ -349,7 +349,17 @@ def _prepare(req, root, state):
         _write(request, cfg)
         staged = versions / (".prepare-" + uuid4().hex)
         try:
-            prepare(request, staged)
+            expected = {Path(t["path"]): t["sha256"] for t in state["tracks"]}
+
+            def verify(path):
+                digest = expected.get(path)
+                _require(
+                    digest and projects._matches(path, digest, req.get("job"), True),
+                    "원본 파일이 변경됐어요.",
+                )
+                return digest
+
+            prepare(request, staged, source_digest=verify)
             checks = _hashes(root, staged / "studio", len(cfg["sections"]))
             proof = {}
             for section in checks["data"]:
@@ -693,7 +703,9 @@ def dispatch(req):
     root = Path(req["project"]).resolve(strict=True)
     with projects.lock(root):
         state = projects.open_project(
-            root, job=req.get("job"), quick=action in {"song_data", "song_save"}
+            root,
+            job=req.get("job"),
+            quick=action in {"song_data", "song_save", "song_prepare"},
         )
         if action == "song_prepare":
             review, state = _prepare(req, root, state)

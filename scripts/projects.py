@@ -310,7 +310,7 @@ def _matches(source, expected, job, quick):
     key = (str(source), expected)
     if quick and fingerprints.get(key) == identity:
         return True
-    if _sha(source, job) != expected:
+    if _sha(source, job) != expected or _fingerprint(source) != identity:
         return False
     if len(fingerprints) > 1024:
         fingerprints.clear()

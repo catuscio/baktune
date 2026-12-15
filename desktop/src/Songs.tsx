@@ -274,7 +274,12 @@ export function Songs({ active, show, locale, t }: Props) {
           job,
           token: shared,
         });
-        const p = await api("open", { project: path });
+        const p = {
+          ...project!,
+          revision: r.projectRevision,
+          versions: r.versions,
+          current: r.review,
+        };
         setProject(p);
         setReview(r);
         saveList(p, r);
