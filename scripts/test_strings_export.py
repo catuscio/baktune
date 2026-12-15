@@ -77,6 +77,16 @@ class IsolatedTests(unittest.TestCase):
         self.snapshot.write_text(json.dumps(self.state))
         export(self.manifest, self.studio, self.snapshot, self.dest)
 
+    def test_missing_managed_lock(self):
+        self.prepare()
+        self.snapshot = (
+            self.dest.parent / "song.baktune" / "decisions" / "snapshot.json"
+        )
+        self.snapshot.parent.mkdir(parents=True)
+        with self.assertRaises(FileNotFoundError):
+            self.export()
+        self.assertFalse(self.dest.exists())
+
     def test_staged_mutation(self):
         self.prepare()
 

@@ -8,7 +8,15 @@ from pathlib import Path
 
 import numpy as np
 
-from delivery import _stamp, codes, dry_hash, publish_directory, sha, write_mic
+from delivery import (
+    _stamp,
+    codes,
+    dry_hash,
+    publication_lock,
+    publish_directory,
+    sha,
+    write_mic,
+)
 from review_plan import decode
 from strings_review import review
 from studio import audio_io
@@ -251,14 +259,17 @@ def export(manifest, studio, snapshot, dest, *, expected=None):
         stamps[record] = _stamp(record)
         if any(sha(p) != h for p, h in [*source_hashes.items(), *pinned.items()]):
             raise ValueError("Source, manifest or decisions changed during export")
-        _choices(spec, studio, fresh, state)
-        _fresh(dest)
-        if set(output.iterdir()) != set(stamps) or any(
-            t.is_symlink() or t.stat().st_nlink != 1 or _stamp(t) != stamp
-            for t, stamp in stamps.items()
-        ):
-            raise ValueError("Staged export changed during verification")
-        publish_directory(output, dest)
+        with publication_lock(snapshot):
+            if any(sha(p) != h for p, h in pinned.items()):
+                raise ValueError("Settings or decisions changed before publication")
+            _choices(spec, studio, fresh, state)
+            _fresh(dest)
+            if set(output.iterdir()) != set(stamps) or any(
+                t.is_symlink() or t.stat().st_nlink != 1 or _stamp(t) != stamp
+                for t, stamp in stamps.items()
+            ):
+                raise ValueError("Staged export changed during verification")
+            publish_directory(output, dest)
 
 
 def main():
