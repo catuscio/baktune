@@ -97,3 +97,9 @@ These Mac preview screenshots use the synthetic song **Paper Lanterns**. Tap a t
 ### [18 · 박튠 연결 설정 · BakTune Connect](18-connect.png)
 
 ![박튠 연결 설정 · BakTune Connect](18-connect.png)
+
+## 기타와 베이스 · Guitar and bass
+
+### [19 · 승인본 내보내기 · Export approved comparisons](19-strings-export.png)
+
+![기타와 베이스 승인본 내보내기 · Guitar and bass export](19-strings-export.png)
