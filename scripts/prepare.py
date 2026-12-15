@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from audition import render as apply_map
+from core.join_review import attacks, risks
 from delivery import dry_hash, mono_info, safe_names, sha
 from studio import StudioProject, audio_io, render, write_section
 
@@ -112,6 +113,8 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
             layers = []
             hashes = {}
             cuts = {}
+            hits = attacks(x, rate, bpm)
+            alternatives = {}
             for key, edits in options.items():
                 if not re.fullmatch("[A-Z]", key) or any(
                     len(e) != 4 or any(type(t) is not int for t in e[:3]) for e in edits
@@ -123,6 +126,14 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
                     [j / rate, size / rate, d * 1000 / rate, curve]
                     for j, d, size, curve in edits
                 ]
+                if edits:
+                    warnings = risks(x, z, hits, edits, rate, bpm)
+                    if warnings or key != "B":
+                        alternatives[key] = {
+                            "cuts": cuts[key],
+                            "review": bool(warnings),
+                            "warnings": warnings,
+                        }
                 layers.append((key, row.get("labels", {}).get(key, key), z @ matrix))
             backing = []
             for k, part in enumerate(parts):
@@ -147,9 +158,7 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
                 "desc": row.get("desc", ""),
                 "originSec": start / rate,
                 "localCuts": cuts["B"],
-                "alternatives": {
-                    k: {"cuts": v} for k, v in cuts.items() if k not in ("A", "B")
-                },
+                "alternatives": alternatives,
             }
             for field in ("cues", "loopWindow", "active"):
                 if field in row:

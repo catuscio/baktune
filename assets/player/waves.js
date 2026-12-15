@@ -239,7 +239,6 @@ const scope = (() => {
       if (note?.release != null) add((ko ? "길이 추정 " : "Duration est. ") + Math.round((note.release - note.sample) * 1000 / rate) + " ms");
       if (note?.gap_ms != null) add((ko ? "쉼 " : "Gap ") + note.gap_ms + " ms");
       if (note?.delta != null) add(evidence.reference + " · A " + signed(note.delta) + " ms");
-      if (alternatives[comparison()]?.review) add(ko ? "접합부 청취 필요" : "Check joins", "amber");
     }
     add(
       (r.roll != null ? tr("From downbeat") : tr("From grid")) +

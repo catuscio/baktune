@@ -210,6 +210,15 @@ async function init() {
     throw Error("Invalid section");
   const backing = tracks.filter((t) => !t.version);
   const alternatives = info.alternatives || {};
+  function joinWarning(id) {
+    const alt = alternatives[id];
+    if (!alt?.review) return "";
+    const labels = ko
+      ? { attack: "타격과 페이드 겹침", repeat: "타격 중복", skip: "타격 누락", spacing: "좁은 타격 간격", tail: "잔향 감소" }
+      : { attack: "Attack in fade", repeat: "Repeated hit", skip: "Missing hit", spacing: "Close hits", tail: "Tail dip" };
+    const cues = (alt.warnings || []).map(key => labels[key]).filter(Boolean);
+    return [ko ? "접합부 청취 권장" : "Check joins", ...cues].join(" · ");
+  }
   const variants = playable.filter((k) => !["A", "B", "C"].includes(k));
   const bytes = (v) => {
     const binary = atob(v),
@@ -603,7 +612,8 @@ async function init() {
         tag.textContent = "⚠";
         t.el.append(tag);
       }
-      t.el.title = id + " " + label + (alternatives[id]?.review ? (ko ? " · 접합부 확인" : " · Check joins") : "");
+      t.el.title = [id + " " + label, joinWarning(id)].filter(Boolean).join(" · ");
+      if (alternatives[id]?.review) t.el.setAttribute("aria-label", t.el.title);
     }
   for (const [i, t] of parts.entries()) {
     t.on = t.defaultOn;
@@ -671,6 +681,9 @@ async function init() {
         ? "invB"
         : version;
     for (const el of $("#focus").children) el.classList.toggle("on", mode === el.id);
+    const warning = joinWarning(version);
+    $("#joinWarning").textContent = warning;
+    $("#joinWarning").hidden = !warning;
     const silent = vox && !vocals.some((t) => t.on);
     $("#monitor").textContent = [
       mode === "kit"

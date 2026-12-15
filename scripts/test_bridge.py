@@ -68,7 +68,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     exchange({"action": "inbox"}, home)["reply"]["sections"], [row]
                 )
-                for token, move in [("one", 100), ("old", 12)]:
+                for token, move in [("one", 0), ("old", 12)]:
                     self.assertTrue(
                         (
                             await session.call_tool(
