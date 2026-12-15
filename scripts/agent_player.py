@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import subprocess
+import tempfile
 import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -75,4 +76,7 @@ def register_player(server: "FastMCP", home: Path, root: Path | None = None):
             raise RuntimeError(
                 "Player did not confirm readiness. Check the selected folder for WAV files and the plugin installation."
             )
+        with tempfile.NamedTemporaryFile(dir=home, delete=False) as signal:
+            signal.write(os.fsencode(runtime))
+        Path(signal.name).replace(home / "player-ready")
         return {"opened": True, "mode": "folder" if root else "demo"}

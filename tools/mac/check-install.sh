@@ -36,9 +36,13 @@ du -sh "$root" "$home/.local/share/uv"
 offline=1
 setup --demo codex desktop claude
 test ! -s "$root/folder.txt"
+test ! -e "$root/player-ready"
 python3 "$(dirname "$0")/check-player.py" "$home"
+cmp "$root/active" "$root/player-ready"
 setup "$song" codex desktop claude
+test ! -e "$root/player-ready"
 python3 "$(dirname "$0")/check-player.py" "$home"
+cmp "$root/active" "$root/player-ready"
 old="$(cat "$root/active")"
 test -f "$old/scripts/desktop_worker.py"
 test "$(cat "$root/folder.txt")" = "$song"

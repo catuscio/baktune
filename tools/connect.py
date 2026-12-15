@@ -113,7 +113,7 @@ def configure(home, folder, clients, *, remove=False):
         skills(home, root, clients, remove, write)
     if remove:
         apply_settings(pending)
-        for name in ("launch", "folder.txt", "active"):
+        for name in ("launch", "folder.txt", "active", "player-ready"):
             path = root / name
             if path.is_file() and not path.is_symlink():
                 retire(home, path)
@@ -130,6 +130,7 @@ def configure(home, folder, clients, *, remove=False):
             raise ValueError(f"Linked installation setting: {name}")
         pending[path] = (path.read_bytes() if path.exists() else None, content)
     apply_settings(pending)
+    (root / "player-ready").unlink(missing_ok=True)
     if __name__ == "__main__":
         retire_runtimes(home, root, release)
 
