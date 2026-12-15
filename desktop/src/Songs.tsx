@@ -317,6 +317,7 @@ export function Songs({ active, show, locale, t }: Props) {
     );
   const stored = (action = "storage", args: Obj = {}) =>
     run(t("용량 확인 중", "Checking storage"), async () => {
+      select("storage");
       if (action !== "storage") await api(action, { ...args, project: path });
       setStorage(await api("storage", { project: path }));
       select("storage");
@@ -330,6 +331,9 @@ export function Songs({ active, show, locale, t }: Props) {
         name: project!.name,
         bpm: project!.bpm,
         revision: project!.revision,
+        reference: project!.tracks.find(
+          (x: Track) => x.id === project!.reference,
+        )?.name,
         tracks: project!.tracks.map((x: Track) => ({
           name: x.name,
           role: x.role,
@@ -473,7 +477,7 @@ export function Songs({ active, show, locale, t }: Props) {
               <select value={ref} onChange={(e) => setRef(e.target.value)}>
                 <option value="">{t("박자 눈금", "Grid")}</option>
                 {tracks
-                  .filter((x) => x.role !== "skip")
+                  .filter((x) => ["lead", "rhythm", "bass"].includes(x.role))
                   .map((x) => (
                     <option key={x.id} value={x.id}>
                       {x.name}
@@ -530,7 +534,11 @@ export function Songs({ active, show, locale, t }: Props) {
                     ["skip", "rhythm", "lead", "bass", "vocal"].includes(role)
                   )
                     setMics(mics.filter((i) => i !== x.id));
-                  if (role === "skip" && ref === x.id) setRef("");
+                  if (
+                    !["lead", "rhythm", "bass"].includes(role) &&
+                    ref === x.id
+                  )
+                    setRef("");
                 }}
               >
                 {Object.entries(roles).map(([id, name]) => (
@@ -799,6 +807,12 @@ export function Songs({ active, show, locale, t }: Props) {
               ))}
             </>
           )}
+          {tab === "storage" &&
+            !storage &&
+            !busy &&
+            btn(t("기본 캐시 위치 복원", "Reset cache location"), () =>
+              stored("cache_location", { folder: null }),
+            )}
           {tab === "storage" && storage && (
             <>
               <p>

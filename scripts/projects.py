@@ -512,8 +512,18 @@ def _relink(req):
 def _analysis_tracks(state):
     groups = {}
     signatures = {}
+    reference_role = next(
+        (t["role"] for t in state["tracks"] if t["id"] == state["reference"]), None
+    )
     for t in sorted(state["tracks"], key=lambda item: item["id"] != state["reference"]):
         role = t["role"]
+        # A louder double must never replace a musician's chosen reference.
+        if (
+            role == reference_role
+            and role in ("lead", "rhythm", "bass")
+            and t["id"] != state["reference"]
+        ):
+            continue
         if role not in ROLES - {"vocal", "other", "skip"}:
             continue
         if t["id"] not in state["microphones"] and role not in (

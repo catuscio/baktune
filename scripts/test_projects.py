@@ -45,6 +45,15 @@ class Projects(unittest.TestCase):
             "reference": self.tracks[2]["id"],
         }
 
+    def test_reference_ignores_other_performances(self):
+        original = self.tracks[2]["path"]
+        shutil.copyfile(original, self.folder / "04 rhythm.wav")
+        state = p.dispatch(self.req)
+        self.assertEqual(len(state["tracks"]), 4)
+        self.assertEqual(p._analysis_tracks(state)[0]["rhythm"], [original])
+        state["reference"] = None
+        self.assertEqual(len(p._analysis_tracks(state)[0]["rhythm"]), 2)
+
     def test_roles_and_input_safety(self):
         source = Path(self.tracks[0]["path"])
         (self.folder / "link.wav").symlink_to(source)
