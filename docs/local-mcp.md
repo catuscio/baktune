@@ -1,23 +1,23 @@
-# Connect a local AI assistant
+# BakTune agent plugin
 
-In the paired Mac preview, **BakTune** is the player and **BakTune Connect** is the installer. Use **AI 없이 오디오 엔진 준비** to prepare the engine without adding clients. Existing settings are retained. For validation and experimental clients see [the distribution checklist](distribution.ko.md).
+[Install for Mac](free-preview.md) · [한국어](free-preview.ko.md)
 
-## Desktop example only
+BakTune.app configures Codex, Claude Code or Claude Desktop. The paired player opens through the installed MCP tool `open_player`. In example mode only `open_player` and the read-only `demo_decisions` are available. All configured clients share one scope. Switching to the example disables access to the recording folder for new sessions. Restart every client after a change.
 
-In the connection helper, choose **예제 선택만 AI에 연결** and select the client. This switches every existing BakTune connection to a single read-only tool without a recording folder. Restart clients and ask for `demo_decisions` after choosing takes in the Tauri player. The browser demo is a different session. With an existing recording folder, use **이 버전으로 업데이트** to keep that folder and add the same tool. See [Mac verification](p0-verification.ko.md).
+## Small, precise requests
 
-## Mac setup (Apple silicon preview)
+1. Call `inventory(compact=true)`. Each row contains an @ID, relative filename and format index. Formats contain sample rate, frames, channels and encoding. A null index means unreadable. Use the returned next offset only when needed. The default page is 32 rows. Legacy `inventory()` still returns every file.
+2. Confirm roles and resolve the selected IDs using `inventory(check=[...])`. IDs depend on local path and file metadata. A change requires refreshing the inventory. They are shortcuts, not proof of audio integrity.
+3. Call `screen_drums` once with confirmed tracks. Pass the result ID to `drum_hits(id,first,last)` in the same session to page through the relevant bars without running analysis again. Offsets use milliseconds. The default page is 24 hits.
+4. Use `review_drums` or `strings` for a listening link. To work in a native project, call `open_player`, ask the musician to confirm and share it, then use `current_project` and `propose_sections`. A listening link and a native project have separate choices. The agent cannot approve.
 
-1. Quit the clients you want to configure. Open BakTune Connect (called BakTune.app when built by tools/mac/build.sh alone). This preview has an ad hoc signature and no Apple notarization. macOS may block a downloaded copy.
-2. Select **설치 또는 녹음 폴더 변경** (install or change folder). Choose Codex, Claude Desktop or Claude Code. Pick a dedicated song folder containing aligned WAV exports. Every configured BakTune client shares this folder, including its subdirectories. Run setup again to change it. The first install uses the bundled uv to download Python 3.12 and locked dependencies.
-3. Restart the client. Ask “Use BakTune to list my WAVs. Wait for me to confirm the track roles.” Try “Open the synthetic demo” before a real review. If the client supports prompts, request the workflow for band, drums, guitar or bass.
-4. Confirm BPM, origin, grouping and the reference. Ask for analysis first. For example, “Compare the bass with kick in bars 37–38 at 72 BPM. Leave anticipations alone.” Then ask for a preview and open its loopback link on the same Mac. Export decisions before closing the assistant.
+For CLI equivalents, use `./baktune tracks SONG`, `./baktune tracks SONG --check @ID` and `./baktune hits REPORT 61 62`. REPORT is the local analysis directory with hits.csv.
 
 The installer adds a local stdio entry to the selected client files. Existing skill directories are skipped. [Codex](https://developers.openai.com/codex/mcp/) uses ~/.codex/config.toml and ~/.agents/skills. Claude Code uses ~/.claude.json and ~/.claude/skills. [Claude Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) uses ~/Library/Application Support/Claude/claude_desktop_config.json. Test each client after setup. ChatGPT Desktop and hosted web clients have no dedicated installer integration here.
 
 ## Update or disconnect on macOS
 
-Quit all connected clients first. Open the new copy of BakTune Connect.
+Quit all connected clients first. Open the new copy of BakTune.
 
 - **이 버전으로 업데이트** uses the version bundled in this app. It keeps the shared folder and client settings. Choose the install option instead if the original folder moved. Setup tracks the files of the skills it installs and preserves changed or independently installed copies, including skills from older installers without a receipt.
 - **박튠 연결 및 설치 파일 제거** disconnects all three supported clients and moves managed skills, launch files and recognized runtimes to the Trash. It needs the managed Python installation. A customized server entry can prevent removal. Remove that entry manually and retry. Move the installer app itself to the Trash when finished.
@@ -26,14 +26,16 @@ Quit all connected clients first. Open the new copy of BakTune Connect.
 
 ## Developers
 
-Build on Apple silicon with Xcode command line tools and Homebrew uv using `tools/mac/build.sh`. Stage any new source files first. The script packages Git-listed working files, produces an app, ZIP and SHA-256 checksum in a new sibling directory. Set UV_ROOT to a distribution with bin/uv and both license files if needed.
+Build on Apple silicon with Xcode command line tools and Homebrew uv using `tools/mac/free-preview.sh` from a clean main branch. Commit any new source files first. The script packages Git-listed working files, produces an app, ZIP and SHA-256 checksum in a new sibling directory. Set UV_ROOT to a distribution with bin/uv and both license files if needed.
 
 For a manual stdio connection use the absolute path to `./baktune` as command with arguments `["mcp","--root","/absolute/song/path"]`. Python and uv must be on the client's PATH. Use a dedicated folder. The server accepts relative WAV paths and excludes hidden files and symlinks. Each call creates its own output under the Reviews directory or the explicit --output path. Local playback stops on server exit or after eight hours idle. Anyone with local access to the port can load the preview. Audio processing stays local. Filenames, measurements and tool results can reach the AI provider.
 
 | Tool | Scope |
 | --- | --- |
 | demo_decisions | Read desktop example choices and revisit flags |
-| inventory | WAV metadata |
+| inventory | WAV metadata or compact IDs and preflight |
+| drum_hits | Cached drum measurements for selected bars |
+| open_player | Installed Mac plugin only, no caller-supplied paths |
 | current_project | Read the currently shared desktop summary |
 | propose_sections | Propose bar ranges for the shared project |
 | request_cancel | Request cancellation of the linked job |

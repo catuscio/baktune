@@ -4,15 +4,15 @@
 
 # BakTune
 
-**Fine-tune drums, guitar and bass with AI. Hear every edit in the mix.**
+**An AI agent plugin for drums, guitar and bass. Hear timing edits in the mix.**
 
-[![Preview 1](https://img.shields.io/badge/preview-0.1.0-blue?style=flat-square)](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.1)
+[![Preview 2](https://img.shields.io/badge/preview-0.1.0%20p2-blue?style=flat-square)](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.2)
 ![Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-22262B?style=flat-square&logo=apple)
 [![MCP](https://img.shields.io/badge/AI-MCP-52659B?style=flat-square)](docs/local-mcp.md)
 
-[**Download for Mac**](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.1) · [**Installation guide**](docs/free-preview.md) · [Screenshots](screenshots/README.md) · [한국어](README.ko.md)
+[**Download for Mac**](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.2) · [**Installation guide**](docs/free-preview.md) · [Screenshots](screenshots/README.md) · [한국어](README.ko.md)
 
-Free preview · Not notarized by Apple.
+Requires Codex, Claude Desktop or Claude Code · Free preview · Not notarized by Apple.
 
 [![BakTune comparing the original snare with a 13 ms shift in take C](screenshots/hero-en.jpg)](docs/free-preview.md#demo)
 
@@ -36,7 +36,7 @@ Loop the phrase and switch takes without losing your place. If the original feel
 | [Guitar](docs/free-preview.md#strings) | “These are separate doubles. Keep the bends intact.” | Compare one note or a phrase in each performance. |
 | [Bass](docs/free-preview.md#strings) | “Check the unison hits with the kick. Keep the pickups.” | Compare against a reference and export the approved performance. |
 
-Guitar and bass editing is experimental and supports fixed-tempo 4/4 songs.
+Compare, approve and export guitar and bass as PCM24 or float32 WAVs in fixed-tempo 4/4. Verify [detected notes](docs/strings-evaluation.md) by ear.
 
 ## Your recordings and AI
 
