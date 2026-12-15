@@ -102,6 +102,11 @@
     await log(
       "ready " + frame.contentWindow.location + " " + el("#ab").innerText,
     );
+    if (
+      frame.contentDocument.documentElement.dataset.theme !==
+      document.documentElement.dataset.theme
+    )
+      throw Error("Player theme differs from session");
     if (home) {
       hit("#C");
       hit("#done");
@@ -158,6 +163,9 @@
           finalFrame.contentDocument.querySelector("#play") &&
           window.songHost.player.mode === "final",
       );
+      for (const id of ["review", "ab", "wipe", "stack", "audition", "records"])
+        if (!finalFrame.contentDocument.getElementById(id)?.hidden)
+          throw Error("Editing control on final playback: " + id);
       const { review, delivery: out } = await call("song_open");
       const data = await call("song_data", {
         review,
@@ -189,16 +197,104 @@
       }
     } else if (state.revision === 0) {
       const w = frame.contentWindow;
+      const keydown = (selector, key, options = {}) =>
+        el(selector).dispatchEvent(
+          new w.KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+            ...options,
+          }),
+        );
+      const pressed = (selector, expected) => {
+        if (el(selector).getAttribute("aria-pressed") !== String(expected))
+          throw Error(selector + " expected " + expected);
+      };
       el("#A").focus();
-      el("#A").dispatchEvent(
-        new w.KeyboardEvent("keydown", {
-          code: "KeyC",
-          key: "c",
-          bubbles: true,
-        }),
-      );
+      keydown("#A", "c", { code: "KeyC" });
       if (!el("#audition").textContent.includes("C")) throw Error("keyboard");
-      if (window.bakHost.read(1)) throw Error("audition changed approval");
+      for (const [version, shift] of [
+        ["B", 26],
+        ["C", 13],
+      ]) {
+        hit("#" + version);
+        if (
+          !el("#legend .edited").textContent.includes(
+            version + " · -" + shift + " ms",
+          ) ||
+          !el("#hit").textContent.includes("A → " + version) ||
+          !el("#hit .edited").textContent.includes(shift + " ms")
+        )
+          throw Error("Inspector and waveform mismatch " + version);
+      }
+      hit("#menu");
+      if (
+        !el("#sections").open ||
+        el("nav [aria-current=page]")?.getAttribute("href") !== "?1"
+      )
+        throw Error("Current section");
+      keydown("nav .on", "a", { code: "KeyA" });
+      if (!el("#audition").textContent.includes("C"))
+        throw Error("Modal shortcut leaked");
+      hit("#sections button");
+      await until(() => el("#menu").getAttribute("aria-expanded") === "false");
+      keydown("#menu", "?");
+      if (!el("#guide").open) throw Error("Help shortcut");
+      hit("#guide button");
+      hit("#wipe");
+      if (el("#blade").hidden) throw Error("Swipe missing");
+      for (const [key, value] of [
+        ["ArrowRight", "60"],
+        ["Home", "0"],
+        ["End", "100"],
+      ]) {
+        keydown("#blade", key, { shiftKey: true });
+        if (el("#blade").getAttribute("aria-valuenow") !== value)
+          throw Error("Swipe boundary " + key);
+      }
+      hit("#stack");
+      if (!el("#blade").hidden) throw Error("Overlay");
+      hit("#plus");
+      if (el("#scale").valueAsNumber <= 0) throw Error("Zoom in");
+      hit("#resetView");
+      if (el("#scale").valueAsNumber !== 0) throw Error("Fit");
+      for (const target of [false, true]) {
+        hit("#loop");
+        pressed("#loop", target);
+      }
+      for (const id of ["inspector", "notes", "mixer"]) {
+        const trigger = "[data-panel=" + id + "]";
+        hit(trigger);
+        if (
+          !el("#drawer").open ||
+          el("#" + id).hidden ||
+          el(trigger).getAttribute("aria-expanded") !== "true"
+        )
+          throw Error("Open " + id);
+        if (id === "mixer") {
+          for (const selector of ["#mono", "#solo"]) {
+            for (const target of [true, false]) {
+              hit(selector);
+              pressed(selector, target);
+            }
+          }
+          const volume = el("#clickVolume");
+          volume.value = "-18";
+          volume.dispatchEvent(new w.Event("input", { bubbles: true }));
+          pressed("#clickToggle", true);
+          if (el("#clickRead").textContent !== "-18 dB")
+            throw Error("Metronome volume");
+          hit("#clickToggle");
+          pressed("#clickToggle", false);
+        }
+        hit("#closePanel");
+        if (el("#drawer").open || !el("#" + id).hidden)
+          throw Error("Close " + id);
+      }
+      if (window.bakHost.read(1)) throw Error("Audition changed approval");
+      await log(
+        "Player shortcuts, panels, timing, zoom, loop and monitor controls OK",
+      );
       let ctx,
         master,
         starts = 0;
@@ -283,8 +379,36 @@
               ),
           );
       }
+      // Simulate a failed write without modifying the user's disk or Rust state.
+      const save = w.bakHost.save;
+      try {
+        w.bakHost.save = async () => {
+          throw Error("Synthetic rejection");
+        };
+        hit("#done");
+        await until(
+          () => !el("#saveError").hidden && !frame.contentDocument.body.inert,
+        );
+        if (
+          window.bakHost.read(1) ||
+          (await invoke("load_review")).revision !== 0
+        )
+          throw Error("Failed save changed approval");
+      } finally {
+        w.bakHost.save = save;
+      }
       hit("#done");
-      await until(() => window.bakHost.read(1)?.approved === "C");
+      await until(
+        () =>
+          window.bakHost.read(1)?.approved === "C" && el("#saveError").hidden,
+      );
+      hit("#A");
+      if (el("#recall").hidden || !el("#C").classList.contains("approved"))
+        throw Error("Lost C");
+      hit("#recall");
+      pressed("#done", true);
+      if (!el("#audition").textContent.includes("C")) throw Error("Recall C");
+      await log("Failed write, retry and recall OK");
       hit("#next");
       await until(() => frame.contentWindow.location.search === "?2");
       await ready();
