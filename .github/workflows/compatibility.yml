@@ -46,7 +46,7 @@ jobs:
           node --check desktop/probe.js
           uv run --locked --extra mcp python desktop/prepare.py
           (cd desktop && node_modules/.bin/vite build --config vite.connect.mjs --outDir "$RUNNER_TEMP/connect")
-          xcrun swiftc -parse-as-library --parse-as-library -typecheck tools/mac/{Connect,Language,UpdateCheck}.swift
+          xcrun swiftc -parse-as-library -typecheck tools/mac/{Connect,Language,UpdateCheck}.swift
           cargo test --release --locked --manifest-path desktop/src-tauri/Cargo.toml
 
   models:
