@@ -64,8 +64,8 @@ function label(i: number, k: string) {
 }
 let scope: string | null = null;
 async function load() {
-  scope = await invoke<string | null>("agent_scope");
   try {
+    scope = await invoke<string | null>("agent_scope");
     useScreen.setState({
       review: await invoke<Review>("load_review"),
       error: false,

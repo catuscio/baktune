@@ -6,7 +6,7 @@ import os
 import subprocess
 import threading
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
@@ -24,7 +24,7 @@ def register_player(server: "FastMCP", home: Path, root: Path | None = None):
         return
 
     @server.tool()
-    def open_player() -> dict:
+    def open_player() -> dict[str, Any]:
         """Open the paired Mac player for this agent's recording folder or demo. Does not edit or approve."""
         if (home / "active").read_text() != str(runtime) or (
             home / "folder.txt"

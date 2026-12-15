@@ -573,7 +573,7 @@ export function Songs({
           <div className="session-name">
             <h1>{t("기타·베이스", "Guitar and bass")}</h1>
           </div>
-          <Status flag label={t("실험 기능", "Experimental")} />
+          <Status flag label={t("자동 감지한 음은 직접 확인하세요", "Check detected notes by ear")} />
         </div>
         {msg}
         <Suspense
