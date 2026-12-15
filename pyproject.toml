@@ -12,7 +12,7 @@ dependencies = [
 [project.optional-dependencies]
 formats = ["soundfile>=0.14.0,<1"]
 mcp = [
-    "mcp>=1.20,<2",
+    "mcp>=1.20,<3",
 ]
 
 [dependency-groups]
