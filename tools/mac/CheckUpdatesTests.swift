@@ -8,7 +8,7 @@ struct CheckUpdatesTests {
     defer { preferences.removePersistentDomain(forName: suite) }
     precondition(Language.preferred(preferences, languages: ["ko-KR"]) == "ko")
     precondition(Language.preferred(preferences, languages: ["en-US", "ko"]) == "en")
-    precondition(Language.preferred(preferences, languages: ["fr-FR", "ko_KR"]) == "ko")
+    precondition(Language.preferred(preferences, languages: ["fr-FR", "ko_KR"]) == "en")
     precondition(Language.preferred(preferences, languages: ["ja-JP"]) == "en")
     preferences.set("ko", forKey: Language.key)
     precondition(Language.preferred(UserDefaults(suiteName: suite)!, languages: ["en"]) == "ko")

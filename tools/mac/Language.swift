@@ -5,10 +5,7 @@ enum Language {
 
   static func preferred(_ preferences: UserDefaults, languages: [String] = Locale.preferredLanguages) -> String {
     if let saved = preferences.string(forKey: key), ["ko", "en"].contains(saved) { return saved }
-    for language in languages {
-      if let code = language.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first,
-        code == "en" || code == "ko" { return String(code) }
-    }
-    return "en"
+    let code = languages.first?.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first
+    return code == "ko" ? "ko" : "en"
   }
 }
