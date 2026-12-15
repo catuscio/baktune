@@ -28,9 +28,15 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+check_cancel() {
+  if [[ -n "${BAKTUNE_CANCEL:-}" && -f "$BAKTUNE_CANCEL" ]]; then exit 75; fi
+}
+check_cancel
 cd "$release"
 /usr/bin/ditto "$resources/source" .
 export UV_PROJECT_ENVIRONMENT="$release/.venv"
 "$resources/uv" sync --no-config --prerelease disallow --locked --no-dev --extra mcp --managed-python --python 3.12
+check_cancel
 .venv/bin/python -Es tools/mac/probe.py
+check_cancel
 .venv/bin/python -Es tools/connect.py "$@"

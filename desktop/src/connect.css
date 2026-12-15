@@ -1,0 +1,138 @@
+body {
+  margin: 0;
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
+  font:
+    15px/1.5 system-ui,
+    "Apple SD Gothic Neo",
+    sans-serif;
+  word-break: keep-all;
+}
+main {
+  width: min(900px, 92%);
+  margin: auto;
+  padding: 24px 0;
+}
+header,
+footer,
+.client {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header strong {
+  margin-right: auto;
+  font-size: 16px;
+}
+h1 {
+  font-size: 28px;
+  font-weight: 600;
+  margin: 32px 0 8px;
+}
+h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+p,
+footer,
+small {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+small {
+  font-size: 12px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--color-background-card);
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  margin: 24px 0;
+}
+section {
+  padding: 24px;
+  min-width: 0;
+}
+section + section {
+  border-left: 1px solid var(--color-border);
+  background: var(--color-background-muted);
+  border-radius: 0 12px 12px 0;
+}
+.client {
+  justify-content: space-between;
+}
+.client + p {
+  margin-top: 16px;
+}
+footer > div {
+  flex: 1;
+  min-width: 0;
+}
+footer strong {
+  color: var(--color-text-success);
+}
+[role="alert"] {
+  color: var(--color-text-error);
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  word-break: normal;
+}
+summary {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--color-text-info);
+  outline-offset: 2px;
+}
+@media (max-width: 740px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  section + section {
+    border: 0;
+    border-top: 1px solid var(--color-border);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* Theme changes must update text and control backgrounds in the same frame. */
+main button,
+main button *,
+main section span {
+  transition: none !important;
+}
+main header button {
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border);
+}
+main footer button:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+main button:hover {
+  filter: brightness(0.93);
+}
+main button:active {
+  opacity: 0.8;
+}
+main section input[type="radio"] + span > span {
+  background: var(--color-background-card);
+  border: 1px solid var(--color-border-control);
+}
+main section input[type="radio"]:checked + span > span {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+main section input[type="radio"]:checked + span > span > span {
+  background: var(--color-on-accent);
+}

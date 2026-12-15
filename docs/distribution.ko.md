@@ -73,3 +73,16 @@ Apple silicon용 Swift 프로세스는 `demo_decisions` 하나만 제공한다. 
 | 05 | | | | | |
 
 아직 진행하지 않은 시험이다. 출시 전에는 별도로 네트워크 중단, 앱 업데이트 후 재개, 제거 후 프로젝트와 출력 파일 보존도 확인한다.
+
+## Connect 화면 검증
+
+데스크톱 의존성이 준비된 Mac에서는 `tools/mac/build.sh`가 별도 Vite 설정으로 Astryx Neutral 설치 화면을 빌드한다. 결과는 설치 도우미 안에 포함된다. 화면은 외부 웹 서버 없이 동작하며 설치 시 필요한 엔진 다운로드만 별도다. Node나 Vite가 없는 빌드 환경, 또는 `BAKTUNE_APPLESCRIPT=1`에서는 이전 AppleScript 도우미를 쓴다.
+
+```bash
+out="$(tools/mac/build.sh | tail -1)"
+HOME="$(mktemp -d)" "$out/BakTune.app/Contents/MacOS/Connect" --probe-only
+```
+
+macOS WKWebView에서 폭 820px로 작업 5개, 앱 3개, 언어와 테마 전환, 재시도, 제거 화면, 버튼 위치를 확인했다. 이 모드는 설치 요청을 거부해 재시도 화면을 검사하고 임시 PNG 경로를 출력한다. 캡처를 검수해 밝은 테마의 버튼과 선택 표시 대비를 수정했다. 실제 폴더 선택과 최종 확인은 macOS 기본 창을 사용하며 이 자동 시험에서는 누르지 않는다.
+
+중단 요청은 현재 다운로드나 점검이 끝나면 설정 반영 전에 확인한다. 임시 홈에서 중단 코드 75와 설정 미생성을 확인했다. 이미 설정을 반영하는 중이라면 완료될 수 있고, 제거 도중에는 중단 버튼을 제공하지 않는다.
