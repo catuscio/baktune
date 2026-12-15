@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import math
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -60,11 +61,35 @@ def events(path, role):
     return [(t, v / top) for t, v in peaks if v >= 0.48 * top and v > 1e-5]
 
 
-def phase(p, q, hits, band, sr):
-    # Paired zero-lag sum vs difference in the original relative gain.
-    values = []
+def attack_cache():
+    """Retain measurements only, within one connection. Regrid on every call."""
+
+    @lru_cache(maxsize=48)
+    def measure(path, role, revision):
+        return tuple(events(path, role))
+
+    return measure
+
+
+def revision(path):
+    st = path.stat()
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+def phase_rows(p, q, hits, band, sr, source, comparison):
+    """Zero-lag sum vs difference. Keep stereo sides even when a fold cancels."""
     with audio_io.reader(p) as x, audio_io.reader(q) as y:
         sos = signal.butter(3, band, fs=sr, btype="bandpass", output="sos")
+
+        def labels(name, width):
+            return [name] if width == 1 else [name + ".L", name + ".R"]
+
+        labels_x = labels(source, x.channels)
+        labels_y = labels(comparison, y.channels)
+        pairs = {(a, b): [] for a in labels_x for b in labels_y}
+        for sides in (labels_x, labels_y):
+            if len(sides) == 2:
+                pairs[sides[0], sides[1]] = []
         for t in hits:
             start = round((t - 0.02) * sr)
             size = round(0.12 * sr)
@@ -72,18 +97,31 @@ def phase(p, q, hits, band, sr):
                 continue
             x.seek(start)
             y.seek(start)
-            v = signal.sosfiltfilt(sos, np.stack([x.read(size), y.read(size)]))[
+            raw = np.column_stack(
+                (x.read(size, always_2d=True), y.read(size, always_2d=True))
+            )
+            filtered = signal.sosfiltfilt(sos, raw.T)[
                 :, round(0.02 * sr) : round(0.09 * sr)
             ]
-            if min(np.std(v, axis=1)) < 1e-6:
-                continue
-            a, b = v
-            values.append(
-                10
-                * np.log10(
-                    (np.mean((a - b) ** 2) + 1e-15) / (np.mean((a + b) ** 2) + 1e-15)
+            channels = dict(zip(labels_x + labels_y, filtered, strict=True))
+            for (left, right), values in pairs.items():
+                a, b = channels[left], channels[right]
+                if min(np.std(a), np.std(b)) < 1e-6:
+                    continue
+                values.append(
+                    10
+                    * np.log10(
+                        (np.mean((a - b) ** 2) + 1e-15)
+                        / (np.mean((a + b) ** 2) + 1e-15)
+                    )
                 )
-            )
+    return [
+        [left, right, band, *phase_stats(values)]
+        for (left, right), values in pairs.items()
+    ]
+
+
+def phase_stats(values):
     return [
         len(values),
         round(float(np.median(values)), 2) if values else None,
@@ -91,7 +129,11 @@ def phase(p, q, hits, band, sr):
     ]
 
 
-def analyze(config, out):
+def phase(p, q, hits, band, sr):
+    return phase_rows(p, q, hits, band, sr, "reference", "comparison")[0][3:]
+
+
+def analyze(config, out, *, cache=None):
     c = json.loads(config.read_text(encoding="utf-8"))
     bpm = float(c["bpm"])
     beats = c.get("beats", 4)
@@ -106,6 +148,7 @@ def analyze(config, out):
     roles = {}
     meta = {}
     files = set()
+    stamps = {}
     for role, paths in c["tracks"].items():
         check(
             role
@@ -128,6 +171,7 @@ def analyze(config, out):
         roles[role] = []
         for name in paths:
             p = (config.parent / name).resolve(strict=True)
+            stamps[p] = revision(p)
             info = audio_io.info(p)
             check(p not in files, "Duplicate input " + name)
             files.add(p)
@@ -172,7 +216,7 @@ def analyze(config, out):
             names[tag] = str(p)
             if role == "bottom" or (role == "oh" and "hat" in roles):
                 continue
-            found = events(p, role)
+            found = cache(p, role, stamps[p]) if cache else events(p, role)
             if not found:
                 warnings.append(tag + " no clear attacks")
             for t, v in found:
@@ -284,14 +328,15 @@ def analyze(config, out):
         times = [t for t, r, _, v in hits if r == role and v >= 0.75]
         for other in (["bottom"] if role == "snare" else []) + ["oh"]:
             for i, p in enumerate(roles.get(other, []), 1):
-                if meta[p].channels != 1 or meta[main].channels != 1:
-                    warnings.append(
-                        "Phase pair skipped (stereo) " + role + "/" + other + str(i)
-                    )
-                    continue
-                pairs.append(
-                    [role + "1", other + str(i), band, *phase(main, p, times, band, sr)]
-                )
+                for row in phase_rows(
+                    main, p, times, band, sr, role + "1", other + str(i)
+                ):
+                    if row not in pairs:
+                        pairs.append(row)
+    check(
+        all(revision(p) == stamp for p, stamp in stamps.items()),
+        "Source changed while screening. Refresh tracks.",
+    )
     summary = {
         "config": c,
         "sources": names,

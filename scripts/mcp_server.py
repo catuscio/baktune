@@ -12,7 +12,7 @@ from typing import Any, Literal
 from mcp.server.fastmcp import FastMCP
 
 from agent_player import register_player
-from analyze import analyze
+from analyze import analyze, attack_cache
 from band import rank
 from demo import make_demo
 from desktop_review import register
@@ -132,6 +132,7 @@ def bridge(root: Path, output: Path):
         return {"url": host(job / "example/studio"), "id": job.name, **current}
 
     reports: dict[str, Path] = {}
+    measure = attack_cache()
 
     @server.tool()
     def drum_hits(
@@ -170,7 +171,7 @@ def bridge(root: Path, output: Path):
             )
         )
         with contextlib.redirect_stdout(io.StringIO()):
-            analyze(cfg, job / "report")
+            analyze(cfg, job / "report", cache=measure)
         result = json.loads((job / "report/summary.json").read_text())
         reports[job.name] = (job / "report").resolve()
         return {
