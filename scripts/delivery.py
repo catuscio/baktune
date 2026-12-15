@@ -4,7 +4,6 @@ import argparse
 import contextlib
 import hashlib
 import json
-import os
 import re
 import shutil
 import tempfile
@@ -17,6 +16,7 @@ import numpy as np
 from audition import render
 from check_group import check
 from core.audio import working_divisor
+from platform_io import acquire, lock_file, relative_path
 from review_plan import boundaries, decode, ownership
 from studio import audio_io
 
@@ -285,17 +285,14 @@ def publication_lock(snapshot):
     """Coordinate with the desktop writer only for managed decision files."""
     path = Path(snapshot).resolve(strict=True)
     if (
-        os.name == "posix"
-        and path.name == "snapshot.json"
+        path.name == "snapshot.json"
         and path.parent.name == "decisions"
         and path.parent.parent.suffix == ".baktune"
     ):
-        import fcntl
-
-        # Same file and advisory lock as Rust File::lock on macOS. A missing
+        # Same file and advisory lock as Rust File::lock. A missing
         # lock is an incomplete managed project, never a reason to publish unlocked.
-        with (path.parent / "write.lock").open("rb") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with lock_file(path.parent / "write.lock", create=False) as lock:
+            acquire(lock)
             yield
     else:
         yield
@@ -315,7 +312,7 @@ def build(plan, snapshot, dest):
         pairs = []
         for path, name in zip(paths, names, strict=True):
             write_mic(path, folder / name, spec)
-            pairs.append([os.path.relpath(path, folder.resolve()), name])
+            pairs.append([relative_path(path, folder.resolve()), name])
         for choice in choices.values():
             start, end = choice["take"]
             result_pcm = np.column_stack(

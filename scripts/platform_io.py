@@ -64,3 +64,16 @@ def check_running(pid):
             _winapi.CloseHandle(handle)
     else:
         os.kill(pid, 0)
+
+
+def relative_path(path, base):
+    """Use a full local path when a Windows export lives on another volume."""
+    target = Path(path)
+    source = Path(base)
+    if (
+        target.is_absolute()
+        and source.is_absolute()
+        and target.drive.casefold() != source.drive.casefold()
+    ):
+        return str(target)
+    return os.path.relpath(target, source)
