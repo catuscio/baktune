@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 TOOLS = {
+    "notes": "scripts/note_window.py",
     "hits": "scripts/hit_window.py",
     "tracks": "scripts/track_index.py",
     "mcp": "scripts/mcp_server.py",

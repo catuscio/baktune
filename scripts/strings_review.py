@@ -109,6 +109,18 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
         "variants": {},
     }
     if analyze:
+        # Compare the leading 40 ms of each marked attack without allowing
+        # a strong subsequent hit or opposing stereo polarities to bias it.
+        levels = []
+        for i, t in enumerate(markers):
+            stop = markers[i + 1] if i + 1 < len(markers) else length
+            attack = target[t : min(stop, t + round(0.04 * rate))]
+            levels.append(float(np.sqrt(np.mean(attack**2))))
+        maximum = max(levels, default=0)
+        report["attack_db"] = [
+            round(float(20 * np.log10(level / maximum)), 1) if level > 1e-8 else None
+            for level in levels
+        ]
         return report, {}
     versions = [("A", "원본" if ko else "Original", listen(x))]
     hashes = {"A": fingerprint(x)} if fingerprint else {}

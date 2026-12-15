@@ -5,7 +5,7 @@ description: Review and tighten live multitrack drums against a band or click. U
 
 # BakTune Drums
 
-When connected to BakTune MCP, start with `inventory`. Confirm the intended reference and grouping, then use `screen_drums` or `strings` without variants for analysis. Offer a short `review_drums` or `strings` preview only when requested. Share the local URL and explain each option. For aligned previews bar 1 begins at sample zero. If this differs from the session, resolve the origin before previewing. Keep decisions separate from playback.
+Start with `inventory(compact=true)` if supported. Confirm grouping, origin and reference with the musician. Recheck track IDs with `inventory(check=[...])` before rendering. Use `screen_drums` then `drum_hits(id, first, last)` for specific bars. Check the downbeat offset and meter map. Treat stereo L/R inversion results as mono listening cues only. Offer `review_drums` for a short preview on request. Open the native player through `open_player` when requested. Playback never grants approval.
 
 For a shared song, read `current_project` and write new explanations and proposal layouts in its `language`. Pass that tag to `propose_sections`. Use `<move 1>` for the first measured offset. Preserve the musician's words, names, filenames and numbers. Omit the player locale unless the musician asks to override it. For standalone reviews, use the musician's chosen language for your notes.
 

@@ -40,7 +40,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 ClientSession(*streams) as session,
             ):
                 await session.initialize()
-                self.assertEqual(len((await session.list_tools()).tools), 10)
+                self.assertEqual(len((await session.list_tools()).tools), 11)
 
                 guidance = await session.get_prompt("workflow", {"instrument": "drums"})
                 self.assertIn("BakTune", str(guidance.messages))
@@ -145,6 +145,18 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 result = await call("strings", **args)
                 assert result is not None
                 self.assertIsNone(result["url"])
+                compact = await call(
+                    "strings", **args, compact=True, markers=[20000, 25000]
+                )
+                self.assertNotIn("rank", compact)
+                self.assertEqual(compact["total"], 2)
+                more = await call("string_notes", id=compact["id"], offset=1)
+                self.assertEqual(more["rows"], compact["rows"][1:])
+                self.assertTrue(
+                    (
+                        await session.call_tool("string_notes", {"id": "../outside"})
+                    ).isError
+                )
                 screen = await call("screen_drums", bpm=120, tracks={"kick": [kick_id]})
                 page = await call(
                     "drum_hits", id=screen["id"], first=1, last=1, limit=1
@@ -179,3 +191,17 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                         result["url"].replace("index.html?1", "01/data.js"), timeout=3
                     ) as response:
                         self.assertIn(b"const info=", response.read()[:30])
+                (root / "bass.wav").touch()
+                self.assertTrue(
+                    (
+                        await session.call_tool("string_notes", {"id": compact["id"]})
+                    ).isError
+                )
+                (root / "kick.wav").touch()
+                self.assertTrue(
+                    (
+                        await session.call_tool(
+                            "drum_hits", {"id": screen["id"], "first": 1, "last": 1}
+                        )
+                    ).isError
+                )

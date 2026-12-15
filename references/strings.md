@@ -33,6 +33,16 @@ uv run --locked --no-dev assets/player/serve_studio.py /audio/review --port 1877
 
 Substitute `scripts/guitar.py` for guitar. For an isolated fill with quiet handles replace the entire variants array with a section field `"ms": -12`. See the [quiet phrase example](guitar.md). Analysis accepts sections without edit plans and writes only analysis.json. Inspect it before choosing transition windows.
 
+## Compact measurements
+
+Read a section without analyzing it again with `./baktune notes /audio/measure --section 1 --offset 0 --limit 24` in the checkout. Installed skills can run `scripts/note_window.py` with the same arguments. MCP clients can request `strings(compact=true)` and follow `next` with `string_notes(id, offset=next)`. The default response without compact keeps the original notes and rank.
+
+- Samples are section-relative. Positive grid and reference deltas are late. A reference median requires at least three unambiguous pairs.
+- Hold and gap are estimates from the level drop. A missing release remains unknown. Listen through the next target, especially with a held bass line or connected guitar notes.
+- Analysis reports compare the RMS of up to 40 ms from each marker against the strongest such attack in this section. Low levels can be a ghost, bleed, a misplaced marker or a quieter intentional accent. Never change gain automatically.
+- Pitch change compares the early and late medians of a sustained contour in semitones. Sparse evidence, large jumps, chords and very short notes return null. A moving contour suggests checking a gesture by ear. It cannot distinguish a bend from a slide or prove a separate pick.
+- Review reports made before this feature remain readable. Compact clues do not affect existing dry hashes or approval maps.
+
 ## Input and constraints
 
 - The first file is the analysis source. Optional `linked` is an array of aligned WAV paths from that same performance, such as an amp alongside a DI. They share a sample map. Preview monitoring averages linked signals with equal weights, duplicating mono across stereo when needed. Check the actual recorded polarity before using this mix. Independent doubles go into named backing layers. Exclude the target and any repeated layers from the backing.
