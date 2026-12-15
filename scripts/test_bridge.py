@@ -38,7 +38,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 ClientSession(*streams) as session,
             ):
                 await session.initialize()
-                self.assertEqual(len((await session.list_tools()).tools), 5)
+                self.assertEqual(len((await session.list_tools()).tools), 6)
 
                 guidance = await session.get_prompt("workflow", {"instrument": "drums"})
                 self.assertIn("BakTune", str(guidance.messages))

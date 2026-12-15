@@ -1,0 +1,30 @@
+{
+  "1": {
+    "A": [
+      "340c399f68cb0dff3cb436f6edcc4ca91812039b3f62cebe418c2c21ae40d3da",
+      "bef5800aaec84ba7b216d918a41c110dbf6722209809bed326654b459fff6707"
+    ],
+    "B": [
+      "7421e85b081a490404c0668409d115e4d76f4fc4aa3f6e38fe92d481ae0acbf0",
+      "a60bb1ef90625064ab1e96dfdbe3aa731b6d8ccc7d23e1aacc8c1eeb1ad1b597"
+    ],
+    "C": [
+      "2993a3167ab868d9d45247ab4d15761d9f28e4bd8cb9c95f59588d69d0af78be",
+      "23aed4c88a56186ab57038839adc51569183a7ab4cbb70cdc967bedbc69ecdf6"
+    ]
+  },
+  "2": {
+    "A": [
+      "34b7aabe22b963315d342946f478716dbe558b70918f3727d4a56d56a19c33a3",
+      "aced5780836c8adae829f9c91732ebdeec7b2f9b296d3c74b1e9ce6f543d0ff6"
+    ],
+    "B": [
+      "1deeb4d5c1f795c8f09b6af12eac74a73a0f58af6e0abd62e63cb89f88c1b122",
+      "275955fc142d3798645f6c27f2292b7ee96a63d13ea13af2905f86ce20f99676"
+    ],
+    "C": [
+      "4631faed68ea8fc182aac9abd36915d26c4a32c2473ac214a55f455ff76ae558",
+      "0d4922db72aecd1fbc29b2550d0b959d60c5b5ed60b72fdc8a11500a5f367247"
+    ]
+  }
+}

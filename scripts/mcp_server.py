@@ -14,6 +14,7 @@ from mcp.server.fastmcp import FastMCP
 from analyze import analyze
 from band import rank
 from demo import make_demo
+from desktop_review import register
 from prepare import prepare
 from serve_studio import StudioServer
 from strings_review import review
@@ -34,6 +35,7 @@ def bridge(root: Path, output: Path):
         raise ValueError("Choose a dedicated WAV folder")
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     server = FastMCP("BakTune", instructions=GUIDE)
+    register(server, HOME.resolve())
 
     @server.prompt()
     def workflow(

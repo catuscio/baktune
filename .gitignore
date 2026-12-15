@@ -24,3 +24,8 @@ data.js
 *.log
 snapshot.json
 group.json
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/*.app/
