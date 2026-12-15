@@ -124,6 +124,7 @@ def verify(folder):
                 "-z",
                 "--",
                 ".python-version",
+                "LICENSE",
                 "README.md",
                 "README.ko.md",
                 "SKILL.md",
