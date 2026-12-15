@@ -256,3 +256,33 @@ class SongReview(unittest.TestCase):
         self.assertTrue(rendered)
         self.assertEqual(list(dest.parent.iterdir()), [dest])
         self.assertEqual(delivery.sha(dest / "Drums.zip"), previous)
+
+    def test_disk_full_before_save_and_publish(self):
+        import errno
+
+        view = self.save(self.save(self.prepare(), 1, "C"), 2, "A")
+        original = self.export(view)
+        dest = Path(original["export"])
+        digest = delivery.sha(dest / "Drums.zip")
+        error = OSError(errno.ENOSPC, "test disk full")
+        with (
+            patch("song_review.os.fsync", side_effect=error),
+            self.assertRaises(OSError),
+        ):
+            self.save(view, 2, "B")
+
+        rename = Path.rename
+
+        def fail_publish(src, target):
+            if src.name.startswith(".baktune-") and target.name.startswith("BakTune-"):
+                raise error
+            return rename(src, target)
+
+        with patch.object(Path, "rename", fail_publish), self.assertRaises(OSError):
+            self.export(view)
+        self.assertEqual(list(dest.parent.iterdir()), [dest])
+        self.assertEqual(delivery.sha(dest / "Drums.zip"), digest)
+        reopened = self.call("song_open")
+        self.assertEqual(reopened["saved"], view["saved"])
+        self.assertEqual(reopened["delivery"]["release"], original["release"])
+        self.assertTrue(self.export(view)["verified"])

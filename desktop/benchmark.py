@@ -1,5 +1,6 @@
 """Disposable 16-channel baseline for the existing Python engine on macOS."""
 
+import argparse
 import json
 import resource
 import sys
@@ -14,7 +15,7 @@ from demo import make_demo
 from prepare import prepare
 
 
-def project_run(root, tracks):
+def project_run(root, tracks, edits):
     from projects import dispatch
 
     folder = str(root)
@@ -46,15 +47,31 @@ def project_run(root, tracks):
     initial = size()
     start = time.monotonic()
     revision = state["revision"]
-    for i in range(10):
+    for i in range(edits):
         view = call(
             "song_prepare",
             revision=revision,
-            sections=[{"first": 1, "last": 1, "bar": 1, "beat": 4, "ms": -(i + 1)}],
+            sections=[
+                {
+                    "first": 1,
+                    "last": 1,
+                    "bar": 1,
+                    "beat": 4,
+                    "ms": -(i + 1) * min(1, 25 / edits),
+                }
+            ],
         )
         revision = view["projectRevision"]
+        if (i + 1) % 10 == 0:
+            print(
+                "edits",
+                i + 1,
+                "peak RSS",
+                resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+            )
     print(
-        "ten desktop edits",
+        edits,
+        "desktop edits",
         round(time.monotonic() - start, 3),
         "s",
         size() - initial,
@@ -64,7 +81,7 @@ def project_run(root, tracks):
     )
 
 
-def run(root):
+def run(root, args):
     make_demo(root / "seed")
     inputs = sorted((root / "seed/raw").glob("*.wav"))
     tracks = {}
@@ -86,8 +103,8 @@ def run(root):
     config = root / "input.json"
     config.write_text(json.dumps({"bpm": 120, "downbeat_sec": 0, "tracks": tracks}))
     print("WAV bytes", sum(p.stat().st_size for p in root.glob("*.wav")))
-    if "--projects" in sys.argv:
-        project_run(root, tracks)
+    if args.projects:
+        project_run(root, tracks, args.edits)
         return
     for i in range(2):
         start = time.monotonic()
@@ -134,9 +151,15 @@ def run(root):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--projects", action="store_true")
+    parser.add_argument("--edits", type=int, default=10)
+    args = parser.parse_args()
+    if not 1 <= args.edits <= 200:
+        parser.error("Choose 1 to 200 edits")
     with tempfile.TemporaryDirectory() as tmp:
-        if "--projects" in sys.argv:
+        if args.projects:
             import os
 
             os.environ["HOME"] = tmp
-        run(Path(tmp).resolve())
+        run(Path(tmp).resolve(), args)
