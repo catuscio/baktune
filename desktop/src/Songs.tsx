@@ -1,6 +1,36 @@
-import { useEffect, useState, useRef } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useState,
+  useRef,
+  lazy,
+  Suspense,
+} from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Group, Status, Completion, ProjectNav } from "./Workspace";
+const ImportTracks = lazy(() =>
+  import("./SessionForms").then((m) => ({ default: m.ImportTracks })),
+);
+const ComparePanel = lazy(() =>
+  import("./SessionForms").then((m) => ({ default: m.ComparePanel })),
+);
+const RelinkTracks = lazy(() =>
+  import("./SessionForms").then((m) => ({ default: m.RelinkTracks })),
+);
+import {
+  FolderOpen,
+  AudioLines,
+  ChartNoAxesColumn,
+  HardDrive,
+  MessagesSquare,
+  Download,
+  Folder,
+  CheckCircle2,
+} from "lucide-react";
 import "./songs.css";
 
 type Obj = Record<string, any>;
@@ -42,10 +72,10 @@ const api = async (action: string, args: Obj = {}) => {
   if (result.error) throw Error(result.error);
   return result;
 };
+const units = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const size = (n: number) =>
-  new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(
-    n / 1048576,
-  ) + " MiB";
+  units.format(n < 1048576 ? n / 1024 : n / 1048576) +
+  (n < 1048576 ? " KiB" : " MiB");
 const roles: Record<string, string> = {
   kick: "킥",
   snare: "스네어",
@@ -91,6 +121,8 @@ export function Songs({ active, show, locale, t }: Props) {
   const [error, fail] = useState("");
   const [notice, note] = useState("");
   const [chart, setChart] = useState("");
+  const [cleaning, confirmClean] = useState(false);
+  const [confirmed, acknowledge] = useState(false);
   const [shared, share] = useState("");
   const [tab, select] = useState("compare");
   const job = useRef("");
@@ -126,6 +158,7 @@ export function Songs({ active, show, locale, t }: Props) {
     setChart("");
     setRows([defaults]);
     share("");
+    acknowledge(false);
     note("");
     fail("");
     select("compare");
@@ -192,14 +225,15 @@ export function Songs({ active, show, locale, t }: Props) {
       }
     });
   }
+  const acceptFolder = useEffectEvent((p: string) => {
+    if (!active && !busy) void browse(p);
+  });
   useEffect(() => {
-    window.acceptFolder = (p) => {
-      if (!active && !busy) void browse(p);
-    };
+    window.acceptFolder = (p) => acceptFolder(p);
     return () => {
       delete window.acceptFolder;
     };
-  }, [active, busy]);
+  }, []);
   async function create() {
     let dest = await pick("save");
     if (!dest) return;
@@ -355,6 +389,7 @@ export function Songs({ active, show, locale, t }: Props) {
       },
     });
     share(token);
+    acknowledge(false);
     note(
       t(
         "AI에게 current_project를 호출해 달라고 하세요.",
@@ -381,7 +416,9 @@ export function Songs({ active, show, locale, t }: Props) {
     <>
       {busy && (
         <div className="line" role="status">
-          {busy}…{" "}
+          <div className="work-progress">
+            <ProgressBar label={busy} isIndeterminate />
+          </div>
           {job.current && (
             <Button
               label={t("취소", "Cancel")}
@@ -394,8 +431,16 @@ export function Songs({ active, show, locale, t }: Props) {
           )}
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && (
+        <div role="alert">
+          <Banner status="error" title={error} />
+        </div>
+      )}
+      {notice && (
+        <div role="status">
+          <Banner status="info" title={notice} />
+        </div>
+      )}
     </>
   );
   if (listening)
@@ -419,516 +464,582 @@ export function Songs({ active, show, locale, t }: Props) {
   if (!active)
     return (
       <div className="workspace">
-        <div className="line">
-          <h1>{t("내 작업", "My sessions")}</h1>
-          {btn(
-            t("녹음 또는 작업 열기", "Open recording or project"),
-            () => browse(),
-            true,
-          )}
+        <div className="library-title">
+          <div>
+            <h1>{t("내 작업", "My sessions")}</h1>
+            <p>
+              {t(
+                "WAV 폴더나 .baktune 작업을 여기에 끌어 놓으세요.",
+                "Drop a WAV folder or a .baktune session here.",
+              )}
+            </p>
+          </div>
+          <Button
+            label={t("녹음 또는 작업 열기", "Open recording or project")}
+            variant="primary"
+            icon={<FolderOpen />}
+            size="lg"
+            isDisabled={!!busy}
+            clickAction={() => {
+              void browse();
+            }}
+          />
         </div>
         {msg}
-        <p>
-          {t(
-            "WAV 폴더나 .baktune 작업을 이 창에 끌어 놓아도 돼요.",
-            "Drop a WAV folder or .baktune session here.",
-          )}
-        </p>
-        {items.map((e) => (
-          <div className="line recent" key={e.path}>
-            <b>{e.name}</b>
-            <span>
-              {e.pending != null
-                ? e.pending
-                  ? t("미결 ", "Pending ") + e.pending
-                  : "✓"
-                : ""}
-            </span>
-            {btn(t("이어서 듣기", "Resume"), () => browse(e.path))}
+        {items.length > 0 && (
+          <div className="session-list">
+            {items.map((e) => (
+              <div className="recent" key={e.path}>
+                <AudioLines aria-hidden size={20} />
+                <b title={e.path}>{e.name}</b>
+                <Status
+                  done={e.pending === 0}
+                  label={
+                    e.pending == null
+                      ? t("새 작업", "New")
+                      : e.pending
+                        ? t(
+                            "미선택 " + e.pending + "개",
+                            e.pending + " pending",
+                          )
+                        : t("선택 완료", "Complete")
+                  }
+                />
+                {btn(
+                  e.pending == null
+                    ? t("열기", "Open")
+                    : t("이어서 듣기", "Resume"),
+                  () => browse(e.path),
+                )}
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
     );
+  const navigate = (next: string) => {
+    if (busy || next === tab) return;
+    if (next === "ai") acknowledge(false);
+    note("");
+    fail("");
+    select(next);
+    if (next === "analysis" && !analysis) void analyze();
+    if (next === "storage") void stored();
+  };
+  const selected = project?.tracks.find(
+    (x: Track) => x.id === project.reference,
+  );
+  const pending = review?.pending?.length ?? 0;
+  const total = review?.player.ranges.length ?? 0;
   return (
     <div className="workspace">
-      <div className="line">
+      <div className="session-head">
         {btn(t("‹ 곡 목록", "‹ Sessions"), () => {
           clear();
           show(false);
         })}
-        <h2>{project?.name || t("녹음 불러오기", "Import tracks")}</h2>
-        <p>
-          {project
-            ? project.bpm + " BPM · 4/4"
-            : t("1마디 시작 = 파일 시작", "Bar one starts at sample zero")}
-        </p>
-      </div>
-      {msg}
-      {!project ? (
-        <>
-          <div className="line">
-            <label>
-              BPM{" "}
-              <input
-                type="number"
-                min="30"
-                max="300"
-                value={bpm}
-                onChange={(e) => setBpm(+e.target.value)}
-              />
-            </label>
-            <label>
-              {t("기준", "Reference")}{" "}
-              <select value={ref} onChange={(e) => setRef(e.target.value)}>
-                <option value="">{t("박자 눈금", "Grid")}</option>
-                {tracks
-                  .filter((x) => ["lead", "rhythm", "bass"].includes(x.role))
-                  .map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={embed}
-                onChange={(e) => setEmbed(e.target.checked)}
-              />{" "}
-              {t("원본 포함", "Copy sources")}
-            </label>
-          </div>
+        <div className="session-name">
+          <h1>{project?.name || t("녹음 불러오기", "Import tracks")}</h1>
           <p>
-            {t(
-              "같은 연주를 녹음한 드럼 마이크만 체크하세요. 반주는 체크하지 않아도 들려요.",
-              "Check only mics from one drum take. Keep backing tracks unchecked.",
-            )}
-          </p>
-          {tracks.map((x) => (
-            <div className="line track" key={x.id}>
-              <label>
-                <input
-                  type="checkbox"
-                  disabled={
-                    !x.eligible ||
-                    ["skip", "rhythm", "lead", "bass", "vocal"].includes(x.role)
-                  }
-                  checked={mics.includes(x.id)}
-                  onChange={(e) =>
-                    setMics(
-                      e.target.checked
-                        ? [...mics, x.id]
-                        : mics.filter((i) => i !== x.id),
-                    )
-                  }
-                />{" "}
-                {x.name}
-              </label>
-              <p>
-                {x.error ||
-                  x.format + " · " + x.rate + " Hz · " + x.channels + "ch"}
-              </p>
-              <select
-                aria-label={x.name}
-                value={x.role}
-                onChange={(e) => {
-                  const role = e.target.value;
-                  setTracks(tracks.map((y) => (y === x ? { ...x, role } : y)));
-                  if (
-                    ["skip", "rhythm", "lead", "bass", "vocal"].includes(role)
-                  )
-                    setMics(mics.filter((i) => i !== x.id));
-                  if (
-                    !["lead", "rhythm", "bass"].includes(role) &&
-                    ref === x.id
-                  )
-                    setRef("");
-                }}
-              >
-                {Object.entries(roles).map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {t(name, id)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-          <div className="line">
-            <p>
-              {mics.length}
-              {t(
-                "개 선택 · 모노 PCM24 드럼 2~32개",
-                " selected · 2–32 mono PCM24 drum mics",
-              )}
-            </p>
-            {btn(
-              t("작업 저장", "Save project"),
-              create,
-              true,
-              mics.length < 2 || mics.length > 32,
-            )}
-          </div>
-        </>
-      ) : !project.ready ? (
-        <>
-          <p>
-            {t(
-              "원본이 이동했거나 달라졌어요. 동일한 파일을 다시 지정하세요.",
-              "Find the matching original files.",
-            )}
-          </p>
-          {project.tracks
-            .filter((x: Track) => x.status !== "ok")
-            .map((x: Track) => (
-              <div key={x.id} className="line">
-                {x.name}
-                {btn(t("원본 위치 찾기", "Locate"), () =>
-                  run(t("원본 대조 중", "Matching"), async () => {
-                    const file = await pick("wav");
-                    if (file)
-                      await load(
-                        await api("relink", {
-                          project: path,
-                          id: x.id,
-                          path: file,
-                          revision: project.revision,
-                        }),
-                      );
-                  }),
+            {project
+              ? [
+                  project.bpm + " BPM",
+                  "4/4",
+                  project.microphones.length + t("개 마이크", " mics"),
+                  t("기준 ", "Reference ") +
+                    (selected?.name || t("박자 눈금", "Grid")),
+                ].join(" · ")
+              : t(
+                  "첫 마디가 파일 시작점인 4/4 고정 템포 녹음을 사용하세요.",
+                  "Use fixed 4/4 recordings starting at bar one.",
                 )}
-              </div>
-            ))}
-        </>
-      ) : (
-        <>
-          <div className="line tabs">
-            {btn(
-              t("비교", "Compare"),
-              () => select("compare"),
-              tab === "compare",
-            )}
-            {btn(
-              t("분석", "Analysis"),
-              () => (analysis ? select("analysis") : analyze()),
-              tab === "analysis",
-            )}
-            {btn(t("AI 연결", "AI"), () => select("ai"), tab === "ai")}
-            {btn(t("저장 공간", "Storage"), () => stored(), tab === "storage")}
-            {btn(
-              t("내보내기", "Export"),
-              () => select("export"),
-              tab === "export",
-              !review,
-            )}
-          </div>
-          {tab === "compare" && (
+          </p>
+        </div>
+        {total > 0 && <Completion {...{ pending, total, t }} />}
+      </div>
+      {project?.ready && (
+        <ProjectNav tab={tab} t={t} change={navigate} blocked={!!busy} />
+      )}
+      {msg}
+      <Suspense
+        fallback={
+          <ProgressBar label={t("화면 준비 중", "Loading")} isIndeterminate />
+        }
+      >
+        <div
+          id="session-panel"
+          role={project?.ready ? "tabpanel" : undefined}
+          aria-labelledby={project?.ready ? "tab-" + tab : undefined}
+          inert={!!busy}
+        >
+          {!project ? (
+            <ImportTracks
+              {...{
+                t,
+                bpm,
+                setBpm,
+                reference: ref,
+                setRef,
+                embed,
+                setEmbed,
+                tracks,
+                setTracks,
+                mics,
+                setMics,
+                roles,
+                btn,
+                create,
+              }}
+            />
+          ) : !project.ready ? (
+            <RelinkTracks {...{ t, project, btn, run, pick, load, api }} />
+          ) : (
             <>
-              {review && (
-                <div className="panel">
-                  <div className="line">
-                    <b>
-                      {t("버전", "Version")}{" "}
-                      <select
-                        value={review.review}
-                        onChange={(e) => {
-                          const review = e.target.value;
-                          void run(t("버전 확인 중", "Opening"), async () =>
-                            setReview(
-                              await api("song_open", { project: path, review }),
-                            ),
-                          );
-                        }}
-                      >
-                        {project.versions.map((v: string, i: number) => (
-                          <option key={v} value={v}>
-                            {i + 1}
-                          </option>
-                        ))}
-                      </select>
-                    </b>
+              {tab === "compare" && (
+                <ComparePanel
+                  {...{
+                    t,
+                    project,
+                    review,
+                    setReview,
+                    btn,
+                    run,
+                    api,
+                    openTake,
+                    chart,
+                    rows,
+                    setRows,
+                    defaults,
+                    compare,
+                  }}
+                />
+              )}
+              {tab === "analysis" &&
+                (!analysis ? (
+                  !busy && btn(t("다시 확인", "Recheck"), analyze)
+                ) : (
+                  <Group
+                    title={t("타이밍 후보", "Timing candidates")}
+                    icon={ChartNoAxesColumn}
+                    action={
+                      <div className="cluster">
+                        {analysis.cached && (
+                          <Status label={t("저장한 분석", "Cached")} />
+                        )}
+                        {btn(t("다시 확인", "Recheck"), analyze)}
+                      </div>
+                    }
+                    description={t(
+                      "눈금에서 멀리 떨어진 타격부터 보여줘요. 박자보다 빠르면 왼쪽, 늦으면 오른쪽에 표시돼요.",
+                      "Largest grid differences first. Early hits sit to the left, late hits to the right.",
+                    )}
+                  >
+                    {!analysis.candidates.length && (
+                      <p>
+                        {t(
+                          "감지된 타격이 없어요. 킥과 스네어 역할을 확인하세요.",
+                          "No hits detected. Check the kick and snare roles.",
+                        )}
+                      </p>
+                    )}
+                    {analysis.candidates.map((c: Obj, i: number) => {
+                      const role = c.source.replace(/\d+$/, "");
+                      const delta =
+                        selected &&
+                        c[selected.role] !== "" &&
+                        c[selected.role] != null
+                          ? Number(c[selected.role])
+                          : c.ms;
+                      return (
+                        <div className="hit-row" key={i}>
+                          <b>
+                            {t(
+                              c.bar + "마디 " + c.beat + "박",
+                              "Bar " + c.bar + " · " + c.beat,
+                            )}{" "}
+                            {c.sub === "1" ? "" : c.sub}
+                          </b>
+                          <span>
+                            {t(roles[role] ?? role, role)}{" "}
+                            {c.source.replace(role, "")}
+                          </span>
+                          <div className="deviation" aria-hidden>
+                            <i
+                              style={{
+                                left:
+                                  Math.max(2, Math.min(98, 50 + c.ms)) + "%",
+                              }}
+                            />
+                          </div>
+                          <strong>
+                            {c.ms > 0 ? "+" : ""}
+                            {c.ms} ms
+                          </strong>
+                          <div className="hit-meta">
+                            {["rhythm", "lead", "bass"].map(
+                              (r) =>
+                                c[r] !== "" &&
+                                c[r] != null && (
+                                  <small key={r}>
+                                    {t(roles[r], r)} {c[r]} ms
+                                  </small>
+                                ),
+                            )}
+                            {c.flags && (
+                              <small title={c.flags}>
+                                {c.flags.includes("cymbal_only")
+                                  ? t("심벌만 감지", "Cymbal only")
+                                  : t("직접 확인", "Check by ear")}
+                              </small>
+                            )}
+                          </div>
+                          {btn(
+                            t("비교안에 담기", "Use in comparison"),
+                            () => {
+                              setChart("");
+                              const role = project.tracks.find(
+                                (x: Track) => x.id === project.reference,
+                              )?.role;
+                              const matched =
+                                ["rhythm", "lead", "bass"].includes(role) &&
+                                c[role] !== "" &&
+                                c[role] != null;
+                              const delta = matched ? Number(c[role]) : c.ms;
+                              setRows([
+                                {
+                                  first: c.bar,
+                                  last: c.bar,
+                                  bar: c.bar,
+                                  beat:
+                                    +c.beat +
+                                    Math.max(
+                                      0,
+                                      ["1", "e", "&", "a"].indexOf(c.sub),
+                                    ) *
+                                      0.25,
+                                  ms: Math.max(
+                                    -50,
+                                    Math.min(50, -Math.round(delta)),
+                                  ),
+                                },
+                              ]);
+                              note(
+                                (!matched
+                                  ? t("눈금", "Grid")
+                                  : t(roles[role], role)) +
+                                  " · " +
+                                  delta +
+                                  " ms",
+                              );
+                              select("compare");
+                            },
+                            false,
+                            Math.round(delta) === 0,
+                          )}
+                        </div>
+                      );
+                    })}
+                  </Group>
+                ))}
+              {tab === "ai" && (
+                <Group
+                  title={t("AI와 작업하기", "Work with AI")}
+                  icon={MessagesSquare}
+                  action={
+                    <Status
+                      done={confirmed}
+                      label={
+                        confirmed
+                          ? t("호출 확인됨", "Call verified")
+                          : shared
+                            ? t("응답 대기 중", "Awaiting response")
+                            : t("공유 전", "Ready to share")
+                      }
+                    />
+                  }
+                >
+                  <div className="setting">
+                    <div>
+                      <b>
+                        {t(
+                          "1. 현재 선택과 분석 공유",
+                          "1. Share choices and analysis",
+                        )}
+                      </b>
+                      <p>
+                        {t(
+                          "연결한 앱에 곡명, 트랙명, 역할, 분석과 선택을 전달해요. 진행 중인 작업을 확인하고 취소할 수도 있어요.",
+                          "Connected clients can see song and track names, roles, measurements and choices, and check or cancel jobs started here.",
+                        )}
+                      </p>
+                    </div>
                     {btn(
-                      t("이어서 듣기", "Resume"),
-                      () => openTake(review, review.last),
-                      true,
+                      shared
+                        ? t("다시 공유", "Refresh snapshot")
+                        : t("현재 상태 공유", "Share snapshot"),
+                      () => run(t("공유 중", "Sharing"), connect),
+                      !shared,
                     )}
                   </div>
-                  {Object.entries<Obj | null>(review.saved).map(([i, r]) => (
-                    <div className="line" key={i}>
-                      <span>
-                        {review.player.ranges[+i - 1]}
-                        {t("마디", " bars")}
-                      </span>
-                      <span>
-                        {r?.flag
-                          ? t("다시 듣기", "Revisit")
-                          : r?.approved
-                            ? "✓ " +
-                              r.approved +
-                              " " +
-                              review.labels?.[i]?.[r.approved]
-                            : t("미선택", "Pending")}
-                      </span>
-                      {btn(t("듣기", "Listen"), () => openTake(review, +i))}
+                  <div className="setting">
+                    <div>
+                      <b>
+                        {t("2. AI 대화창에서 요청", "2. Ask your assistant")}
+                      </b>
+                      <p>
+                        {t(
+                          "“박튠 current_project로 확인하고 스네어가 늦은 구간을 제안해 줘.”",
+                          "“Use current_project and suggest sections with late snare hits.”",
+                        )}
+                      </p>
                     </div>
-                  ))}
-                </div>
-              )}
-              <h3>{t("새 비교안", "New comparison")}</h3>
-              <p>
-                {t(
-                  "한 구간에 한 타격을 지정하세요. 음수는 앞당기고 양수는 늦춰요. 원본과 전체·절반 이동을 함께 들어요.",
-                  "One hit per range. Negative moves earlier. Compare the original, full and half shifts.",
-                )}
-              </p>
-              {chart && (
-                <details>
-                  <summary>
-                    {t(
-                      "AI가 제안한 원래 이동량",
-                      "AI proposal · original offsets",
+                    {btn(
+                      t("연결 확인과 제안 받기", "Check for proposals"),
+                      () =>
+                        run(t("확인 중", "Checking"), async () => {
+                          const { reply } = await api("inbox");
+                          if (!shared || reply?.token !== shared)
+                            throw Error(
+                              t(
+                                "상태를 공유하고 AI에게 current_project를 요청하세요.",
+                                "Share first and ask your AI for current_project.",
+                              ),
+                            );
+                          acknowledge(true);
+                          if (reply.sections) {
+                            setRows(reply.sections);
+                            setChart(reply.view || "");
+                            select("compare");
+                          }
+                          note(t("✓ 도구 호출 확인", "✓ Tool call confirmed"));
+                        }),
+                      !!shared,
+                      !shared,
                     )}
-                  </summary>
-                  <iframe
-                    sandbox=""
-                    referrerPolicy="no-referrer"
-                    title={t("이동량 설명", "Proposed shifts")}
-                    srcDoc={chart}
-                  />
-                </details>
+                  </div>
+                  <div className="setting">
+                    <div>
+                      <b>{t("공유 관리", "Sharing")}</b>
+                      <p>
+                        {t(
+                          "변경한 선택은 다시 공유해야 해요. 녹음 폴더 접근은 Connect에서 별도로 해제하세요.",
+                          "Share again after changes. Manage recording folder access separately in Connect.",
+                        )}
+                      </p>
+                    </div>
+                    {btn(t("공유 중단", "Stop sharing"), () =>
+                      run(t("해제 중", "Disconnecting"), async () => {
+                        await api("unshare");
+                        share("");
+                        acknowledge(false);
+                        note(t("공유를 중단했어요.", "Sharing stopped."));
+                      }),
+                    )}
+                  </div>
+                </Group>
               )}
-              {rows.map((row, i) => (
-                <div className="line shifts" key={i}>
-                  {(Object.keys(defaults) as (keyof Section)[]).map((k, j) => (
-                    <label key={k}>
-                      {t(
-                        ["첫 마디", "끝 마디", "대상 마디", "박", "이동 ms"][j],
-                        k,
-                      )}
-                      <input
-                        type="number"
-                        step={k === "beat" ? "any" : 1}
-                        value={row[k]}
-                        onChange={(e) =>
-                          setRows(
-                            rows.map((r, n) =>
-                              n === i ? { ...r, [k]: +e.target.value } : r,
-                            ),
-                          )
+              {tab === "storage" &&
+                (!storage ? (
+                  !busy &&
+                  btn(t("기본 캐시 위치 복원", "Reset cache location"), () =>
+                    stored("cache_location", { folder: null }),
+                  )
+                ) : (
+                  <Group
+                    title={t("저장 공간", "Storage")}
+                    icon={HardDrive}
+                    action={
+                      <Status
+                        label={
+                          t("남은 공간 ", "Free ") + size(storage.free_bytes)
                         }
                       />
-                    </label>
-                  ))}
-                  {btn(
-                    t("빼기", "Remove"),
-                    () => setRows(rows.filter((x) => x !== row)),
-                    false,
-                    rows.length === 1,
-                  )}
-                </div>
-              ))}
-              <div className="line">
-                {btn(t("+ 구간", "+ Range"), () => {
-                  const first = rows[rows.length - 1].last + 1;
-                  setRows([
-                    ...rows,
-                    { ...defaults, first, last: first + 1, bar: first },
-                  ]);
-                })}
-                {btn(t("비교본 만들기", "Prepare takes"), compare, true)}
-              </div>
-            </>
-          )}
-          {tab === "analysis" && analysis && (
-            <>
-              <div className="line">
-                <h3>
-                  {analysis.cached
-                    ? t("저장한 분석", "Cached analysis")
-                    : t("타이밍 후보", "Timing candidates")}
-                </h3>
-                {btn(t("다시 확인", "Recheck"), analyze)}
-              </div>
-              <p>
-                {t(
-                  "눈금 기준 추정치예요. 실제 연주 의도를 확인하세요.",
-                  "Estimated grid deviations. Check the intended phrasing.",
-                )}
-              </p>
-              {analysis.candidates.map((c: Obj, i: number) => (
-                <div key={i} className="line track">
-                  <b>
-                    {c.bar}
-                    {t("마디", " bar")} · {c.beat} {c.sub}
-                  </b>
-                  <span>
-                    {c.source} {c.ms} ms
-                  </span>
-                  {(["rhythm", "lead", "bass"] as const).map(
-                    (role) =>
-                      c[role] !== "" &&
-                      c[role] != null && (
-                        <span key={role}>
-                          {t(roles[role], role)} {c[role]} ms
-                        </span>
-                      ),
-                  )}
-                  {c.flags && (
-                    <small>
-                      {t("직접 확인", "Check phrasing")} · {c.flags}
-                    </small>
-                  )}
-                  {btn(t("비교안에 담기", "Use in comparison"), () => {
-                    setChart("");
-                    const role = project.tracks.find(
-                      (x: Track) => x.id === project.reference,
-                    )?.role;
-                    const matched =
-                      ["rhythm", "lead", "bass"].includes(role) &&
-                      c[role] !== "" &&
-                      c[role] != null;
-                    const delta = matched ? Number(c[role]) : c.ms;
-                    setRows([
-                      {
-                        first: c.bar,
-                        last: c.bar,
-                        bar: c.bar,
-                        beat:
-                          +c.beat +
-                          Math.max(0, ["1", "e", "&", "a"].indexOf(c.sub)) *
-                            0.25,
-                        ms: Math.max(-50, Math.min(50, -Math.round(delta))),
-                      },
-                    ]);
-                    note(
-                      (!matched ? t("눈금", "Grid") : t(roles[role], role)) +
-                        " · " +
-                        delta +
-                        " ms",
-                    );
-                    select("compare");
-                  })}
-                </div>
-              ))}
-            </>
-          )}
-          {tab === "storage" &&
-            !storage &&
-            !busy &&
-            btn(t("기본 캐시 위치 복원", "Reset cache location"), () =>
-              stored("cache_location", { folder: null }),
-            )}
-          {tab === "storage" && storage && (
-            <>
-              <p>
-                {t("작업", "Project")} {size(storage.project_bytes)} ·{" "}
-                {t("참조 원본", "Referenced")} {size(storage.reference_bytes)} ·{" "}
-                {t("캐시", "Cache")} {size(storage.cache_bytes)} ·{" "}
-                {t("남은 공간", "Free")} {size(storage.free_bytes)}
-              </p>
-              <div className="line">
-                {btn(t("기본 캐시 위치 복원", "Reset cache location"), () =>
-                  stored("cache_location", { folder: null }),
-                )}
-                {btn(t("캐시 위치 변경", "Move future cache"), async () => {
-                  const folder = await pick("folder");
-                  if (folder) await stored("cache_location", { folder });
-                })}
-                {btn(
-                  t("재생성 가능한 캐시 정리", "Clear rebuildable cache") +
-                    " " +
-                    size(storage.reclaimable_bytes),
-                  () => stored("clean"),
-                  false,
-                  !storage.reclaimable_bytes,
-                )}
-              </div>
-            </>
-          )}
-          {tab === "ai" && (
-            <>
-              <p>
-                {t(
-                  "연결한 AI에 이 곡의 이름, 트랙명, 역할, 분석 수치와 현재 선택을 공유해요. 이 화면에서 시작하는 분석·비교·출력 작업의 조회와 취소도 허용해요. 선택을 바꾸면 다시 공유하세요.",
-                  "Share this snapshot of names, roles, measurements and choices with connected clients. Clients may check and cancel jobs started here. Share again after changes.",
-                )}
-              </p>
-              <div className="line">
-                {btn(
-                  t("현재 상태 공유", "Share snapshot"),
-                  () => run(t("공유 중", "Sharing"), connect),
-                  true,
-                )}
-                {btn(t("연결 확인과 제안 받기", "Check for proposals"), () =>
-                  run(t("확인 중", "Checking"), async () => {
-                    const { reply } = await api("inbox");
-                    if (!shared || reply?.token !== shared)
-                      throw Error(
-                        t(
-                          "상태를 공유하고 AI에게 current_project를 요청하세요.",
-                          "Share first and ask your AI for current_project.",
-                        ),
-                      );
-                    if (reply.sections) {
-                      setRows(reply.sections);
-                      setChart(reply.view || "");
-                      select("compare");
                     }
-                    note(t("✓ 도구 호출 확인", "✓ Tool call confirmed"));
-                  }),
-                )}
-                {btn(t("공유 중단", "Stop sharing"), () =>
-                  run(t("해제 중", "Disconnecting"), async () => {
-                    await api("unshare");
-                    share("");
-                    note(t("공유를 중단했어요.", "Sharing stopped."));
-                  }),
-                )}
-              </div>
+                  >
+                    <div className="metrics">
+                      {[
+                        [t("이 작업", "Project"), storage.project_bytes],
+                        [
+                          t("참조 원본", "Linked recordings"),
+                          storage.reference_bytes,
+                        ],
+                        [t("분석 캐시", "Analysis cache"), storage.cache_bytes],
+                      ].map(([label, n]) => (
+                        <div key={label}>
+                          <p>{label}</p>
+                          <b>{size(n)}</b>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="setting">
+                      <div>
+                        <b>{t("분석 캐시 위치", "Analysis location")}</b>
+                        <p>
+                          {t(
+                            "앞으로 저장할 분석에 적용해요. 기존 파일은 이동하지 않아요.",
+                            "New analyses use the selected folder. Existing files stay in place.",
+                          )}
+                        </p>
+                      </div>
+                      <div className="cluster">
+                        {btn(t("기본 위치 복원", "Reset"), () =>
+                          stored("cache_location", { folder: null }),
+                        )}
+                        {btn(t("위치 변경", "Choose folder"), async () => {
+                          const folder = await pick("folder");
+                          if (folder)
+                            await stored("cache_location", { folder });
+                        })}
+                      </div>
+                    </div>
+                    <div className="setting">
+                      <div>
+                        <b>{t("캐시 정리", "Clear cache")}</b>
+                        <p>
+                          {t(
+                            "다시 만들 수 있는 분석만 지워요. 원본과 선택 기록은 유지돼요.",
+                            "Clear rebuildable analyses only. Keep recordings and choices.",
+                          )}
+                        </p>
+                      </div>
+                      {btn(
+                        size(storage.reclaimable_bytes) +
+                          t(" 비우기", " to clear"),
+                        () => confirmClean(true),
+                        false,
+                        !storage.reclaimable_bytes,
+                      )}
+                    </div>
+                    <AlertDialog
+                      isOpen={cleaning}
+                      onOpenChange={confirmClean}
+                      title={t(
+                        "분석 캐시를 비울까요?",
+                        "Clear analysis cache?",
+                      )}
+                      description={t(
+                        "다른 곡을 포함해 다음 분석이 더 오래 걸릴 수 있어요.",
+                        "The next analysis may take longer for all sessions.",
+                      )}
+                      actionLabel={t("비우기", "Clear")}
+                      cancelLabel={t("취소", "Cancel")}
+                      actionVariant="destructive"
+                      onAction={() => {
+                        confirmClean(false);
+                        void stored("clean");
+                      }}
+                    />
+                  </Group>
+                ))}
+              {tab === "export" && (
+                <Group
+                  title={t("믹싱용 드럼 내보내기", "Export drums for mixing")}
+                  icon={Download}
+                  action={
+                    review?.delivery ? (
+                      <Status done label={t("검증 완료", "Verified")} />
+                    ) : undefined
+                  }
+                >
+                  {review && (
+                    <div className="metrics">
+                      <div>
+                        <p>{t("드럼 WAV", "Drum WAVs")}</p>
+                        <b>
+                          {review.channels}
+                          {t("채널", " channels")}
+                        </b>
+                      </div>
+                      <div>
+                        <p>{t("구간 선택", "Chosen sections")}</p>
+                        <b>
+                          {total - pending} / {total}
+                        </b>
+                      </div>
+                      <div>
+                        <p>{t("예상 용량 · ZIP 포함", "Estimate with ZIP")}</p>
+                        <b>{size(review.estimatedBytes)}</b>
+                      </div>
+                    </div>
+                  )}
+                  {!review?.complete ? (
+                    <div className="setting">
+                      <p>
+                        {review
+                          ? t(
+                              "미선택·다시 듣기 구간을 먼저 확인하세요.",
+                              "Resolve pending and flagged sections first.",
+                            )
+                          : t(
+                              "비교본을 만들고 구간별로 선택하세요.",
+                              "Prepare a comparison and choose each section.",
+                            )}
+                      </p>
+                      {btn(
+                        t("비교로 이동", "Compare"),
+                        () => navigate("compare"),
+                        true,
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      {review.delivery && (
+                        <div className="setting">
+                          <div>
+                            <div className="cluster">
+                              <CheckCircle2 size={16} />
+                              <b>{t("완성본", "Verified files")}</b>
+                            </div>
+                            <p title={review.delivery.export}>
+                              {t(
+                                "개별 WAV와 Drums.zip",
+                                "Individual WAVs and Drums.zip",
+                              )}
+                            </p>
+                          </div>
+                          <div className="cluster">
+                            {btn(t("폴더 열기", "Show folder"), () =>
+                              invoke("reveal", {
+                                folder: review.delivery.export,
+                              }).catch((e) => fail(String(e))),
+                            )}
+                            {btn(
+                              t("완성본 듣기", "Listen to final"),
+                              () => openTake(review.delivery),
+                              true,
+                            )}
+                          </div>
+                        </div>
+                      )}
+                      <div className="setting">
+                        <div>
+                          <div className="cluster">
+                            <Folder size={16} />
+                            <b>{t("기본 저장 위치", "Default destination")}</b>
+                          </div>
+                          <p title={review.directory}>
+                            {project.name}.baktune / exports
+                          </p>
+                        </div>
+                        <div className="cluster">
+                          {btn(t("저장 위치 선택", "Choose folder"), () =>
+                            deliver(true),
+                          )}
+                          {btn(
+                            t("작업 폴더에 출력", "Export in project"),
+                            () => deliver(false),
+                            !review.delivery,
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </Group>
+              )}
             </>
           )}
-          {tab === "export" && review && (
-            <>
-              <h3>
-                {review.channels}
-                {t("채널 · 약 ", " channels · about ")}
-                {size(review.estimatedBytes)}
-              </h3>
-              <p>{review.directory}</p>
-              {!review.complete ? (
-                <p>
-                  {t(
-                    "미선택·다시 듣기 구간을 먼저 확인하세요.",
-                    "Resolve all choices and revisit flags first.",
-                  )}
-                </p>
-              ) : (
-                <div className="line">
-                  {btn(t("저장 위치 선택", "Choose folder"), () =>
-                    deliver(true),
-                  )}
-                  {btn(
-                    t("작업 폴더에 출력", "Export in project"),
-                    () => deliver(false),
-                    true,
-                  )}
-                </div>
-              )}
-              {review.delivery && (
-                <div className="line">
-                  <b>{t("✓ 검증 완료", "✓ Verified")}</b>
-                  {btn(t("폴더 열기", "Show folder"), () =>
-                    invoke("reveal", { folder: review.delivery.export }),
-                  )}
-                  {btn(t("완성본 듣기", "Listen to final"), () =>
-                    openTake(review.delivery),
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </>
-      )}
+        </div>
+      </Suspense>
     </div>
   );
 }

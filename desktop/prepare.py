@@ -6,9 +6,28 @@ import sys
 import tempfile
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "scripts"))
 from demo import make_demo  # noqa: E402
+
+
+def score(demo, dest):
+    """Draw the bundled kick and snare transients, one thumbnail per range."""
+    from studio import audio_io
+
+    mix = sum(abs(audio_io.read(f)[0]) for f in sorted((demo / "raw").glob("*.wav")))
+    for i, chunk in enumerate(np.array_split(mix, 2), 1):
+        peaks = np.array([frame.max() for frame in np.array_split(chunk, 160)])
+        heights = 1 + 34 * np.sqrt(peaks / peaks.max())
+        strokes = " ".join(
+            f"M{3 * x + 1} {38 - h:.1f}v{2 * h:.1f}" for x, h in enumerate(heights)
+        )
+        (dest / f"score-{i}.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 76" preserveAspectRatio="none">'
+            f'<path stroke="#a1caff" stroke-width="2" d="{strokes}"/></svg>'
+        )
 
 
 def prepare():
@@ -18,10 +37,14 @@ def prepare():
         for lang in ("ko", "en"):
             demo = Path(tmp) / lang / "paper-v1"
             plan = make_demo(demo, lang)
+            if lang == "ko":
+                score(demo, dest)
             studio = demo / "studio"
             html = (studio / "index.html").read_text()
             html = html.replace(
-                "<head>", "<head><script>window.bakHost=parent.bakHost;</script>", 1
+                "<head>",
+                "<head><script>document.documentElement.dataset.theme=parent.document.documentElement.dataset.theme;window.bakHost=parent.bakHost;</script>",
+                1,
             )
             (dest / f"{lang}.html").write_text(html)
             head, body = html.split("const project=", 1)

@@ -29,7 +29,15 @@
     const oldMode = theme.textContent;
     theme.click();
     await until(() => theme.textContent !== oldMode);
+    await until(() => document.documentElement.dataset.theme === "light");
+    const libraryButton = document.querySelector(".library-title button");
+    if (
+      getComputedStyle(libraryButton).color ===
+      getComputedStyle(libraryButton).backgroundColor
+    )
+      throw Error("Theme contrast");
     theme.click();
+    await until(() => document.documentElement.dataset.theme === "dark");
     await wait(100);
     if (state.revision > 2 && document.documentElement.lang !== "en") {
       document.querySelector(".actions button:last-child").click();
@@ -115,7 +123,30 @@
         button.click();
       };
       await clickLabel("‹ Session");
-      await clickLabel("Export");
+      for (const key of ["analysis", "ai", "storage", "compare", "export"]) {
+        await until(() =>
+          document.querySelector(
+            ".tabs:not([inert]) [data-tab-value=" + key + "]",
+          ),
+        );
+        document.querySelector("[data-tab-value=" + key + "]").click();
+        await until(() =>
+          document.querySelector(
+            ".tabs:not([inert]) [data-tab-value=" +
+              key +
+              "][aria-selected=true]",
+          ),
+        );
+        if (
+          document
+            .querySelector("#session-panel")
+            .getAttribute("aria-labelledby") !==
+            "tab-" + key ||
+          document.documentElement.scrollWidth > innerWidth
+        )
+          throw Error("Tab " + key);
+      }
+      await log("Astryx tab states OK");
       await clickLabel("Export in project");
       await clickLabel("Listen to final");
       const finalFrame = await until(() =>

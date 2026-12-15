@@ -1,3 +1,12 @@
+import { Completion, Status } from "./Workspace";
+import {
+  AudioLines,
+  Sun,
+  Moon,
+  Languages,
+  Headphones,
+  Play,
+} from "lucide-react";
 import { Songs } from "./Songs";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
@@ -10,6 +19,11 @@ import "@astryxdesign/core/astryx.css";
 import "@astryxdesign/theme-neutral/theme.css";
 import { sha256 } from "@noble/hashes/sha2.js";
 import "./style.css";
+
+if (import.meta.env.DEV && import.meta.env.VITE_REACT_INSPECT === "true") {
+  void import("react-grab");
+  void import("react-scan");
+}
 
 type Entry = { approved: string | null; flag: boolean };
 type Review = {
@@ -87,10 +101,12 @@ window.bakHost = {
   },
 };
 function App() {
-  const { review, error, busy } = useScreen();
+  const review = useScreen((s) => s.review);
+  const error = useScreen((s) => s.error);
+  const busy = useScreen((s) => s.busy);
   const [section, open] = useState(0);
   const [dark, setDark] = useState(
-    localStorage.getItem("bak.mode") !== "light",
+    () => localStorage.getItem("bak.mode") !== "light",
   );
   const [workspace, show] = useState(false);
   const rows = [1, 2];
@@ -138,11 +154,16 @@ function App() {
           />
         </div>
       ) : (
-        <main>
-          <header>
-            <strong>BakTune · 박튠</strong>
+        <main className="shell">
+          <header className="brandbar">
+            <strong>
+              <AudioLines size={24} aria-hidden />
+              BakTune
+            </strong>
             <div className="actions">
               <Button
+                variant="ghost"
+                icon={dark ? <Sun /> : <Moon />}
                 label={dark ? t("밝게", "Light") : t("어둡게", "Dark")}
                 clickAction={() => {
                   localStorage.setItem("bak.mode", dark ? "light" : "dark");
@@ -150,6 +171,8 @@ function App() {
                 }}
               />
               <Button
+                variant="ghost"
+                icon={<Languages />}
                 label={t("English", "한국어")}
                 clickAction={() => {
                   localStorage.setItem("bak.lang", t("en", "ko"));
@@ -161,18 +184,28 @@ function App() {
           <Songs active={workspace} show={show} locale={locale} t={t} />
           {!workspace && (
             <>
-              <article>
+              <article className="example">
                 <div className="song">
                   <div>
-                    <p>{t("예제곡", "Example")} · 120 BPM · 4/4</p>
+                    <div className="cluster">
+                      <Status label={t("예제곡", "Demo")} />
+                      120 BPM · 4/4
+                    </div>
                     <h2>Paper Lanterns</h2>
                   </div>
+                  <Completion pending={pending.length} total={2} t={t} />
                   <Button
                     variant="primary"
                     size="lg"
+                    icon={<Play />}
                     label={start}
                     clickAction={() => open(review.last)}
                   />
+                </div>
+                <div className="score" aria-hidden="true">
+                  {rows.map((i) => (
+                    <img key={i} alt="" src={"/demo/score-" + i + ".svg"} />
+                  ))}
                 </div>
                 {rows.map((i) => {
                   const r = review.saved[i];
@@ -183,14 +216,20 @@ function App() {
                         {t("마디", " bars")}
                       </p>
                       <b>{title(i)}</b>
-                      <span>
-                        {r?.flag
-                          ? t("다시 듣기", "Revisit")
-                          : r?.approved
-                            ? "✓ " + r.approved + " · " + label(i, r.approved)
-                            : t("미선택", "Pending")}
-                      </span>
+                      <Status
+                        flag={r?.flag}
+                        done={!!r?.approved}
+                        label={
+                          r?.flag
+                            ? t("다시 듣기", "Revisit")
+                            : r?.approved
+                              ? r.approved + " · " + label(i, r.approved)
+                              : t("미선택", "Pending")
+                        }
+                      />
                       <Button
+                        variant="secondary"
+                        icon={<Headphones />}
                         label={t("비교 듣기", "Compare")}
                         clickAction={() => open(i)}
                       />
@@ -198,20 +237,6 @@ function App() {
                   );
                 })}
               </article>
-              <footer role="status">
-                {pending.length
-                  ? t(
-                      "선택이 필요한 구간 " +
-                        pending.length +
-                        "개 · 선택을 마치면 출력 준비가 끝나요.",
-                      pending.length +
-                        " pending · Resolve each section before export.",
-                    )
-                  : t(
-                      "✓ 두 구간 선택 완료 · 출력 전 파일 검증이 필요해요.",
-                      "✓ Choices complete · Verify files before export.",
-                    )}
-              </footer>
             </>
           )}
         </main>

@@ -119,7 +119,9 @@ def make_demo(root, locale="en", mode="review", many=False):
         # Preserve approvals in legacy demo sessions.
         storage="drum-tighten:example:" + root.name,
         lanes=[{"key": "guitar", "label": "Guitar"}, {"key": "bass", "label": "Bass"}],
-        titles={"1": "Backbeat", "2": "Kick return"},
+        titles={"1": "스네어 백비트", "2": "킥이 돌아오는 순간"}
+        if locale == "ko"
+        else {"1": "Backbeat", "2": "Kick return"},
         hashes={},
     )
     sections = {}
@@ -150,10 +152,12 @@ def make_demo(root, locale="en", mode="review", many=False):
             "lo": first,
             "hi": first + 1,
             "title": project["titles"][str(i)],
-            "desc": "Check the drum against the guitar. Listen past the next beat.",
+            "desc": "기타와 드럼을 함께 들어보세요. 다음 박까지 자연스럽게 이어지나요?"
+            if locale == "ko"
+            else "Check the drum against the guitar. Listen past the next beat.",
             "localCuts": cuts(options["B"]),
             "loopWindow": {
-                "label": "Focus",
+                "label": "타격" if locale == "ko" else "Focus",
                 "start": anchor - 0.45,
                 "end": anchor + 0.65,
                 "anchor": anchor,

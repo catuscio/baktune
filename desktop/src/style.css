@@ -1,79 +1,286 @@
+:root {
+  --paper: var(--color-background-surface);
+  --base: var(--color-background-body);
+  --ink: var(--color-text-primary);
+  --muted: var(--color-text-secondary);
+  --rule: var(--color-border);
+  --edge: var(--color-border-emphasized);
+  --info: var(--color-text-info);
+  --inset: var(--color-overlay-hover);
+  --curve: 16px;
+  --max: 1040px;
+}
 body {
   margin: 0;
+  background: var(--base);
+  color: var(--ink);
   font:
-    15px -apple-system,
+    15px/1.5 -apple-system,
     system-ui,
+    "Apple SD Gothic Neo",
     sans-serif;
-  color: light-dark(#19191c, #fafafa);
-  background: light-dark(#fafafa, #101012);
   font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
-main {
-  width: min(840px, 92%);
-  margin: auto;
-  padding: 32px 0;
-}
-header,
-.song,
-.actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-h1,
-h2 {
-  font-weight: 650;
-  line-height: 1.25;
+:where(h1, h2, h3) {
   text-wrap: balance;
 }
-h1 {
-  font-size: 28px;
-  margin: 64px 0 24px;
-}
-h2 {
-  font-size: 26px;
-  margin: 5px 0;
-}
-p,
-footer,
-header span,
-section span {
-  color: light-dark(#53535c, #bdbdc5);
-  font-size: 14px;
+:where(p) {
   text-wrap: pretty;
 }
-article {
-  background: light-dark(white, #19191d);
-  border: 1px solid light-dark(#dedee4, #343439);
-  border-radius: 16px;
-  overflow: hidden;
+:where(button, a, input, select):focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
 }
-.song {
-  padding: 30px;
+main.shell {
+  width: min(var(--max), calc(100% - 80px));
+  margin: auto;
+  padding-block: 24px 48px;
 }
-section {
-  display: grid;
+.shell p,
+.player header span {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
+}
+.brandbar,
+.actions,
+.cluster,
+.line,
+.player header,
+.group-heading,
+.session-head,
+.song,
+.example section,
+.recent,
+.library-title,
+.title-block {
+  display: flex;
   align-items: center;
-  grid-template-columns: 90px 1fr auto auto;
-  gap: 20px;
-  padding: 20px 30px;
-  border-top: 1px solid light-dark(#dedee4, #343439);
+  gap: 12px;
 }
-footer {
-  margin-top: 18px;
+.brandbar,
+.group-heading,
+.line,
+.player header,
+.recent,
+.library-title,
+.song {
+  justify-content: space-between;
+}
+.brandbar {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--rule);
+}
+.brandbar strong {
+  font-size: 18px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.actions {
+  gap: 4px;
+}
+.library-title {
+  margin: 32px 0 16px;
+}
+.shell .library-title h1,
+.shell .session-head h1 {
+  font-size: 28px;
+  line-height: 1.25;
+  margin: 0;
+  font-weight: 650;
+}
+.library-title p {
+  margin-top: 4px;
+}
+.group,
+.example,
+.session-list {
+  background: var(--paper);
+  border-radius: var(--curve);
+  overflow: hidden;
+  border: 1px solid var(--rule);
+}
+.example {
+  margin-top: 24px;
+}
+.example .song {
+  padding: 24px 28px 16px;
+}
+.example .song h2 {
+  font-size: 28px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+.example .song .cluster {
+  font-size: 13px;
+  color: var(--muted);
+}
+.example .score {
+  padding: 0 28px 16px;
+  display: flex;
+  gap: 4px;
+}
+.score img {
+  width: calc(50% - 2px);
+  height: 76px;
+  object-fit: fill;
+}
+.score img:first-child {
+  border-right: 1px solid var(--edge);
+  padding-right: 4px;
+}
+:root[data-theme="light"] .score img {
+  filter: brightness(0.54);
+}
+.example section {
+  padding: 16px 28px;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: 92px minmax(100px, 1fr) auto auto;
+  gap: 24px;
+}
+.example section b {
+  font-size: 16px;
+}
+.completion {
+  min-width: 152px;
+}
+.example .completion {
+  margin-left: auto;
+  margin-right: 20px;
+}
+.recent {
+  padding: 16px 24px;
+  gap: 20px;
+}
+.recent + .recent {
+  border-top: 1px solid var(--rule);
+}
+.recent b {
+  flex: 1;
+}
+.group {
+  padding: 24px;
+}
+.group + .group {
+  margin-top: 16px;
+}
+.shell .group-caption {
+  margin: 8px 0 16px;
+}
+.shell .group-heading h3 {
+  font-size: 18px;
+  margin: 0;
 }
 .player {
   height: 100dvh;
   display: flex;
   flex-direction: column;
+  background: var(--base);
 }
 .player header {
+  min-height: 52px;
   padding: 8px 20px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--rule);
 }
-iframe {
-  border: none;
+.player iframe {
+  border: 0;
   width: 100%;
   flex: 1;
-  background: #09090b;
+  min-height: 0;
+}
+@media (max-width: 900px) {
+  main.shell {
+    width: calc(100% - 48px);
+    padding-top: 16px;
+  }
+  .library-title {
+    margin-top: 24px;
+  }
+  .example .completion {
+    min-width: 120px;
+    margin-right: 8px;
+  }
+  .example .song,
+  .example section,
+  .group {
+    padding: 16px 20px;
+  }
+  .example section {
+    gap: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+/* A suspended WebKit timeline can strand labels in a previous theme or state. */
+.shell
+  :is(
+    button,
+    button *,
+    label *,
+    input + span,
+    input + span *,
+    [role="progressbar"] *
+  ) {
+  transition: none !important;
+}
+.shell
+  .astryx-button[data-variant="primary"]:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+.shell
+  .astryx-button[data-variant="secondary"]:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  color: var(--ink);
+  background: var(--color-neutral);
+}
+.shell .astryx-button[data-variant="ghost"] {
+  color: var(--ink);
+}
+.shell .astryx-button:not(:disabled, [aria-disabled="true"]):hover {
+  filter: brightness(0.92);
+}
+.shell [role="tab"] {
+  color: var(--muted);
+}
+.shell [role="tab"][aria-selected="true"] {
+  color: var(--ink);
+}
+.shell [role="tab"] .astryx-tab-indicator {
+  opacity: 0;
+  transform: none;
+}
+.shell [role="tab"][aria-selected="true"] .astryx-tab-indicator {
+  opacity: 1;
+}
+.shell [type="checkbox"]:checked + span > span {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.shell .session-form > p {
+  margin: 4px 0 16px;
+}
+.shell .sf-tracks {
+  margin-top: 12px;
+}
+.shell .sf-range {
+  padding-top: 4px;
+}
+.shell .setting p,
+.shell .session-form p {
+  text-wrap: pretty;
 }
