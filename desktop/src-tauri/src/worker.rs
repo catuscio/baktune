@@ -121,6 +121,20 @@ pub async fn engine(request: Value) -> Result<Value, String> {
 }
 #[tauri::command]
 pub async fn pick(kind: String) -> Option<PathBuf> {
+    #[cfg(feature = "probe")]
+    if let Some(home) = super::fixture() {
+        // Exercise the complete export UI with a deterministic file picker.
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static INDEX: AtomicUsize = AtomicUsize::new(0);
+        let picks = [
+            ("json", "spec.json"),
+            ("folder", "studio"),
+            ("json", "snapshot.json"),
+            ("folder", "output"),
+        ];
+        let (expected, path) = picks.get(INDEX.fetch_add(1, Ordering::SeqCst))?;
+        return (kind == *expected).then(|| home.join("strings").join(path));
+    }
     let dialog = rfd::AsyncFileDialog::new();
     let path = match kind.as_str() {
         "json" => dialog.add_filter("JSON", &["json"]).pick_file().await,

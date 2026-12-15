@@ -32,6 +32,12 @@ fn fixture() -> Option<PathBuf> {
 }
 #[cfg(feature = "probe")]
 #[tauri::command]
+fn review_fixture() -> Option<PathBuf> {
+    let project = probe_home().join("QA.baktune");
+    project.is_dir().then_some(project)
+}
+#[cfg(feature = "probe")]
+#[tauri::command]
 fn report(message: String) {
     println!("PROBE {message}");
 }
@@ -55,6 +61,7 @@ fn main() {
             worker::pick,
             worker::reveal,
             fixture,
+            review_fixture,
             report
         ])
         .on_page_load(|web, payload| {

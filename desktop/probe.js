@@ -43,6 +43,36 @@
       document.querySelector(".actions button:last-child").click();
       return;
     }
+    const existing = await invoke("review_fixture");
+    if (existing) {
+      // Only disposable test copies. Never call save, prepare, export or play.
+      const read = async () => {
+        const result = await invoke("engine", {
+          request: { action: "song_open", project: existing },
+        });
+        if (!result?.saved) throw Error("Fixture unavailable");
+        return JSON.stringify(result.saved);
+      };
+      const before = await read();
+      await until(() => window.acceptFolder);
+      window.acceptFolder(existing);
+      const resume = await until(() =>
+        document.querySelector(".panel button:not(:disabled)"),
+      );
+      resume.click();
+      const frame = await until(() => document.querySelector(".live iframe"));
+      const get = (q) => frame.contentDocument?.querySelector(q);
+      for (const key of ["A", "B", "A"]) {
+        const button = await until(
+          () => get("#" + key) && !get("main")?.hidden && get("#" + key),
+        );
+        button.click();
+        await until(() => get("#audition")?.textContent.includes(key));
+      }
+      if (before !== (await read())) throw Error("Approval mutated");
+      await log("DONE fixture A/B/A unchanged");
+      return;
+    }
     const home = await invoke("fixture");
     const project = home + "/Band.baktune";
     async function call(action, args = {}) {
@@ -53,6 +83,32 @@
       return result;
     }
     if (home) {
+      const buttonByText = (text) =>
+        Array.from(document.querySelectorAll("button")).find(
+          (b) => b.innerText.trim() === text,
+        );
+      const click = async (text) => {
+        const b = await until(() => {
+          const el = buttonByText(text);
+          return el && !el.closest("[inert]") && !el.disabled && el;
+        });
+        b.click();
+        await wait(80);
+      };
+      await click("Guitar / bass export");
+      for (let i = 0; i < 3; i++) await click("Choose");
+      const exportLabel = "Choose folder and export";
+      const exportButton = await until(() => buttonByText(exportLabel));
+      if (
+        !exportButton.disabled &&
+        exportButton.getAttribute("aria-disabled") !== "true"
+      )
+        throw Error("Missing confirmation guard");
+      document.querySelector('.workspace input[type="checkbox"]').click();
+      await click(exportLabel);
+      await until(() => document.body.innerText.includes("receipt.json"));
+      await click("‹ Sessions");
+      await log("Strings confirmation, linked export and receipt OK");
       const folder = home + "/paper-v1/raw";
       const ids = (await call("scan", { folder })).tracks.map((t) => t.id);
       const roles = Object.fromEntries(
@@ -151,7 +207,16 @@
         )
           throw Error("Tab " + key);
       }
-      await log("Astryx tab states OK");
+      await clickLabel("‹ Sessions");
+      await until(() => document.querySelector(".library-title"));
+      window.acceptFolder(project);
+      await until(() => document.querySelector(".sf-range"));
+      await clickLabel("+ Add range");
+      await until(() => document.querySelectorAll(".sf-range").length === 2);
+      await clickLabel("Remove");
+      await until(() => document.querySelectorAll(".sf-range").length === 1);
+      document.querySelector("[data-tab-value=export]").click();
+      await log("Astryx tab states, reopen and range controls OK");
       await clickLabel("Export in project");
       await clickLabel("Listen to final");
       const finalFrame = await until(() =>
@@ -380,14 +445,18 @@
         throw Error("audio continuity");
       tap.onaudioprocess = null;
       tap.disconnect();
-      for (const [tag, blocks] of [["PCM", samples], ["PCMR", right]]) {
+      for (const [tag, blocks] of [
+        ["PCM", samples],
+        ["PCMR", right],
+      ]) {
         const pcm = new Int16Array(blocks.length * 2048);
         blocks.forEach((a, j) =>
           a.forEach((x, k) => (pcm[2048 * j + k] = Math.round(x * 32767))),
         );
         for (let i = 0; i < pcm.length; i += 8000)
           await log(
-            tag + " " +
+            tag +
+              " " +
               btoa(
                 String.fromCharCode(
                   ...new Uint8Array(

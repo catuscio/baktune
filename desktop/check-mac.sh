@@ -2,7 +2,14 @@
 # Exercise the real WKWebView in two separate processes with a disposable song.
 set -euo pipefail
 cd "$(dirname "$0")"
-./build.sh --features probe
+binary=src-tauri/target/release/baktune-desktop
+case "${1:-}" in
+    "") ./build.sh --features probe ;;
+    --intel)
+        ./build.sh --features probe --target x86_64-apple-darwin
+        binary=src-tauri/target/x86_64-apple-darwin/release/baktune-desktop ;;
+    *) echo "Usage: $0 [--intel]" >&2; exit 2 ;;
+esac
 export BAKTUNE_PROBE_HOME
 BAKTUNE_PROBE_HOME=$(mktemp -d /private/tmp/baktune-test.XXXXXXXX)
 h="$BAKTUNE_PROBE_HOME"
@@ -10,7 +17,7 @@ echo "Synthetic QA files: $h"
 touch "$h/.probe"
 run_probe(){
     log="$h/$1.log"
-    HOME="$h" CFFIXED_USER_HOME="$h" src-tauri/target/release/baktune-desktop >"$log" 2>&1 &
+    HOME="$h" CFFIXED_USER_HOME="$h" "$binary" >"$log" 2>&1 &
     pid=$!
     trap 'kill -TERM "$pid" 2>/dev/null || true' EXIT
     for _ in {1..160}; do
@@ -35,8 +42,32 @@ run_probe first 2
 "$py" ../scripts/delivery.py build "$h/paper-v1/plan.json" "$snapshot" "$h/export" >"$h/build.log"
 run_probe restart 5
 run_probe language 5
+PYTHONPATH=../scripts "$py" - "$h" <<'PYFIXTURE'
+import json
+import sys
+from pathlib import Path
+from test_strings_export import IsolatedTests
+case = IsolatedTests()
+case.setUp()
+try:
+    folder = Path(sys.argv[1]) / "strings"
+    folder.mkdir()
+    (folder / "output").mkdir()
+    case.manifest = folder / "spec.json"
+    case.studio = folder / "studio"
+    for source in case.targets:
+        Path(source).rename(folder / Path(source).name)
+    for row in case.spec["sections"]:
+        row.update(target=str(folder/"0.wav"), linked=[str(folder/"1.wav")], backing={"Drums":str(folder/"2.wav")})
+    case.prepare()
+    (folder/"snapshot.json").write_text(json.dumps(case.state))
+finally:
+    case.doCleanups()
+PYFIXTURE
 export BAKTUNE_SONG_PROBE=1
 run_probe song 5
+test "$(find "$h/strings/output" -name '*.wav' | wc -l)" -eq 2
+test "$(find "$h/strings/output" -name receipt.json | wc -l)" -eq 1
 grep -q "PROBE English OK" "$h/language.log"
 if "$py" ../scripts/delivery.py build "$h/paper-v1/plan.json" "$snapshot" "$h/blocked" >"$h/blocked.log" 2>&1; then
     exit 1
