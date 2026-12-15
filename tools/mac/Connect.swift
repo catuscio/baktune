@@ -163,8 +163,8 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
       document.querySelectorAll("input[type=radio]")[3].click();
       await wait();
       if(!document.body.innerText.includes("Review removal")) throw Error("Removal");
-      document.querySelector("input[type=radio]").click();
-      document.querySelectorAll("header button")[1].click();
+      document.querySelectorAll("input[type=radio]")[1].click();
+      if ("\(language)" === "ko") document.querySelectorAll("header button")[1].click();
       await wait();
       if (document.querySelector("footer").getBoundingClientRect().bottom > innerHeight) throw Error("Action outside viewport");
       return document.body.innerText;

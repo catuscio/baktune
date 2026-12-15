@@ -67,10 +67,13 @@ async function load() {
   try {
     scope = await invoke<string | null>("agent_scope");
     useScreen.setState({
-      review: await invoke<Review>("load_review"),
+      review:
+        scope && scope !== "demo"
+          ? { saved: {}, last: 1, revision: 0 }
+          : await invoke<Review>("load_review"),
       error: false,
     });
-    await invoke("player_ready");
+    if (scope === "demo") await invoke("player_ready");
   } catch {
     useScreen.setState({ error: true });
   }

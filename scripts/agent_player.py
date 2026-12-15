@@ -42,6 +42,14 @@ def register_player(server: "FastMCP", home: Path, root: Path | None = None):
                 "Open BakTune and update the plugin after moving or replacing the app."
             )
         # The MCP transport owns stdio. Wait for the WebView before reporting success.
+        env = {
+            k: os.environ[k]
+            for k in ("HOME", "LANG", "TMPDIR", "CFFIXED_USER_HOME")
+            if k in os.environ
+        }
+        env.update(
+            PATH="/usr/bin:/bin", BAKTUNE_AGENT_SCOPE=str(root) if root else "demo"
+        )
         process = subprocess.Popen(
             [str(player)],
             stdin=subprocess.DEVNULL,
@@ -49,7 +57,7 @@ def register_player(server: "FastMCP", home: Path, root: Path | None = None):
             stderr=subprocess.DEVNULL,
             start_new_session=True,
             cwd=home,
-            env={**os.environ, "BAKTUNE_AGENT_SCOPE": str(root) if root else "demo"},
+            env=env,
         )
         assert process.stdout is not None
         ready = threading.Event()
@@ -65,6 +73,6 @@ def register_player(server: "FastMCP", home: Path, root: Path | None = None):
         threading.Thread(target=watch, daemon=True).start()
         if not ready.wait(15):
             raise RuntimeError(
-                "Player did not confirm startup. Check BakTune installation."
+                "Player did not confirm readiness. Check the selected folder for WAV files and the plugin installation."
             )
         return {"opened": True, "mode": "folder" if root else "demo"}
