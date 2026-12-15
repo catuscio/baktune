@@ -63,6 +63,9 @@ section + section {
 .client {
   justify-content: space-between;
 }
+.client + .client {
+  margin-top: 8px;
+}
 .client + p {
   margin-top: 16px;
 }
