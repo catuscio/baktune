@@ -140,29 +140,43 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
       const wait = () => new Promise(r=>setTimeout(r,150));
       await wait();
       if ("\(language)" === "en") {
-        if(document.documentElement.lang !== "en" || !document.body.innerText.includes("BakTune agent plugin"))
+        if(document.documentElement.lang !== "en" || !document.body.innerText.includes("Which AI do you use?"))
           throw Error("English setup");
         document.querySelectorAll("header button")[1].click();
         await wait();
       }
-      if(document.querySelectorAll("input[type=radio]").length !== 4 ||
+      if(document.querySelectorAll("input[type=radio]").length !== 2 ||
          document.querySelectorAll("input[type=checkbox]").length !== 3 ||
-         !document.body.innerText.includes("박튠 에이전트 플러그인")) throw Error("Korean setup");
+         !document.body.innerText.includes("어떤 AI와 작업할까요?")) throw Error("Korean setup");
       const theme = document.documentElement.dataset.theme;
       document.querySelector("header button").click();
       document.querySelectorAll("header button")[1].click();
       document.querySelector("input[type=checkbox]").click();
       await wait();
       if (theme === document.documentElement.dataset.theme ||
-          !document.body.innerText.includes("BakTune agent plugin") ||
+          !document.body.innerText.includes("Which AI do you use?") ||
           document.querySelector("footer button").disabled ||
           document.body.scrollWidth>innerWidth) throw Error("Theme or controls");
+      const primary = getComputedStyle(document.querySelector("footer button"));
+      if (primary.color === primary.backgroundColor || primary.backgroundColor === "rgba(0, 0, 0, 0)") throw Error("Invisible primary action");
       document.querySelector("footer button").click();
       await wait();
       if(!document.body.innerText.includes("Retry")) throw Error("Retry");
-      document.querySelectorAll("input[type=radio]")[3].click();
+      document.querySelectorAll("header button")[2].click();
+      await wait();
+      document.querySelectorAll("input[type=radio]")[1].click();
       await wait();
       if(!document.body.innerText.includes("Review removal")) throw Error("Removal");
+      document.querySelectorAll("header button")[2].click();
+      await wait();
+      document.querySelector("input[type=radio]").click();
+      await wait();
+      document.querySelector("footer button").click();
+      await wait();
+      if (!document.body.innerText.includes("Settings saved") ||
+          document.body.innerText.includes("Player connection verified")) throw Error("Unverified connection");
+      document.querySelector(".result button").click();
+      await wait();
       document.querySelectorAll("input[type=radio]")[1].click();
       if ("\(language)" === "ko") document.querySelectorAll("header button")[1].click();
       await wait();
@@ -194,7 +208,7 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
     let paths = ["/opt/homebrew/bin/", "/usr/local/bin/", home + "/.local/bin/"]
     let apps = ["/Applications/", home + "/Applications/"]
     let checks = [
-      "codex": apps.map { $0 + "Codex.app" } + paths.map { $0 + "codex" },
+      "codex": apps.map { $0 + "ChatGPT.app" } + apps.map { $0 + "Codex.app" } + paths.map { $0 + "codex" },
       "desktop": apps.map { $0 + "Claude.app" }, "claude": paths.map { $0 + "claude" },
     ]
     return checks.compactMap { key, files in
@@ -226,7 +240,24 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
       reply(["detected": probe ? [] : detected()], nil)
       return
     }
+    if action == "status" {
+      let directory = URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/BakTune")
+      func marker(_ name: String) -> String? {
+        let url = directory.appendingPathComponent(name)
+        guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+          info.isRegularFile == true, info.isSymbolicLink == false,
+          let size = info.fileSize, size > 0, size < 4096 else { return nil }
+        return try? String(contentsOf: url, encoding: .utf8)
+      }
+      let active = marker("active")
+      reply(["verified": active != nil && active == marker("player-ready")], nil)
+      return
+    }
     if probe {
+      if action == "demo" {
+        reply(["status": "done"], nil)
+        return
+      }
       reply(nil, "Probe only")
       return
     }
@@ -277,7 +308,7 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
       alert.messageText = t("플러그인을 이 버전으로 업데이트할까요?", "Update the plugin to this version?")
     }
     if !clients.isEmpty {
-      let labels = ["desktop": "Claude Desktop", "codex": "Codex", "claude": "Claude Code"]
+      let labels = ["desktop": "Claude Desktop", "codex": "ChatGPT (Codex)", "claude": "Claude Code"]
       alert.informativeText += "\n" + clients.compactMap { labels[$0] }.joined(separator: ", ")
     }
     alert.addButton(withTitle: t("취소", "Cancel"))
