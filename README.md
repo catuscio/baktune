@@ -10,6 +10,8 @@
 
 [Try the demo](#try-the-demo) · [Connect your AI](docs/local-mcp.md) · [Bring your tracks](#bring-your-own-recordings) · [Player controls](assets/player/STUDIO.md)
 
+[Mac screenshots](screenshots/README.md)
+
 </div>
 
 **Mac preview** · [Start a desktop session and review Mac results (Korean)](docs/implementation.ko.md). Compare the built-in example, open aligned WAVs, resume approvals and export verified drums. The browser demo stores separate choices.

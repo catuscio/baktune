@@ -10,6 +10,8 @@
 
 [데모 체험](#데모-체험) · [AI 연결](docs/local-mcp.md) · [내 녹음으로 시작하기](#내-녹음으로-시작하기) · [플레이어 사용법](assets/player/STUDIO.md)
 
+[Mac 화면 17장](screenshots/README.md)
+
 </div>
 
 **Mac 앱 시험판** · [예제부터 내 녹음 불러오기와 드럼 출력까지](docs/implementation.ko.md) · [설치와 업데이트](docs/distribution.ko.md). 아래 브라우저 데모의 선택은 앱과 따로 저장됩니다.
