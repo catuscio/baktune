@@ -1,6 +1,8 @@
 """Static checks for the standalone player. Run browser checks for behavior."""
 
 import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -53,3 +55,54 @@ class InterfaceTests(unittest.TestCase):
         for name in ("needle", "miniHead"):
             self.assertIn(f"{name}.style.transform", waves)
             self.assertNotIn(f"{name}.style.left", waves)
+
+    def test_astryx_token_parity(self):
+        theme = (ROOT / "theme.css").read_text()
+        light = theme.split(':root[data-theme="light"] {')[1].split("}")[0]
+        dark = theme.split(":root {")[1].split("}")[0]
+        self.assertEqual(
+            set(re.findall(r"--([a-z0-9-]+):", light)),
+            set(re.findall(r"--([a-z0-9-]+):", dark)),
+        )
+        self.assertIn("--color-accent: #1b1b1b;", light)
+        self.assertIn("--color-accent: #f1f1f1;", dark)
+        self.assertNotIn("@import", theme)
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for JS regression")
+    def test_deferred_frame_comparison(self):
+        # Run the actual selection reducer without any animation frame callbacks.
+        waves = (ROOT / "waves.js").read_text()
+        sync = waves[
+            waves.index("  function syncVersion()") : waves.index("  function mount()")
+        ]
+        self.assertIn("scope.syncVersion();", (ROOT / "engine.js").read_text())
+        subprocess.run(
+            [
+                "node",
+                "-e",
+                """
+            const assert=require("node:assert/strict");
+            const mounted=true, mode="kit", viewPair=()=>null, isFinal=false;
+            const info={}, steps=[], originalDemo=[], supported=false;
+            const baselineCuts=[[1.39,0.04,-26],[1.61,0.04,0]];
+            const alternatives={C:{cuts:[[1.39,0.04,-13],[1.61,0.04,0]]}};
+            const events=[{a:1.526,d:26,shift:-26}], $=()=>({});
+            let demo,cuts,focusKey="",version="B",lastComparison="B",renders=[];
+            function paint(){renders.push([comparison(),events[0].shift,cuts[0][2]])}
+        """
+                + sync
+                + """
+            syncVersion();
+            version=lastComparison="C";
+            syncVersion();
+            assert.equal(events[0].d + events[0].shift, 13);
+            version="A";
+            syncVersion();
+            assert.equal(comparison(),"C");
+            version=lastComparison="B";
+            syncVersion();
+            assert.deepEqual(renders,[["B",-26,-26],["C",-13,-13],["B",-26,-26]]);
+        """,
+            ],
+            check=True,
+        )

@@ -1,6 +1,6 @@
 :root {
-  --rail: 330px;
-  --width: 1160px;
+  --rail: 336px;
+  --width: 1120px;
   --head: 150px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -18,7 +18,7 @@ body {
   padding-bottom: var(--safe-bottom);
   background: var(--background);
   color: var(--foreground);
-  font: 14px/1.5 system-ui;
+  font: 14px/1.5 system-ui, "Apple SD Gothic Neo", sans-serif;
   word-break: keep-all;
   font-variant-numeric: tabular-nums;
 }
@@ -55,7 +55,7 @@ button, a, summary {
   border-radius: var(--radius-md);
   background: var(--secondary);
   color: var(--secondary-foreground);
-  font: 500 13px system-ui;
+  font: 500 14px system-ui, "Apple SD Gothic Neo", sans-serif;
   cursor: pointer;
   text-decoration: none;
 }
@@ -80,7 +80,6 @@ button, a, summary {
 [data-variant="default"]:not(.on) {
   background: var(--primary);
   color: var(--primary-foreground);
-  box-shadow: var(--shadow-sm);
 }
 [data-variant="default"]:hover:not(.on):not(:disabled) {
   background: color-mix(in srgb, var(--primary) 90%, var(--background));
@@ -102,7 +101,8 @@ button:disabled {
   align-items: center;
   gap: 2px;
   padding: 4px;
-  background: var(--muted);
+  background: var(--background);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
 .segments button {
@@ -112,9 +112,10 @@ button:disabled {
   min-height: 30px;
 }
 .segments button.on {
-  background: var(--accent);
+  background: var(--card);
+  border-color: var(--input);
+  font-weight: 600;
   color: var(--accent-foreground);
-  box-shadow: var(--shadow-sm);
 }
 .viewModes:has(#stack[hidden]) {
   display: none;
@@ -160,7 +161,6 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 50%;
   border: 2px solid var(--primary);
   background: var(--background);
-  box-shadow: var(--shadow-sm);
 }
 input[type="range"]::-moz-range-thumb {
   width: 11px;
@@ -211,7 +211,7 @@ small,
 #topbar {
   position: sticky;
   top: 0;
-  background: var(--background);
+  background: var(--card);
   padding-top: var(--safe-top);
   z-index: var(--z-header);
   border-bottom: 1px solid var(--border);
@@ -222,7 +222,7 @@ small,
   gap: 12px;
 }
 #menu {
-  min-height: 46px;
+  min-height: 44px;
   padding-inline: 14px;
   font:
     600 13px ui-monospace,
@@ -251,12 +251,12 @@ h1 {
   flex: none;
 }
 h1 {
-  font: 650 22px/1.35 system-ui;
+  font: 700 24px/1.25 system-ui;
   text-wrap: balance;
   margin: 2px 0 0;
 }
 #sectionName {
-  font-size: 0.85em;
+  font-size: 0.75em;
   font-weight: 500;
   color: var(--muted-foreground);
 }
@@ -289,7 +289,7 @@ h1 {
   color: var(--approved);
 }
 #decision.warn {
-  color: var(--original);
+  color: var(--color-text-warning);
 }
 #arrows {
   gap: 3px;
@@ -312,8 +312,8 @@ h1 {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 12px;
-  padding-bottom: 10px;
+  gap: 16px;
+  padding-bottom: 12px;
 }
 #transport {
   justify-content: center;
@@ -348,6 +348,7 @@ h1 {
   display: none;
 }
 #time {
+  color: var(--color-text-info);
   margin-left: 0;
   font:
     600 15px ui-monospace,
@@ -360,7 +361,7 @@ h1 {
   font: 500 12px/1.5 system-ui;
 }
 #ab {
-  padding: 6px;
+  padding: 5px;
   flex-wrap: nowrap;
   overflow: auto;
   justify-self: start;
@@ -369,14 +370,17 @@ h1 {
   scrollbar-color: var(--input) transparent;
 }
 #ab button {
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
   flex: none;
-  max-width: 200px;
+  max-width: 224px;
   padding-inline: 12px;
   min-height: 32px;
 }
 #ab button.on {
   color: var(--edit);
+  border-color: currentColor;
 }
 #ab #A.on {
   color: var(--original);
@@ -449,7 +453,7 @@ h1 {
   display: none;
 }
 .playbackBar {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 #review {
   border-top: 1px solid var(--border);
@@ -458,6 +462,8 @@ h1 {
   justify-content: flex-end;
 }
 #progress {
+  font-weight: 500;
+  font-size: 13px;
   margin-right: auto;
 }
 .decisions {
@@ -523,7 +529,6 @@ dialog {
   min-width: 0;
   width: min(92vw, 480px);
   color: var(--card-foreground);
-  box-shadow: var(--shadow);
 }
 dialog::backdrop {
   background: var(--overlay);
@@ -555,7 +560,7 @@ html:has(dialog:modal) {
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 16px;
-  margin: 14px auto 40px;
+  margin: 16px auto 32px;
 }
 body.docked {
   --width: 1460px;
@@ -583,7 +588,6 @@ body.docked {
   height: 100dvh;
   max-height: none;
   border-radius: 0;
-  box-shadow: var(--shadow);
 }
 #sections {
   inset: 0 auto 0 0;
@@ -601,12 +605,13 @@ body.docked {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px;
+  padding: 12px 16px;
   position: sticky;
   top: 0;
   background: var(--sidebar);
   border-bottom: 1px solid var(--sidebar-border);
   font-size: 16px;
+  gap: 8px;
   z-index: var(--z-local);
 }
 nav {
@@ -616,7 +621,8 @@ nav {
 }
 nav a {
   display: grid;
-  grid-template-columns: 28px 1fr auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  overflow-wrap: anywhere;
   background: transparent;
   min-height: 48px;
   font-size: 14px;
@@ -628,6 +634,7 @@ nav small {
   font-size: 12px;
 }
 nav a.on {
+  border-inline-start: 3px solid var(--ring);
   background: var(--sidebar-accent);
   color: var(--sidebar-accent-foreground);
 }
@@ -671,6 +678,7 @@ nav strong {
   display: block;
 }
 #drawer .panel {
+  overflow-wrap: anywhere;
   padding: 16px;
   border: 0;
 }
@@ -768,7 +776,7 @@ nav strong {
 #laneOptions {
   margin-top: 12px;
 }
-@media (max-width: 1120px) {
+@media (max-width: 999px) {
   .panels button span {
     display: none;
   }
@@ -954,11 +962,11 @@ nav strong {
 #toolPlay {
   display: none;
 }
-#drawer:modal #toolContext {
+#drawer #toolContext {
   display: block;
   overflow-wrap: anywhere;
 }
-#drawer:modal #toolVersion {
+#drawer #toolVersion {
   display: block;
   color: var(--foreground);
   margin-left: auto;
@@ -1161,4 +1169,60 @@ nav strong {
   border: 1px solid var(--input);
   border-radius: var(--radius);
   color: var(--foreground);
+}
+
+/* Keep controls together when a docked inspector narrows the timeline. */
+#drawer .drawerHead > div {
+  flex: 1;
+  min-width: 0;
+}
+#toolContext, #toolVersion {
+  font-size: 12px;
+}
+#toolVersion {
+  max-width: 42%;
+  overflow-wrap: anywhere;
+}
+#done.on {
+  color: var(--approved);
+  border-color: currentColor;
+  background: var(--card);
+}
+#flag.on {
+  color: var(--color-text-warning);
+}
+#tools .viewModes {
+  background: var(--card);
+}
+#tools .viewModes button.on {
+  background: var(--accent);
+  color: var(--foreground);
+}
+#tools > button:not([hidden]) {
+  border: 1px solid var(--input);
+  font-size: 13px;
+}
+#transport #play svg {
+  fill: currentColor;
+}
+@media (min-width: 1000px) {
+  .panels button {
+    padding-inline: 8px;
+  }
+}
+@media (min-width: 761px) {
+  .decisions {
+    gap: 8px;
+  }
+  .decisions button {
+    min-height: 40px;
+  }
+}
+@media (max-width: 620px) {
+  #time, #ab button {
+    font-size: 12px;
+  }
+  #ab button {
+    padding-inline: 8px;
+  }
 }

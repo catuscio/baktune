@@ -24,6 +24,7 @@ const menu = $("#menu");
 document.title = project.song + " · " + ranges(n) + " · BakTune";
 $("#song").textContent = project.song +
   (["guitar", "bass"].includes(project.instrument) ? (ko ? " · 실험용 비교 청취" : " · Experimental preview") : "");
+$("#song").title = $("#song").textContent;
 $("#bpm").textContent = project.bpm + " BPM";
 $("#bars").textContent = ranges(n);
 $("#sectionName").textContent = titleFor(n);
@@ -727,6 +728,9 @@ async function init() {
       shownVersion = version;
       revealVersion();
     }
+    // Embedded WebKit can defer animation frames while the window is occluded.
+    // A user selection must update the canvas and the inspector immediately.
+    scope.syncVersion();
     requestPaint();
   }
   let begin = 0,
@@ -880,6 +884,10 @@ async function init() {
       stop();
       pos = begin;
     }
+    paintClock();
+    if (playing) requestPaint();
+  }
+  function paintClock() {
     const t = now();
     scope.update(t);
     const absolute = t + (info.originSec ?? (first - 1) * bar);
@@ -899,13 +907,13 @@ async function init() {
         beatText(1 + Math.floor(((t % bar) * project.beats) / bar));
       if (position.textContent !== location) position.textContent = location;
     }
-    if (playing) requestPaint();
   }
   statuses();
   mix();
   $("#loading").hidden = true;
   $("main").hidden = $("#deck").hidden = false;
   scope.mount();
+  paintClock();
   if (location.hash === "#pair" && !$("#pair").hidden) $("#pair").click();
   requestPaint();
 }

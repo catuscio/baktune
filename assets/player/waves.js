@@ -8,7 +8,8 @@ const scope = (() => {
   const color = (name) => styles.getPropertyValue("--" + name).trim();
   const amber = color("original"),
     edited = color("edit"),
-    muted = color("muted-foreground"),
+    muted = color("wave-label"),
+    ink = color("wave-ink"),
     gridLine = color("grid"),
     beatLine = color("beat"),
     barLine = color("bar"),
@@ -232,7 +233,7 @@ const scope = (() => {
       el.className = cls;
       t.append(el);
     }
-    add(hitTitle(r), "", "b");
+    add((isFinal ? "" : "A → " + comparison() + " · ") + hitTitle(r), "", "b");
     if (evidence) {
       const note = evidence.notes[current];
       if (note?.release != null) add((ko ? "길이 추정 " : "Duration est. ") + Math.round((note.release - note.sample) * 1000 / rate) + " ms");
@@ -317,7 +318,9 @@ const scope = (() => {
     const bv = viewPair()?.b ?? (mode === "inv" ? "invB" : comparison());
     const peak = Math.max(get(av).peak, get(bv).peak);
     const base = bv === "invB" ? "B Ø" : comparison();
-    $("#legend .edited").textContent = isFinal ? tr("Drums") : "A ↔ " + base;
+    const offsets = [...new Set(cuts.map((cut) => cut[2]).filter(Boolean))];
+    const offset = offsets.length === 1 ? " · " + signed(offsets[0]) + " ms" : "";
+    $("#legend .edited").textContent = isFinal ? tr("Drums") : "A ↔ " + base + offset;
     function tracksAt(y, height, off, label) {
       if (fades)
         for (const [t, len] of cuts) {
@@ -343,7 +346,7 @@ const scope = (() => {
         at(7, y + half - 5, label || tr("Dry A"), amber);
         at(7, y + half + 12, label ? "A / " + base : tr("Edit") + " " + base, edited);
         line(left, y + half, right, y + half, barLine);
-        c.globalCompositeOperation = "lighter";
+        c.globalCompositeOperation = styles.colorScheme === "light" ? "multiply" : "lighter";
         drawWave(av, y + half, height, amber, peak, 0.56, off);
         drawWave(bv, y + half, height, edited, peak, 0.64, off);
         c.globalCompositeOperation = "source-over";
@@ -434,7 +437,7 @@ const scope = (() => {
         if (selected || (centerX > end && Math.abs(centerX - selectedX) > 100)) {
           const hit = r.roll != null ? "S" + (r.roll + 1) : hitName(r.k);
           const name = hit + " " + signed(r.shift) + " ms";
-          at(centerX, 37, name, selected ? "#fff" : edited, "center", selected ? 12 : 11);
+          at(centerX, 37, name, selected ? ink : edited, "center", selected ? 12 : 11);
           end = centerX + 96;
         }
       }
@@ -501,12 +504,7 @@ const scope = (() => {
         );
       }
     if (!mounted) return;
-    let key = mode + comparison();
-    if (key !== focusKey) {
-      focusKey = key;
-      refreshVersion();
-      paint();
-    }
+    syncVersion();
     if (!pair) miniHead.style.transform = "translateX(" + (overviewWidth * t) / dur + "px)";
     if (!pair && !gesture && !detached && playing && !between(t)) {
       center(t);
@@ -532,6 +530,14 @@ const scope = (() => {
     needle.style.top = top + "px";
     needle.style.bottom = bottom + "px";
   }
+  function syncVersion() {
+    if (!mounted) return;
+    const key = mode + ":" + comparison();
+    if (key === focusKey) return;
+    focusKey = key;
+    refreshVersion();
+    paint();
+  }
   function comparison() {
     return viewPair() || mode === "inv"
       ? "B"
@@ -549,12 +555,13 @@ const scope = (() => {
         (v, [t, len, d]) => (e.a >= t + len / 2 ? d : v),
         info.initialShift ?? 0,
       );
-      e.shift = alt?.shifts?.[e.b + ":" + e.q] ?? shiftFromCuts ?? e.defaultShift;
+      const fallback = comparison() === "B" || isFinal ? e.defaultShift : 0;
+      e.shift = alt?.shifts?.[e.b + ":" + e.q] ?? shiftFromCuts ?? fallback;
       if (e.roll != null)
         e.shift = (rolls[e.b + 1 + "-" + comparison()]?.hits?.[e.roll] ?? e.d) - e.d;
       e.bx = e.a + e.shift / 1000;
     }
-    $("#stepList").hidden = !steps.length || !!alt;
+    $("#stepList").hidden = !steps.length || (comparison() !== "B" && !isFinal);
     demo = originalDemo.map(([b, points]) => [
       b,
       points.map(([a, t], i) => [a, alt?.points?.[b]?.[i] ?? t]),
@@ -608,6 +615,9 @@ const scope = (() => {
     setupPerformance();
     setupInteractive();
     timelineSetup();
+    // Restore the saved version before choosing the first shifted hit.
+    refreshVersion();
+    focusKey = mode + ":" + comparison();
     mounted = true;
     pos = 0;
     selection = events.find((e) => e.shift !== 0 && e.b >= lo) || events[0];
@@ -899,5 +909,5 @@ const scope = (() => {
     }
   }
   /* INTERACTIVE */
-  return { mount, pcm, update, follow, range, paint };
+  return { mount, pcm, update, follow, range, paint, syncVersion };
 })();
