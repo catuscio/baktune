@@ -161,30 +161,50 @@
 .take-view .setting > div {
   min-width: 0;
 }
-.web-exchange {
+.archive-import {
   border-block-start: 1px solid var(--rule);
   margin-top: 16px;
   padding-block: 16px;
 }
-.web-exchange summary {
+.archive-import summary {
   cursor: pointer;
   font-weight: 600;
 }
-.web-exchange p,
-.web-exchange label {
+.archive-import p {
   display: block;
   margin: 12px 0;
   color: var(--muted);
 }
-.web-exchange textarea {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  padding: 10px;
-  margin-block: 8px;
-  background: var(--base);
+
+.workspace .tabs,
+.drawer-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.drawer-controls {
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+.manual,
+.track-summary {
+  margin-block: 20px;
+}
+.manual > summary,
+.track-summary > summary {
+  cursor: pointer;
+  padding-block: 10px;
   color: var(--ink);
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  resize: vertical;
+  font-weight: 600;
+}
+.manual > .cluster {
+  margin-top: 12px;
+}
+.track-summary {
+  max-height: 280px;
+  overflow: auto;
+}
+.track-summary .recent {
+  padding: 12px 0;
 }

@@ -1,7 +1,11 @@
 # BakTune · Astryx Neutral
 
 ## 1. Identity
-An offline music workspace for the musician choosing between performances. Make the current song, timing reference, playing take and approved take unambiguous. The waveform is the visual identity. Use real data or the built-in Paper Lanterns example. Keep AI advice separate from consent.
+BakTune is a plugin for a musician’s assistant. Keep two primary surfaces, connection setup and listening. The assistant opens the player. Make the current song, timing reference, playing take and approved take unambiguous. The waveform is the visual identity. Use real data or the built-in Paper Lanterns example. Keep AI advice separate from consent.
+
+Setup starts with the local AI app and a song or example. Keep updates and removal under Manage. Only show a verified player after the active installation reports a successful launch. This check is scoped to the installation and cannot attest the identity of an individual AI client.
+
+The agent-launched example opens the last comparison. A recording folder opens with the song and WAV count. Keep full track names, manual grouping and archive recovery behind disclosure controls. Keep audition, proposal review and delivery in one session. The storage inspector opens from the same side as its button. No JSON exchange fields or agent command names in the musician flow.
 
 ## 2. Color
 Use the installed Astryx Neutral theme in both modes. Map canvas, panel, inset, border and selection to its background, layer, border and accent-muted roles. Primary and secondary text use --color-text-primary and --color-text-secondary. Accent pairs #1b1b1b and #f1f1f1 invert for actions. Use --color-text-info for timing and focus, success for verified choices, warning for review and error for failures. Preserve amber A, blue edits, green approval and steel backing lanes as waveform data colors. Offline templates inline the same token values without requiring Node.

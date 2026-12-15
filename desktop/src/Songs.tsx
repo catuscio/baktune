@@ -10,6 +10,9 @@ import {
 } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { sha256 } from "@noble/hashes/sha2.js";
+const Drawer = lazy(() =>
+  import("@astryxdesign/core/Drawer").then((m) => ({ default: m.Drawer })),
+);
 const AlertDialog = lazy(() =>
   import("@astryxdesign/core/AlertDialog").then((m) => ({
     default: m.AlertDialog,
@@ -126,8 +129,7 @@ export function Songs({
   const [chart, setChart] = useState("");
   const [cleaning, confirmClean] = useState(false);
   const [confirmed, acknowledge] = useState(false);
-  const [web, setWeb] = useState<{ summary: Obj; prompt: string }>();
-  const [answer, setAnswer] = useState("");
+  const [inspecting, inspect] = useState(false);
   const [shared, share] = useState("");
   const [tab, select] = useState("compare");
   const job = useRef("");
@@ -154,8 +156,7 @@ export function Songs({
     setArchive(undefined);
     setChanges([]);
     setDownbeat(0);
-    setWeb(undefined);
-    setAnswer("");
+    inspect(false);
     setFolder("");
     setTracks([]);
     setMics([]);
@@ -209,6 +210,7 @@ export function Songs({
         ? await api("song_open", { project: p.project })
         : undefined;
     setReview(r);
+    select(r ? "compare" : "ai");
     saveList(p, r);
   }
   async function browse(chosen?: string) {
@@ -413,49 +415,10 @@ export function Songs({
     );
   const stored = (action = "storage", args: Obj = {}) =>
     run(t("용량 확인 중", "Checking storage"), async () => {
-      select("storage");
+      inspect(true);
       if (action !== "storage") await api(action, { ...args, project: path });
       setStorage(await api("storage", { project: path }));
-      select("storage");
     });
-  async function prepareWeb() {
-    const summary = {
-      token: uid(),
-      locale,
-      language,
-      bpm: project!.bpm,
-      tempoChanges: project!.tempoChanges,
-      downbeatFrame: project!.downbeatFrame,
-      rate: analysis?.sample_rate,
-      frames: analysis?.frames,
-      analysis: analysis?.candidates,
-    };
-    const result = await api("web_local_prompt", { summary });
-    setWeb({ summary, prompt: result.prompt });
-    setAnswer("");
-  }
-  async function importWeb() {
-    if (!web) return;
-    const result = await api("web_local_propose", {
-      summary: web.summary,
-      text: answer,
-    });
-    if (!result.count) {
-      note(t("제안된 구간이 없어요.", "No passages were proposed."));
-      return;
-    }
-    setRows(result.sections);
-    setChart("");
-    select("compare");
-    setAnswer("");
-    setWeb(undefined);
-    note(
-      t(
-        "제안을 확인한 뒤 비교본을 만드세요.",
-        "Check the proposed moves before creating previews.",
-      ),
-    );
-  }
   async function connect() {
     const token = uid();
     await api("share", {
@@ -493,8 +456,8 @@ export function Songs({
     acknowledge(false);
     note(
       t(
-        "AI에게 current_project를 호출해 달라고 하세요.",
-        "Ask your AI to call current_project.",
+        "AI에게 이 곡의 타이밍을 봐 달라고 요청하세요.",
+        "Ask your assistant to review this song’s timing.",
       ),
     );
   }
@@ -567,9 +530,11 @@ export function Songs({
       <div className="workspace">
         <div className="session-head">
           {btn(t("‹ 곡 목록", "‹ Sessions"), () => {
-            clear();
             setStrings(false);
-            show(false);
+            if (!folder) {
+              clear();
+              show(false);
+            }
           })}
           <div className="session-name">
             <h1>{t("기타·베이스", "Guitar and bass")}</h1>
@@ -654,12 +619,14 @@ export function Songs({
     );
   const navigate = (next: string) => {
     if (busy || next === tab) return;
-    if (next === "ai") acknowledge(false);
+    if (next === "storage") {
+      void stored();
+      return;
+    }
     note("");
     fail("");
     select(next);
     if (next === "analysis" && !analysis) void analyze();
-    if (next === "storage") void stored();
   };
   const selected = project?.tracks.find(
     (x: Track) => x.id === project.reference,
@@ -674,7 +641,11 @@ export function Songs({
           show(false);
         })}
         <div className="session-name">
-          <h1>{project?.name || t("녹음 불러오기", "Import tracks")}</h1>
+          <h1>
+            {project?.name ||
+              folder.split(/[\\/]/).pop() ||
+              t("녹음 불러오기", "Import tracks")}
+          </h1>
           <p>
             {project
               ? [
@@ -689,8 +660,8 @@ export function Songs({
                     (selected?.name || t("박자 눈금", "Grid")),
                 ].join(" · ")
               : t(
-                  "같은 시작점으로 내보낸 WAV를 선택하세요.",
-                  "Use WAVs exported from the same starting point.",
+                  `WAV ${tracks.length}개 · 대화창에서 AI에게 분석을 요청하세요.`,
+                  `${tracks.length} WAVs · Ask your assistant to analyze them in chat.`,
                 )}
           </p>
         </div>
@@ -708,7 +679,7 @@ export function Songs({
           <ProjectNav tab={tab} t={t} change={navigate} blocked={!!busy} />
         </Suspense>
       )}
-      {msg}
+      {!inspecting && msg}
       <Suspense
         fallback={
           <ProgressBar label={t("화면 준비 중", "Loading")} isIndeterminate />
@@ -718,78 +689,114 @@ export function Songs({
           id="session-panel"
           role={project?.ready ? "tabpanel" : undefined}
           aria-labelledby={project?.ready ? "tab-" + tab : undefined}
-          inert={!!busy}
+          inert={!!busy && !inspecting}
         >
           {!project ? (
             <>
-              <details className="web-exchange">
-                <summary>
-                  {t("예전 드럼 편집 가져오기", "Import archived drum edits")}
-                </summary>
-                <p>
+              <Group
+                icon={MessagesSquare}
+                title={t("이제 AI와 작업하세요", "Continue in your chat")}
+              >
+                <p className="group-caption">
                   {t(
-                    "아래에서 원래 템포와 첫 박을 맞춘 뒤 이전 출력의 group.json을 고르세요. 마이크 순서는 기록에서 가져와요.",
-                    "Set the original tempo and downbeat below, then choose the previous group.json. Mic order comes from the archive.",
+                    "“박튠으로 이 곡의 드럼과 기타가 잘 맞는지 확인하고, 비교할 구간을 추천해 줘.”",
+                    "“Use BakTune to check the drums against the guitars and suggest passages to compare.”",
                   )}
                 </p>
-                {btn(t("편집 기록 확인", "Check archive"), restoreArchive)}
-                {archive && (
-                  <div className="setting">
-                    <div>
-                      <b>
-                        {archive.report.ranges.length}{" "}
-                        {t(
-                          "구간 · 승인 없이 새로 열기",
-                          "passages · starts without approvals",
-                        )}
-                      </b>
-                      <p>{archive.report.order.join(" · ")}</p>
-                      <p>
-                        {archive.config.changes.join(" · ")} ·{" "}
-                        {archive.config.seconds} {t("초", "s")} ·{" "}
-                        {t("최대 차이", "Max difference")}{" "}
-                        {archive.report.peak_difference_lsb} LSB
-                      </p>
+                <details className="track-summary">
+                  <summary>{t("녹음 목록", "Recordings")}</summary>
+                  {tracks.map((track) => (
+                    <div key={track.id} className="recent">
+                      <b>{track.name}</b>
+                      <Status
+                        flag={!!track.error}
+                        label={
+                          track.error
+                            ? t("다시 내보내기", "Re-export")
+                            : t(roles[track.role], track.role)
+                        }
+                      />
                     </div>
-                    {btn(
-                      t("새 프로젝트로 저장", "Save as new project"),
-                      importArchive,
-                      true,
+                  ))}
+                </details>
+              </Group>
+              <details className="manual">
+                <summary>{t("직접 설정하기", "Manual setup")}</summary>
+                <div className="cluster">
+                  {btn(t("기타·베이스", "Guitar / bass"), () =>
+                    setStrings(true),
+                  )}
+                  {btn(t("기존 작업 열기", "Open a session"), () => browse())}
+                </div>
+                <details className="archive-import">
+                  <summary>
+                    {t("예전 드럼 편집 가져오기", "Import archived drum edits")}
+                  </summary>
+                  <p>
+                    {t(
+                      "아래에서 원래 템포와 첫 박을 맞춘 뒤 이전 출력의 group.json을 고르세요. 마이크 순서는 기록에서 가져와요.",
+                      "Set the original tempo and downbeat below, then choose the previous group.json. Mic order comes from the archive.",
                     )}
-                  </div>
-                )}
+                  </p>
+                  {btn(t("편집 기록 확인", "Check archive"), restoreArchive)}
+                  {archive && (
+                    <div className="setting">
+                      <div>
+                        <b>
+                          {archive.report.ranges.length}{" "}
+                          {t(
+                            "구간 · 승인 없이 새로 열기",
+                            "passages · starts without approvals",
+                          )}
+                        </b>
+                        <p>{archive.report.order.join(" · ")}</p>
+                        <p>
+                          {archive.config.changes.join(" · ")} ·{" "}
+                          {archive.config.seconds} {t("초", "s")} ·{" "}
+                          {t("최대 차이", "Max difference")}{" "}
+                          {archive.report.peak_difference_lsb} LSB
+                        </p>
+                      </div>
+                      {btn(
+                        t("새 프로젝트로 저장", "Save as new project"),
+                        importArchive,
+                        true,
+                      )}
+                    </div>
+                  )}
+                </details>
+                <ImportTracks
+                  {...{
+                    t,
+                    bpm,
+                    setBpm: (v: number) => {
+                      setArchive(undefined);
+                      setBpm(v);
+                    },
+                    changes,
+                    setChanges: (v: string[]) => {
+                      setArchive(undefined);
+                      setChanges(v);
+                    },
+                    downbeat,
+                    setDownbeat: (v: number) => {
+                      setArchive(undefined);
+                      setDownbeat(v);
+                    },
+                    reference: ref,
+                    setRef,
+                    embed,
+                    setEmbed,
+                    tracks,
+                    setTracks,
+                    mics,
+                    setMics,
+                    roles,
+                    btn,
+                    create,
+                  }}
+                />
               </details>
-              <ImportTracks
-                {...{
-                  t,
-                  bpm,
-                  setBpm: (v: number) => {
-                    setArchive(undefined);
-                    setBpm(v);
-                  },
-                  changes,
-                  setChanges: (v: string[]) => {
-                    setArchive(undefined);
-                    setChanges(v);
-                  },
-                  downbeat,
-                  setDownbeat: (v: number) => {
-                    setArchive(undefined);
-                    setDownbeat(v);
-                  },
-                  reference: ref,
-                  setRef,
-                  embed,
-                  setEmbed,
-                  tracks,
-                  setTracks,
-                  mics,
-                  setMics,
-                  roles,
-                  btn,
-                  create,
-                }}
-              />
             </>
           ) : !project.ready ? (
             <RelinkTracks {...{ t, project, btn, run, pick, load, api }} />
@@ -955,73 +962,6 @@ export function Songs({
                     />
                   }
                 >
-                  <details className="web-exchange">
-                    <summary>
-                      {t(
-                        "ChatGPT · Claude 웹으로 제안 받기",
-                        "Use ChatGPT or Claude on the web",
-                      )}
-                    </summary>
-                    <p>
-                      {t(
-                        "분석 후 요청문을 복사해 대화창에 붙여 넣으세요. 곡명, 파일명, 오디오, 승인 기록은 제외해요. 앱은 인터넷에 전송하지 않아요.",
-                        "After analysis, copy the request into your chat. It excludes names, audio and decisions. The app sends nothing online.",
-                      )}
-                    </p>
-                    {analysis?.candidates?.length
-                      ? btn(t("요청문 만들기", "Prepare request"), () =>
-                          run(t("준비 중", "Preparing"), prepareWeb),
-                        )
-                      : btn(t("분석으로 이동", "Go to analysis"), () =>
-                          navigate("analysis"),
-                        )}
-                    {web && (
-                      <>
-                        <label>
-                          {t("웹 AI에 보낼 측정값", "Measurements for web AI")}
-                          <textarea
-                            rows={5}
-                            readOnly
-                            value={web.prompt}
-                            onFocus={(e) => e.target.select()}
-                          />
-                        </label>
-                        {btn(t("복사", "Copy"), async () => {
-                          try {
-                            await navigator.clipboard.writeText(web.prompt);
-                            note(t("복사했어요.", "Copied."));
-                          } catch {
-                            document
-                              .querySelector<HTMLTextAreaElement>(
-                                ".web-exchange textarea",
-                              )
-                              ?.select();
-                            note(
-                              t(
-                                "선택한 텍스트를 직접 복사하세요.",
-                                "Copy the selected text.",
-                              ),
-                            );
-                          }
-                        })}
-                        <label>
-                          {t("AI 응답 붙여넣기", "Paste the reply")}
-                          <textarea
-                            rows={4}
-                            maxLength={32768}
-                            value={answer}
-                            onChange={(e) => setAnswer(e.target.value)}
-                          />
-                        </label>
-                        {btn(
-                          t("제안 검토", "Review proposal"),
-                          () => run(t("검사 중", "Checking"), importWeb),
-                          true,
-                          !answer.trim(),
-                        )}
-                      </>
-                    )}
-                  </details>
                   <div className="setting">
                     <div>
                       <b>
@@ -1052,8 +992,8 @@ export function Songs({
                       </b>
                       <p>
                         {t(
-                          "“박튠 current_project로 확인하고 스네어가 늦은 구간을 제안해 줘.”",
-                          "“Use current_project and suggest sections with late snare hits.”",
+                          "“박튠에서 공유한 곡을 확인하고 스네어가 늦은 구간을 제안해 줘.”",
+                          "“Check my shared BakTune song and suggest sections with late snare hits.”",
                         )}
                       </p>
                     </div>
@@ -1065,8 +1005,8 @@ export function Songs({
                           if (!shared || reply?.token !== shared)
                             throw Error(
                               t(
-                                "상태를 공유하고 AI에게 current_project를 요청하세요.",
-                                "Share first and ask your AI for current_project.",
+                                "상태를 공유하고 AI에게 박튠에서 공유한 곡을 확인해 달라고 요청하세요.",
+                                "Share first and ask your assistant to check your BakTune song.",
                               ),
                             );
                           acknowledge(reply.source !== "web");
@@ -1085,122 +1025,142 @@ export function Songs({
                       !shared,
                     )}
                   </div>
-                  <div className="setting">
-                    <div>
-                      <b>{t("공유 관리", "Sharing")}</b>
-                      <p>
-                        {t(
-                          "변경한 선택은 다시 공유해야 해요. 녹음 폴더 접근은 박튠 설정에서 별도로 해제하세요.",
-                          "Share again after changes. Manage recording folder access in BakTune settings.",
-                        )}
-                      </p>
-                    </div>
-                    {btn(t("공유 중단", "Stop sharing"), () =>
-                      run(t("해제 중", "Disconnecting"), async () => {
-                        await api("unshare");
-                        share("");
-                        acknowledge(false);
-                        note(t("공유를 중단했어요.", "Sharing stopped."));
-                      }),
-                    )}
-                  </div>
-                </Group>
-              )}
-              {tab === "storage" &&
-                (!storage ? (
-                  !busy &&
-                  btn(t("기본 캐시 위치 복원", "Reset cache location"), () =>
-                    stored("cache_location", { folder: null }),
-                  )
-                ) : (
-                  <Group
-                    title={t("저장 공간", "Storage")}
-                    icon={HardDrive}
-                    action={
-                      <Status
-                        label={
-                          t("남은 공간 ", "Free ") + size(storage.free_bytes)
-                        }
-                      />
-                    }
-                  >
-                    <div className="metrics">
-                      {[
-                        [t("이 작업", "Project"), storage.project_bytes],
-                        [
-                          t("참조 원본", "Linked recordings"),
-                          storage.reference_bytes,
-                        ],
-                        [t("분석 캐시", "Analysis cache"), storage.cache_bytes],
-                      ].map(([label, n]) => (
-                        <div key={label}>
-                          <p>{label}</p>
-                          <b>{size(n)}</b>
-                        </div>
-                      ))}
-                    </div>
+                  {shared && (
                     <div className="setting">
                       <div>
-                        <b>{t("분석 캐시 위치", "Analysis location")}</b>
+                        <b>{t("공유 관리", "Sharing")}</b>
                         <p>
                           {t(
-                            "앞으로 저장할 분석에 적용해요. 기존 파일은 이동하지 않아요.",
-                            "New analyses use the selected folder. Existing files stay in place.",
+                            "변경한 선택은 다시 공유해야 해요. 녹음 폴더 접근은 박튠 설정에서 별도로 해제하세요.",
+                            "Share again after changes. Manage recording folder access in BakTune settings.",
                           )}
                         </p>
                       </div>
-                      <div className="cluster">
-                        {btn(t("기본 위치 복원", "Reset"), () =>
-                          stored("cache_location", { folder: null }),
-                        )}
-                        {btn(t("위치 변경", "Choose folder"), async () => {
-                          const folder = await pick("folder");
-                          if (folder)
-                            await stored("cache_location", { folder });
-                        })}
-                      </div>
-                    </div>
-                    <div className="setting">
-                      <div>
-                        <b>{t("캐시 정리", "Clear cache")}</b>
-                        <p>
-                          {t(
-                            "다시 만들 수 있는 분석만 지워요. 원본과 선택 기록은 유지돼요.",
-                            "Clear rebuildable analyses only. Keep recordings and choices.",
-                          )}
-                        </p>
-                      </div>
-                      {btn(
-                        size(storage.reclaimable_bytes) +
-                          t(" 비우기", " to clear"),
-                        () => confirmClean(true),
-                        false,
-                        !storage.reclaimable_bytes,
+                      {btn(t("공유 중단", "Stop sharing"), () =>
+                        run(t("해제 중", "Disconnecting"), async () => {
+                          await api("unshare");
+                          share("");
+                          acknowledge(false);
+                          note(t("공유를 중단했어요.", "Sharing stopped."));
+                        }),
                       )}
                     </div>
-                    {cleaning && (
-                      <AlertDialog
-                        isOpen={cleaning}
-                        onOpenChange={confirmClean}
-                        title={t(
-                          "분석 캐시를 비울까요?",
-                          "Clear analysis cache?",
+                  )}
+                </Group>
+              )}
+              {inspecting && (
+                <Drawer
+                  isOpen={inspecting}
+                  onOpenChange={inspect}
+                  width={620}
+                  label={t("저장 공간", "Storage")}
+                >
+                  <div className="drawer-controls">
+                    <Button
+                      label={t("닫기", "Close")}
+                      clickAction={() => inspect(false)}
+                    />
+                  </div>
+                  {msg}
+                  {!storage ? (
+                    !busy &&
+                    btn(t("기본 캐시 위치 복원", "Reset cache location"), () =>
+                      stored("cache_location", { folder: null }),
+                    )
+                  ) : (
+                    <Group
+                      title={t("저장 공간", "Storage")}
+                      icon={HardDrive}
+                      action={
+                        <Status
+                          label={
+                            t("남은 공간 ", "Free ") + size(storage.free_bytes)
+                          }
+                        />
+                      }
+                    >
+                      <div className="metrics">
+                        {[
+                          [t("이 작업", "Project"), storage.project_bytes],
+                          [
+                            t("참조 원본", "Linked recordings"),
+                            storage.reference_bytes,
+                          ],
+                          [
+                            t("분석 캐시", "Analysis cache"),
+                            storage.cache_bytes,
+                          ],
+                        ].map(([label, n]) => (
+                          <div key={label}>
+                            <p>{label}</p>
+                            <b>{size(n)}</b>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="setting">
+                        <div>
+                          <b>{t("분석 캐시 위치", "Analysis location")}</b>
+                          <p>
+                            {t(
+                              "앞으로 저장할 분석에 적용해요. 기존 파일은 이동하지 않아요.",
+                              "New analyses use the selected folder. Existing files stay in place.",
+                            )}
+                          </p>
+                        </div>
+                        <div className="cluster">
+                          {btn(t("기본 위치 복원", "Reset"), () =>
+                            stored("cache_location", { folder: null }),
+                          )}
+                          {btn(t("위치 변경", "Choose folder"), async () => {
+                            const folder = await pick("folder");
+                            if (folder)
+                              await stored("cache_location", { folder });
+                          })}
+                        </div>
+                      </div>
+                      <div className="setting">
+                        <div>
+                          <b>{t("캐시 정리", "Clear cache")}</b>
+                          <p>
+                            {t(
+                              "다시 만들 수 있는 분석만 지워요. 원본과 선택 기록은 유지돼요.",
+                              "Clear rebuildable analyses only. Keep recordings and choices.",
+                            )}
+                          </p>
+                        </div>
+                        {btn(
+                          size(storage.reclaimable_bytes) +
+                            t(" 비우기", " to clear"),
+                          () => confirmClean(true),
+                          false,
+                          !storage.reclaimable_bytes,
                         )}
-                        description={t(
-                          "다른 곡을 포함해 다음 분석이 더 오래 걸릴 수 있어요.",
-                          "The next analysis may take longer for all sessions.",
-                        )}
-                        actionLabel={t("비우기", "Clear")}
-                        cancelLabel={t("취소", "Cancel")}
-                        actionVariant="destructive"
-                        onAction={() => {
-                          confirmClean(false);
-                          void stored("clean");
-                        }}
-                      />
-                    )}
-                  </Group>
-                ))}
+                      </div>
+                      {cleaning && (
+                        <AlertDialog
+                          isOpen={cleaning}
+                          onOpenChange={confirmClean}
+                          title={t(
+                            "분석 캐시를 비울까요?",
+                            "Clear analysis cache?",
+                          )}
+                          description={t(
+                            "다른 곡을 포함해 다음 분석이 더 오래 걸릴 수 있어요.",
+                            "The next analysis may take longer for all sessions.",
+                          )}
+                          actionLabel={t("비우기", "Clear")}
+                          cancelLabel={t("취소", "Cancel")}
+                          actionVariant="destructive"
+                          onAction={() => {
+                            confirmClean(false);
+                            void stored("clean");
+                          }}
+                        />
+                      )}
+                    </Group>
+                  )}
+                </Drawer>
+              )}
               {tab === "export" && (
                 <Group
                   title={t("믹싱용 드럼 내보내기", "Export drums for mixing")}

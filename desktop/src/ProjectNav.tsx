@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import {
   AudioLines,
@@ -22,10 +23,9 @@ export default function ProjectNav({
   blocked: boolean;
 }) {
   const tabs: [string, string, LucideIcon][] = [
+    ["ai", t("AI 제안", "Proposals"), MessagesSquare],
     ["compare", t("비교", "Compare"), AudioLines],
     ["analysis", t("분석", "Analysis"), ChartNoAxesColumn],
-    ["ai", t("AI 연결", "AI"), MessagesSquare],
-    ["storage", t("저장 공간", "Storage"), HardDrive],
     ["export", t("내보내기", "Export"), Download],
   ];
   return (
@@ -48,6 +48,12 @@ export default function ProjectNav({
           />
         ))}
       </TabList>
+      <Button
+        icon={<HardDrive />}
+        variant="ghost"
+        label={t("저장 공간", "Storage")}
+        clickAction={() => change("storage")}
+      />
     </div>
   );
 }

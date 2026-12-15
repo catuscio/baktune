@@ -63,17 +63,16 @@ function label(i: number, k: string) {
   );
 }
 let scope: string | null = null;
+let initialSection = 0;
 async function load() {
   try {
     scope = await invoke<string | null>("agent_scope");
-    useScreen.setState({
-      review:
-        scope && scope !== "demo"
-          ? { saved: {}, last: 1, revision: 0 }
-          : await invoke<Review>("load_review"),
-      error: false,
-    });
-    if (scope === "demo") await invoke("player_ready");
+    const review =
+      scope && scope !== "demo"
+        ? { saved: {}, last: 1, revision: 0 }
+        : await invoke<Review>("load_review");
+    initialSection = scope === "demo" ? review.last || 1 : 0;
+    useScreen.setState({ review, error: false });
   } catch {
     useScreen.setState({ error: true });
   }
@@ -106,7 +105,8 @@ function App() {
   const review = useScreen((s) => s.review);
   const error = useScreen((s) => s.error);
   const busy = useScreen((s) => s.busy);
-  const [section, open] = useState(0);
+  const [selected, open] = useState<number>();
+  const section = selected ?? initialSection;
   const [dark, setDark] = useState(
     () => localStorage.getItem("bak.mode") !== "light",
   );
@@ -138,7 +138,7 @@ function App() {
         <div className="player">
           <header>
             <Button
-              label={t("‹ 곡 목록", "‹ Songs")}
+              label={t("‹ 구간 목록", "‹ Sections")}
               isDisabled={busy}
               clickAction={() => open(0)}
             />
@@ -152,6 +152,13 @@ function App() {
           </header>
           <iframe
             title="Paper Lanterns"
+            onLoad={() => {
+              if (scope === "demo" && selected == null) {
+                void invoke("player_ready").catch(() =>
+                  useScreen.setState({ error: true }),
+                );
+              }
+            }}
             src={"/demo/" + locale + ".html?" + section}
           />
         </div>
