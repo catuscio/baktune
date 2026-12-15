@@ -1,6 +1,7 @@
 """Disposable 16-channel baseline for the existing Python engine on macOS."""
 
 import argparse
+import asyncio
 import json
 import resource
 import sys
@@ -13,6 +14,139 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from analyze import analyze
 from demo import make_demo
 from prepare import prepare
+
+
+def payload(data, encoder):
+    text = json.dumps(data, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    return {
+        "bytes": len(text.encode()),
+        "tokens": len(encoder.encode_ordinary(text)) if encoder else None,
+    }
+
+
+async def agent_run(root, encoding):
+    """Exercise a 4 minute, 30-track synthetic set through the installed MCP SDK."""
+    from importlib import import_module
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    from demo import RATE, synth
+    from studio import audio_io
+
+    encoder = import_module("tiktoken").get_encoding(encoding) if encoding else None
+    folder = root / "raw"
+    output = root / "reports"
+    folder.mkdir()
+    kit, band, _ = synth()
+    tracks = {}
+    for i, role in enumerate(
+        ["kick", "snare", "bottom", "hat"]
+        + ["tom"] * 6
+        + ["oh"] * 18
+        + ["rhythm", "bass"]
+    ):
+        channel = (
+            band[:, i - 28] if i >= 28 else kit[:, (0, 1, 1, 2)[i] if i < 4 else i % 4]
+        )
+        name = f"{role}-{i + 1:02}.wav"
+        block = root / "block.wav"
+        audio_io.write(block, channel * (1 - i / 100), RATE, subtype="PCM_24")
+        with (
+            wave.open(str(block)) as source,
+            wave.open(str(folder / name), "wb") as target,
+        ):
+            target.setparams(source.getparams())
+            frames = source.readframes(source.getnframes())
+            for _ in range(30):
+                target.writeframesraw(frames)
+        tracks.setdefault(role, []).append(name)
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=[
+            "-Es",
+            str(Path(__file__).resolve().parents[1] / "scripts/mcp_server.py"),
+            "--root",
+            str(folder),
+            "--output",
+            str(output),
+        ],
+        env={"HOME": str(root)},
+    )
+    timings = {}
+    ready = time.monotonic()
+    async with stdio_client(params) as streams, ClientSession(*streams) as session:
+        await session.initialize()
+        startup = time.monotonic() - ready
+
+        async def measure(key, name, **arguments):
+            start = time.monotonic()
+            result = await session.call_tool(name, arguments)
+            elapsed = time.monotonic() - start
+            data = result.structuredContent
+            if result.isError or not data:
+                raise RuntimeError(f"{key} failed: {result.content!r}")
+            timings[key] = {"seconds": round(elapsed, 5), **payload(data, encoder)}
+            return data
+
+        raw = await measure("inventory", "inventory")
+        compact = await measure("inventory_compact", "inventory", compact=True)
+        items = compact["result"][0]["tracks"]
+        if len(items) != len(raw["result"]) or len(items) != 30:
+            raise ValueError("Inventory truncated")
+        mapping = {name: key for key, name, _ in items}
+        roles = {role: [mapping[f] for f in names] for role, names in tracks.items()}
+        cold = await measure("drums", "screen_drums", tracks=roles, bpm=120)
+        warm = await measure("drums_repeat", "screen_drums", tracks=roles, bpm=120)
+        if cold["candidates"] != warm["candidates"]:
+            raise ValueError("Unstable analysis")
+        await measure("two_bars", "drum_hits", id=warm["id"], first=1, last=2)
+        for instrument, role in (("guitar", "rhythm"), ("bass", "bass")):
+            args = {
+                "instrument": instrument,
+                "target": roles[role][0],
+                "backing": {"kick": roles["kick"][0]},
+                "reference": "kick",
+                "first": 1,
+                "last": 4,
+                "bpm": 120,
+            }
+            full = await measure(instrument, "strings", **args)
+            short = await measure(
+                instrument + "_compact", "strings", compact=True, **args
+            )
+            if short["total"] != len(full["notes"]) or short["total"] == 0:
+                raise ValueError("Inconsistent measurement count")
+            timings[instrument + "_compact"].update(
+                total=short["total"], returned=len(short["rows"])
+            )
+            page = short
+            notes = list(short["rows"])
+            while page["next"] is not None:
+                if page["next"] != len(notes):
+                    raise ValueError("Invalid cursor")
+                page = await measure(
+                    f"{instrument}_page_{len(notes)}",
+                    "string_notes",
+                    id=short["id"],
+                    offset=len(notes),
+                )
+                if not page["rows"]:
+                    raise ValueError("Empty continuation")
+                notes.extend(page["rows"])
+            if [row[0] for row in notes] != [note["sample"] for note in full["notes"]]:
+                raise ValueError("Paged attacks differ from the full response")
+    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    return {
+        "encoding": encoding,
+        "audio_seconds": 240,
+        "tracks": 30,
+        "input_bytes": sum(p.stat().st_size for p in folder.iterdir()),
+        "report_bytes": sum(p.stat().st_size for p in output.rglob("*") if p.is_file()),
+        "child_peak_bytes": peak if sys.platform == "darwin" else peak * 1024,
+        "startup_seconds": round(startup, 5),
+        "measurements": timings,
+    }
 
 
 def project_run(root, tracks, edits):
@@ -152,9 +286,22 @@ def run(root, args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--projects", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--projects", action="store_true")
+    mode.add_argument(
+        "--agent",
+        action="store_true",
+        help="Time synthetic MCP responses (requires 1.1 GB temporary space)",
+    )
+    parser.add_argument(
+        "--encoding",
+        choices=["o200k_base", "cl100k_base"],
+        help="Count structured JSON tokens with the optional tiktoken package",
+    )
     parser.add_argument("--edits", type=int, default=10)
     args = parser.parse_args()
+    if args.encoding and not args.agent:
+        parser.error("--encoding requires --agent")
     if not 1 <= args.edits <= 200:
         parser.error("Choose 1 to 200 edits")
     with tempfile.TemporaryDirectory() as tmp:
@@ -162,4 +309,11 @@ if __name__ == "__main__":
             import os
 
             os.environ["HOME"] = tmp
-        run(Path(tmp).resolve(), args)
+        if args.agent:
+            print(
+                json.dumps(
+                    asyncio.run(agent_run(Path(tmp).resolve(), args.encoding)), indent=2
+                )
+            )
+        else:
+            run(Path(tmp).resolve(), args)
