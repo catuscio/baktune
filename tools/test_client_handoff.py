@@ -103,6 +103,8 @@ class Handoff(unittest.IsolatedAsyncioTestCase):
         analysis = await desktop("analyze")
         summary = {
             "token": "before",
+            "locale": "en",
+            "language": "en-US",
             "id": state["id"],
             "revision": state["revision"],
             "bpm": 120,

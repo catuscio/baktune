@@ -16,7 +16,7 @@ from band import rank
 from demo import make_demo
 from desktop_review import register
 from prepare import prepare
-from project_link import register_project
+from project_link import player_language, register_project
 from serve_studio import StudioServer
 from strings_review import review
 from studio import audio_io
@@ -28,7 +28,11 @@ origin, roles and intended accents. Preserve independent doubles. Link only conf
 captures of one performance. Compare one frozen reference per passage. Positive offsets
 mean late. Keep ghosts, bends, note endings and pickups. Separate uncertain matches
 from musical intent. Return the local URL and describe A and each alternative. Listen
-through both joins in context and mono. Never infer approval or overwrite originals."""
+through both joins in context and mono. Never infer approval or overwrite originals.
+For a shared song, read current_project and use its language for all new explanatory
+text, layouts and proposed labels. Pass this tag to propose_sections as language.
+Write naturally in the selected language. Keep musicians' text, track names, paths,
+IDs and measurements unchanged. Omit locale for automatic player controls."""
 
 
 def bridge(root: Path, output: Path):
@@ -40,6 +44,9 @@ def bridge(root: Path, output: Path):
     register(server, HOME.resolve())
     register_project(server, HOME.resolve(), root)
 
+    def languages(requested=None):
+        return player_language(HOME.resolve(), root, requested)
+
     @server.prompt()
     def workflow(
         instrument: Literal["band", "drums", "bass", "guitar"] = "band",
@@ -47,8 +54,10 @@ def bridge(root: Path, output: Path):
         """Load BakTune musical review guidance for the requested instrument."""
         base = Path(__file__).resolve().parents[1]
         skill = base / "skills" / f"baktune-{instrument}" / "SKILL.md"
+        current = languages()
         return (
             GUIDE
+            + f"\nPreferred prose language {current['language']}. Player controls {current['locale']}."
             + "\nUse the available MCP tools for local actions.\n"
             + (skill if skill.exists() else base / "SKILL.md").read_text()
         )
@@ -112,11 +121,12 @@ def bridge(root: Path, output: Path):
         return rows
 
     @server.tool()
-    def demo(locale: Literal["ko", "en"] = "ko") -> dict[str, Any]:
+    def demo(locale: str | None = None) -> dict[str, Any]:
         """Create a synthetic review and return its loopback player URL."""
+        current = languages(locale)
         job = fresh()
-        make_demo(job / "example", locale)
-        return {"url": host(job / "example/studio"), "id": job.name}
+        make_demo(job / "example", current["locale"])
+        return {"url": host(job / "example/studio"), "id": job.name, **current}
 
     @server.tool()
     def screen_drums(
@@ -163,7 +173,7 @@ def bridge(root: Path, output: Path):
         last: int,
         edits: list[tuple[int, int, int, str]],
         backing: dict[str, str] | None = None,
-        locale: Literal["ko", "en"] = "ko",
+        locale: str | None = None,
         tempo_changes: list[str] | None = None,
         downbeat_frame: int = 0,
     ) -> dict[str, Any]:
@@ -197,14 +207,15 @@ def bridge(root: Path, output: Path):
         )
         if end - start > 20 * rate:
             raise ValueError("Use a listening window of up to 20 seconds")
+        current = languages(locale)
         job = fresh()
         cfg = {
             "bpm": bpm,
             **(grid.fields if grid else {}),
-            "song": "BakTune Drums",
+            "song": "박튠 드럼" if current["locale"] == "ko" else "BakTune Drums",
             "aligned": True,
             "project": job.name,
-            "locale": locale,
+            "locale": current["locale"],
             "sources": sources,
             "matrix": [[1 / len(sources)] for _ in sources],
             "parts": [{"file": wav(v), "label": k} for k, v in (backing or {}).items()],
@@ -219,7 +230,7 @@ def bridge(root: Path, output: Path):
         path = job / "config.json"
         path.write_text(json.dumps(cfg))
         prepare(path, job / "review")
-        return {"id": job.name, "url": host(job / "review/studio")}
+        return {"id": job.name, "url": host(job / "review/studio"), **current}
 
     @server.tool()
     def strings(
@@ -238,17 +249,20 @@ def bridge(root: Path, output: Path):
         expected_accents: int | None = None,
         phrase: str = "",
         variants: list[dict] | None = None,
-        locale: Literal["ko", "en"] = "ko",
+        locale: str | None = None,
     ) -> dict[str, Any]:
         """Analyze one aligned 4/4 window up to 20s, sample zero at bar 1. backing maps labels to WAVs, reference is one label. Markers are window-relative samples. Omit variants to measure. To preview, supply variants such as [{"ms":-12}] for quiet ends or [{"label":"Local","transitions":[[100,300,12],[800,1100,0]]}] in milliseconds. A stays original."""
         if len(variants or []) > 5 or len(linked or []) > 12 or len(backing or {}) > 24:
             raise ValueError("Split this comparison into smaller sessions")
+        current = languages(locale)
         job = fresh()
         section = {
             "target": wav(target),
             "first": first,
             "last": last,
-            "title": instrument.title(),
+            "title": {"bass": "베이스", "guitar": "기타"}[instrument]
+            if current["locale"] == "ko"
+            else instrument.title(),
             "backing": {k: wav(v) for k, v in (backing or {}).items()},
             "reference": reference,
             "linked": [wav(p) for p in linked or []],
@@ -266,7 +280,7 @@ def bridge(root: Path, output: Path):
             "storage": job.name,
             "bpm": bpm,
             "song": "BakTune",
-            "locale": locale,
+            "locale": current["locale"],
             "sections": [section],
         }
         (job / "config.json").write_text(json.dumps(spec))
@@ -275,6 +289,7 @@ def bridge(root: Path, output: Path):
         report = reports[0]
         return {
             "id": job.name,
+            **current,
             "rate": report["rate"],
             "notes": report["evidence"]["notes"],
             "rank": rank(reports)[:10],

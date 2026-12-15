@@ -4,14 +4,17 @@ import html
 import math
 import re
 
+from ui_language import preferences
+
 TAGS = {"p", "strong", "em", "ol", "ul", "li", "h3", "small", "section"}
 SLOT = re.compile(r"<move ([1-9][0-9]?|100)>")
 
 
-def render(layout: str, rows: list[dict]) -> str:
+def render(layout: str, rows: list[dict], *, language: str | None = None) -> str:
     """Accept balanced plain tags and one-based move IDs. Never forward attributes."""
     if not layout or len(layout) > 4096:
         return ""
+    lang = preferences({"language": language})["language"]
     stack = []
     out = []
     for part in re.split(r"(<[^<>]*>)", layout):
@@ -25,7 +28,7 @@ def render(layout: str, rows: list[dict]) -> str:
                 return ""
             scale = max(50, abs(ms))
             out.append(
-                f'<b>#{index + 1} · {ms:+g} ms</b> <meter min="-{scale}" max="{scale}" value="{ms}"></meter>'
+                f'<b dir="ltr">#{index + 1} · {ms:+g} ms</b> <meter min="-{scale}" max="{scale}" value="{ms}"></meter>'
             )
         elif part.startswith("<") and part.endswith(">"):
             tag = part[1:-1]
@@ -39,6 +42,7 @@ def render(layout: str, rows: list[dict]) -> str:
     if stack:
         return ""
     return (
-        """<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'"><meta name="color-scheme" content="light dark">"""
+        f"""<!doctype html><html lang="{lang}" dir="auto"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'"><meta name="color-scheme" content="light dark">"""
         + "".join(out)
+        + "</html>"
     )

@@ -49,3 +49,19 @@ Previews assume 4/4, bar one at sample zero and up to 20 seconds. Use the CLI fo
 In the player, open a session and use **AI → Share snapshot** with a recording folder connected. This shares names, roles, optional timing candidates and choices across BakTune clients configured for that folder. It also permits cancellation of jobs started from this session while shared. Read `current_project` to acknowledge the snapshot. A snapshot persists locally until replaced or revoked. Share again after editing. **Stop sharing** revokes this exchange. To remove the underlying recording-folder access, disconnect in Connect.
 
 For a user-requested proposal, pass the returned token to `propose_sections` with `sections` such as `[{"first":1,"last":2,"bar":1,"beat":4,"ms":-12}]`. One-based beats may be fractional. Negative values advance the hit. Submit up to 100 sections. Shifts must be finite and nonzero. Leave enough source audio for both fades. Optional `layout` accepts static markup such as `<p>Backbeat <move 1></p>`. The player supplies the numeric offset. It discards unsupported layouts. The user chooses **Check for proposals**, reviews the numbers and prepares the takes. No tool can approve a version. Call `request_cancel` only upon a user cancellation request, with both the token and current job ID. Cancellation may take until the next checkpoint.
+
+### Language in a proposal
+
+Read `current_project` before drafting. Its `language` is a tag such as `ko-KR`, `en-US` or `ja-JP` for new explanations. Its `locale` selects Korean or English player controls. Keep the musician's original words, instrument labels, filenames, measurements and IDs unchanged. For example, when the shared language is `ko-KR`, send the returned token and these fields to `propose_sections`.
+
+```json
+{
+  "language": "ko-KR",
+  "sections": [{"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": -12}],
+  "layout": "<p>기타에 맞춰 스네어를 조금 당겨 들어보세요. <move 1></p>"
+}
+```
+
+The assistant writes the explanation directly. BakTune supplies the numeric value, sets the HTML language and isolates signed numbers from right-to-left text. A mismatched declared tag suppresses the layout and preserves the proposed movements. Older clients can omit the tag. BakTune checks the tag only. It sends no text to a translation service.
+
+For `demo`, `review_drums` and `strings`, omit `locale` to use the current shared folder's preferences. Without a matching share, the local process uses its system locale, with English as the fallback. An explicit language tag overrides these defaults for one preview. Other languages use English controls and can retain assistant-written labels and explanations in the requested language.

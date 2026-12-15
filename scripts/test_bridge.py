@@ -58,13 +58,42 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 )
                 summary = {
                     "token": "one",
+                    "locale": "ko",
+                    "language": "ja-JP",
                     "id": "sample",
                     "choices": [{"selected": "C"}],
                 }
                 exchange({"action": "share", "summary": summary}, home)
                 self.assertEqual(await call("current_project"), summary)
                 row = {"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": 12}
-                await call("propose_sections", token="one", sections=[row])
+                localized = "<p>少し後ろへ <move 1> · Guitar A</p>"
+                await call(
+                    "propose_sections",
+                    token="one",
+                    sections=[row],
+                    layout=localized,
+                    language="ja-JP",
+                )
+                inbox = exchange({"action": "inbox"}, home)["reply"]
+                self.assertIn('lang="ja-JP"', inbox["view"])
+                self.assertIn("少し後ろへ", inbox["view"])
+                self.assertIn("Guitar A", inbox["view"])
+                self.assertIn("+12 ms", inbox["view"])
+                await call(
+                    "propose_sections",
+                    token="one",
+                    sections=[row],
+                    layout="<p>Mismatch</p>",
+                    language="en",
+                )
+                self.assertFalse(exchange({"action": "inbox"}, home)["reply"]["view"])
+                result = await call("demo")
+                self.assertIsNotNone(result)
+                assert result
+                self.assertEqual(result["language"], "ja-JP")
+                self.assertEqual(result["locale"], "ko")
+                with urlopen(result["url"], timeout=3) as response:
+                    self.assertIn(b'<html lang="ko">', response.read())
                 self.assertEqual(
                     exchange({"action": "inbox"}, home)["reply"]["sections"], [row]
                 )
@@ -123,7 +152,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                             [60000, 0, 300, "linear_sum"],
                         ],
                     ),
-                    await call("demo"),
+                    await call("demo", locale="en-GB"),
                 ]:
                     assert result is not None
                     with urlopen(result["url"], timeout=3) as response:
