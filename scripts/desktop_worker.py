@@ -8,6 +8,19 @@ from project_link import exchange, running
 
 
 def execute(req):
+    if req["action"] in (
+        "take_analyze",
+        "take_prepare",
+        "take_list",
+        "take_open",
+        "take_data",
+        "take_save",
+        "take_export",
+    ):
+        from string_sessions import session
+
+        return session(req)
+
     if req["action"] in ("strings_inspect", "strings_export"):
         from strings_desktop import desktop_strings
 
