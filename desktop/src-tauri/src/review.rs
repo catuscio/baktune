@@ -2,9 +2,20 @@ use serde_json::{Value, json};
 use std::{
     fs::{self, File},
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
     path::Path,
 };
+
+fn private_options() -> fs::OpenOptions {
+    let options = File::options();
+    #[cfg(unix)]
+    let options = {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut options = options;
+        options.mode(0o600);
+        options
+    };
+    options
+}
 
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid demo selection")
@@ -68,9 +79,10 @@ pub fn read(dir: &Path) -> io::Result<Value> {
 
 pub fn save(dir: &Path, revision: u64, section: u8, row: Value) -> io::Result<Value> {
     fs::create_dir_all(dir)?;
-    let lock = File::options()
-        .mode(0o600)
-        .append(true)
+    let lock = private_options()
+        .read(true)
+        .write(true)
+        .truncate(false)
         .create(true)
         .open(dir.join("write.lock"))?;
     lock.lock()?;
@@ -106,14 +118,11 @@ pub fn save(dir: &Path, revision: u64, section: u8, row: Value) -> io::Result<Va
         return Err(invalid());
     }
     let temp = dir.join(format!(".{}.tmp", std::process::id()));
-    let mut f = File::options()
-        .mode(0o600)
-        .create_new(true)
-        .write(true)
-        .open(&temp)?;
+    let mut f = private_options().create_new(true).write(true).open(&temp)?;
     let result = (|| {
         f.write_all(&data)?;
         f.sync_all()?;
+        drop(f);
         fs::rename(&temp, dir.join("snapshot.json"))
     })();
     if result.is_err() {

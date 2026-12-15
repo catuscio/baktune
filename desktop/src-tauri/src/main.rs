@@ -21,7 +21,11 @@ fn choose(revision: u64, section: u8, row: Value) -> Result<Value, String> {
 #[cfg(feature = "probe")]
 fn probe_home() -> PathBuf {
     let p = PathBuf::from(std::env::var_os("BAKTUNE_PROBE_HOME").expect("use a disposable home"));
-    assert!(p.starts_with("/private/tmp") && p.join(".probe").is_file());
+    #[cfg(windows)]
+    let base = std::env::temp_dir();
+    #[cfg(not(windows))]
+    let base = PathBuf::from("/private/tmp");
+    assert!(p.starts_with(base) && p.join(".probe").is_file());
     p
 }
 

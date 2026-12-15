@@ -25,11 +25,27 @@ fn paths() -> io::Result<(PathBuf, PathBuf)> {
     {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         Ok((
-            root.join(".venv/bin/python"),
+            root.join(if cfg!(windows) {
+                ".venv/Scripts/python.exe"
+            } else {
+                ".venv/bin/python"
+            }),
             root.join("scripts/desktop_worker.py"),
         ))
     }
-    #[cfg(not(feature = "probe"))]
+    #[cfg(all(not(feature = "probe"), windows))]
+    {
+        let exe = std::env::current_exe()?;
+        let runtime = exe
+            .parent()
+            .ok_or_else(|| io::Error::other("Missing app directory"))?
+            .join("runtime");
+        Ok((
+            runtime.join(".venv/Scripts/python.exe"),
+            runtime.join("scripts/desktop_worker.py"),
+        ))
+    }
+    #[cfg(all(not(feature = "probe"), not(windows)))]
     {
         let support = std::env::home_dir()
             .ok_or_else(|| io::Error::other("home unavailable"))?
@@ -51,8 +67,14 @@ fn paths() -> io::Result<(PathBuf, PathBuf)> {
 impl Engine {
     fn start() -> io::Result<Self> {
         let (python, script) = paths()?;
-        let mut child = Command::new(python)
-            .args(["-EsB", "-u"])
+        let mut command = Command::new(python);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+        let mut child = command
+            .args(["-EsB", "-u", "-X", "utf8"])
             .arg(script)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -131,6 +153,10 @@ pub async fn pick(kind: String) -> Option<PathBuf> {
             ("folder", "studio"),
             ("json", "snapshot.json"),
             ("folder", "output"),
+            ("wav", "0.wav"),
+            ("folder", "output"),
+            ("wav", "1.wav"),
+            ("folder", "output"),
         ];
         let (expected, path) = picks.get(INDEX.fetch_add(1, Ordering::SeqCst))?;
         return (kind == *expected).then(|| home.join("strings").join(path));
@@ -156,8 +182,18 @@ pub fn reveal(folder: PathBuf) -> Result<(), String> {
     if !folder.is_absolute() || !folder.is_dir() || folder.extension().is_some_and(|s| s == "app") {
         return Err("Expected a folder".into());
     }
-    Command::new("/usr/bin/open")
-        .args(["-a", "Finder"])
+    #[cfg(windows)]
+    let mut command = Command::new(
+        PathBuf::from(std::env::var_os("SystemRoot").ok_or("Missing Windows directory")?)
+            .join("explorer.exe"),
+    );
+    #[cfg(not(windows))]
+    let mut command = {
+        let mut command = Command::new("/usr/bin/open");
+        command.args(["-a", "Finder"]);
+        command
+    };
+    command
         .arg(folder)
         .spawn()
         .map(|_| ())
