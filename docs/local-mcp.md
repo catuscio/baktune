@@ -1,5 +1,9 @@
 # Connect a local AI assistant
 
+## Desktop example only
+
+In the connection helper, choose **예제 선택만 AI에 연결** and select the client. This switches every existing BakTune connection to a single read-only tool without a recording folder. Restart clients and ask for `demo_decisions` after choosing takes in the Tauri player. The browser demo is a different session. With an existing recording folder, use **이 버전으로 업데이트** to keep that folder and add the same tool. See [Mac verification](p0-verification.ko.md).
+
 ## Mac setup (Apple silicon preview)
 
 1. Quit the clients you want to configure. Open the locally built BakTune.app. This preview has an ad hoc signature and no Apple notarization. macOS may block a downloaded copy.
@@ -26,6 +30,7 @@ For a manual stdio connection use the absolute path to `./baktune` as command wi
 
 | Tool | Scope |
 | --- | --- |
+| demo_decisions | Read desktop example choices and revisit flags |
 | inventory | WAV metadata |
 | demo | Synthetic drum comparison |
 | screen_drums | Role-based analysis with optional downbeat offset |

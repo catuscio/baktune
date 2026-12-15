@@ -12,6 +12,8 @@
 
 </div>
 
+**Mac app preview** · [Desktop build and validation notes (Korean)](docs/p0-verification.ko.md). Listen and save choices on Apple silicon without an AI connection. The browser demo below has separate decisions.
+
 > “Can you tighten the snare but keep it laid back?”
 
 Ask your AI assistant to find the hit and prepare a few takes. Loop the phrase, switch versions without losing your place, and approve the one that sounds right with the band. BakTune works on local WAV exports and leaves the originals alone.
