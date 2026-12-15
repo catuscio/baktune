@@ -61,7 +61,7 @@ for (const dialog of document.querySelectorAll("dialog")) {
 
 function readSaved(i) {
   try {
-    const saved = JSON.parse(localStorage.getItem(reviewKey(i)));
+    const saved = window.bakHost ? window.bakHost.read(i) : JSON.parse(localStorage.getItem(reviewKey(i)));
     if (
       saved &&
       typeof saved === "object" &&
@@ -79,6 +79,7 @@ function readReview(i) {
   if (isFinal) return {};
   const saved = readSaved(i);
   if (saved) return saved;
+  if (window.bakHost) return { approved: null, unknown: false, flag: false };
   let old;
   try {
     old = JSON.parse(localStorage.getItem(storage))?.[i];
@@ -207,11 +208,13 @@ async function init() {
     for (let i = 0; i < out.length; i++) out[i] = binary.charCodeAt(i);
     return out;
   };
-  if (!isFinal && globalThis.crypto?.subtle) {
+  if (!isFinal && (globalThis.crypto?.subtle || window.bakHost)) {
     currentDigests = {};
     for (const id of playable) {
       const index = tracks.findIndex((t) => t.key === id);
-      const digest = await crypto.subtle.digest("SHA-256", bytes(audio[index]));
+      const digest = globalThis.crypto?.subtle
+        ? await crypto.subtle.digest("SHA-256", bytes(audio[index]))
+        : window.bakHost.digest(bytes(audio[index]));
       currentDigests[id] = Array.from(new Uint8Array(digest), (b) =>
         b.toString(16).padStart(2, "0"),
       ).join("");
@@ -436,7 +439,7 @@ async function init() {
   const done = $("#done"),
     flag = $("#flag"),
     recall = $("#recall");
-  function saveReview(change) {
+  async function saveReview(change) {
     if (isFinal) return;
     const previous = readReview(n);
     if (previous.invalid || JSON.stringify(previous) !== JSON.stringify(review())) {
@@ -457,10 +460,15 @@ async function init() {
     };
     next.history = [...(previous.history || []), event];
     try {
-      localStorage.setItem(reviewKey(n), JSON.stringify(next));
+      if (window.bakHost) {
+        document.body.inert = true;
+        await window.bakHost.save(n, next);
+      } else localStorage.setItem(reviewKey(n), JSON.stringify(next));
     } catch {
       $("#saveError").hidden = false;
       return;
+    } finally {
+      if (window.bakHost) document.body.inert = false;
     }
     $("#saveError").hidden = true;
     ratings[n - 1] = next;
@@ -568,7 +576,7 @@ async function init() {
       });
       if (label) {
         const span = document.createElement("span");
-        span.textContent = label;
+        span.textContent = window.bakHost ? window.bakHost.label(n, id) : label;
         t.el.append(span);
       }
       if (alternatives[id]?.review) {

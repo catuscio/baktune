@@ -1,0 +1,23 @@
+{
+  "name": "baktune-desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.7.25",
+    "@astryxdesign/theme-neutral": "0.7.25",
+    "@noble/hashes": "2.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "prettier": "3.10.3",
+    "typescript": "7.0.2",
+    "vite": "8.4.4"
+  }
+}

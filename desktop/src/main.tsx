@@ -1,0 +1,218 @@
+import { createRoot } from "react-dom/client";
+import { useState } from "react";
+import { create } from "zustand";
+import { Button } from "@astryxdesign/core/Button";
+import { Theme } from "@astryxdesign/core/theme";
+import { neutralTheme } from "@astryxdesign/theme-neutral/built";
+import "@astryxdesign/core/reset.css";
+import "@astryxdesign/core/astryx.css";
+import "@astryxdesign/theme-neutral/theme.css";
+import { sha256 } from "@noble/hashes/sha2.js";
+import "./style.css";
+
+type Entry = { approved: string | null; flag: boolean };
+type Review = {
+  saved: Record<number, Entry | null>;
+  last: number;
+  revision: number;
+};
+type Host = {
+  read: (i: number) => Entry | null;
+  save: (section: number, row: Entry) => Promise<void>;
+  digest: typeof sha256;
+  label: (section: number, id: string) => string;
+};
+declare global {
+  interface Window {
+    bakHost: Host;
+    __TAURI__: {
+      core: { invoke: <T>(name: string, args?: object) => Promise<T> };
+    };
+  }
+}
+const invoke = window.__TAURI__.core.invoke;
+const useScreen = create<{ review?: Review; busy: boolean; error: boolean }>(
+  () => ({ busy: false, error: false }),
+);
+const locale = localStorage.getItem("bak.lang") === "en" ? "en" : "ko";
+const t = (ko: string, en: string) => (locale === "ko" ? ko : en);
+const labels = ["", t("박에 맞춤", "Aligned"), t("느낌 유지", "Relaxed")];
+const title = (i: number) =>
+  i === 1
+    ? t("스네어 백비트", "Snare backbeat")
+    : t("킥이 돌아오는 순간", "Kick return");
+function label(i: number, k: string) {
+  if (k === "A") return t("원본", "Original");
+  const j = k === "B" ? 1 : 2;
+  return (
+    labels[j] +
+    " " +
+    (i === 1 ? ["", "−26", "−13"] : ["", "+19", "+10"])[j] +
+    " ms"
+  );
+}
+async function load() {
+  try {
+    useScreen.setState({
+      review: await invoke<Review>("load_review"),
+      error: false,
+    });
+  } catch {
+    useScreen.setState({ error: true });
+  }
+}
+window.bakHost = {
+  read: (i) => useScreen.getState().review!.saved[i],
+  digest: sha256,
+  label,
+  async save(section, row) {
+    const { review, busy } = useScreen.getState();
+    if (busy || !review) throw Error();
+    useScreen.setState({ busy: true });
+    try {
+      useScreen.setState({
+        review: await invoke<Review>("choose", {
+          section,
+          row,
+          revision: review.revision,
+        }),
+      });
+    } catch (e) {
+      useScreen.setState({ error: true });
+      throw e;
+    } finally {
+      useScreen.setState({ busy: false });
+    }
+  },
+};
+function App() {
+  const { review, error, busy } = useScreen();
+  const [section, open] = useState(0);
+  const [dark, setDark] = useState(
+    localStorage.getItem("bak.mode") !== "light",
+  );
+  const rows = [1, 2];
+  const pending = rows.filter(
+    (i) => !review?.saved[i]?.approved || review.saved[i]?.flag,
+  );
+  const start = review?.revision
+    ? t("이어서 듣기", "Resume")
+    : t("예제 들어보기", "Listen to example");
+  return (
+    <Theme theme={neutralTheme} mode={dark ? "dark" : "light"}>
+      {error ? (
+        <main role="alert">
+          <h1>{t("선택 기록을 확인해 주세요", "Check your choices")}</h1>
+          <p>
+            {t(
+              "변경을 저장하지 못했거나 기록을 읽을 수 없어요. 다른 창을 닫고 다시 열어 주세요.",
+              "Cannot read or save your choices. Close other windows and reopen.",
+            )}
+          </p>
+          <Button
+            label={t("다시 열기", "Reopen")}
+            clickAction={() => location.reload()}
+          />
+        </main>
+      ) : !review ? null : section ? (
+        <div className="player">
+          <header>
+            <Button
+              label={t("‹ 곡 목록", "‹ Songs")}
+              isDisabled={busy}
+              clickAction={() => open(0)}
+            />
+            <span role="status">
+              {busy
+                ? t("저장 중…", "Saving…")
+                : review.revision
+                  ? t("✓ 이 Mac에 저장됨", "✓ Saved on this Mac")
+                  : t("원본도 선택할 수 있어요", "You can choose the original")}
+            </span>
+          </header>
+          <iframe
+            title="Paper Lanterns"
+            src={"/demo/" + locale + ".html?" + section}
+          />
+        </div>
+      ) : (
+        <main>
+          <header>
+            <strong>BakTune · 박튠</strong>
+            <div className="actions">
+              <Button
+                label={dark ? t("밝게", "Light") : t("어둡게", "Dark")}
+                clickAction={() => {
+                  localStorage.setItem("bak.mode", dark ? "light" : "dark");
+                  setDark(!dark);
+                }}
+              />
+              <Button
+                label={t("English", "한국어")}
+                clickAction={() => {
+                  localStorage.setItem("bak.lang", t("en", "ko"));
+                  location.reload();
+                }}
+              />
+            </div>
+          </header>
+          <h1>{t("내 작업", "My sessions")}</h1>
+          <article>
+            <div className="song">
+              <div>
+                <p>{t("예제곡", "Example")} · 120 BPM · 4/4</p>
+                <h2>Paper Lanterns</h2>
+              </div>
+              <Button
+                variant="primary"
+                size="lg"
+                label={start}
+                clickAction={() => open(review.last)}
+              />
+            </div>
+            {rows.map((i) => {
+              const r = review.saved[i];
+              return (
+                <section key={i}>
+                  <p>
+                    {i === 1 ? "1–2" : "3–4"}
+                    {t("마디", " bars")}
+                  </p>
+                  <b>{title(i)}</b>
+                  <span>
+                    {r?.flag
+                      ? t("다시 듣기", "Revisit")
+                      : r?.approved
+                        ? "✓ " + r.approved + " · " + label(i, r.approved)
+                        : t("미선택", "Pending")}
+                  </span>
+                  <Button
+                    label={t("비교 듣기", "Compare")}
+                    clickAction={() => open(i)}
+                  />
+                </section>
+              );
+            })}
+          </article>
+          <footer role="status">
+            {pending.length
+              ? t(
+                  "선택이 필요한 구간 " +
+                    pending.length +
+                    "개 · 선택을 마치면 출력 준비가 끝나요.",
+                  pending.length +
+                    " pending · Resolve each section before export.",
+                )
+              : t(
+                  "✓ 두 구간 선택 완료 · 출력 전 파일 검증이 필요해요.",
+                  "✓ Choices complete · Verify files before export.",
+                )}
+          </footer>
+        </main>
+      )}
+    </Theme>
+  );
+}
+document.documentElement.lang = locale;
+createRoot(document.getElementById("root")!).render(<App />);
+void load();
