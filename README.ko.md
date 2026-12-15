@@ -10,13 +10,21 @@
 ![Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-22262B?style=flat-square&logo=apple)
 [![MCP](https://img.shields.io/badge/AI-MCP-52659B?style=flat-square)](docs/local-mcp.md)
 
-[**Mac 다운로드**](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.2) · [**설치 가이드**](docs/free-preview.ko.md) · [화면 둘러보기](screenshots/README.md) · [English](README.md)
+[**Mac 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.2/BakTune-preview-arm64.zip) · [**설치 가이드**](docs/free-preview.ko.md) · [화면 둘러보기](screenshots/README.md) · [English](README.md)
 
 Codex · Claude Desktop · Claude Code 중 하나가 필요해요. Apple 공증 전인 무료 시험판입니다.
 
 [![박튠에서 스네어를 13ms 앞당긴 C와 원본을 비교하는 화면](screenshots/hero-ko.jpg)](docs/free-preview.ko.md#demo)
 
 </div>
+
+## AI에게 이 링크를 보냈다면
+
+> 박튠을 써 보고 싶어. 내 Mac에서 어떤 AI를 열어야 하는지 알려주고, 먼저 예제 곡으로 연결을 확인해 줘.
+
+[ChatGPT로 시작](docs/agents.ko.md#chatgpt를-써요) · [Claude로 시작](docs/agents.ko.md#claude를-써요)
+
+웹에서도 설치 안내를 받을 수 있어요. Preview 2에서 녹음을 열려면 Apple M 시리즈 Mac(macOS 13 이상)에서 로컬 AI를 연결하세요. 웹 전용 플러그인은 아직 배포 전이에요.
 
 ## 스네어를 13ms만 당기면 어떨까요?
 
@@ -40,10 +48,8 @@ Codex · Claude Desktop · Claude Code 중 하나가 필요해요. Apple 공증 
 
 ## 내 녹음과 AI
 
-원본 WAV는 Mac에 남고 편집 결과는 별도 파일로 저장돼요. [Codex, Claude Desktop, Claude Code](docs/free-preview.ko.md#ai)에 연결하면 파일 이름과 분석 결과가 해당 서비스에 전달될 수 있어요. [웹 AI](docs/web-handoff.ko.md)에는 직접 확인한 측정값을 복사해 보낼 수 있어요.
+원본 WAV는 Mac에 남고 편집 결과는 별도 파일로 저장돼요. [Codex, Claude Desktop, Claude Code](docs/free-preview.ko.md#ai)에 연결하면 파일 이름과 분석 결과가 해당 서비스에 전달될 수 있어요. [개인정보 안내](docs/privacy.md#ko)
 
 ## 문서
 
-[플레이어](assets/player/STUDIO.md) · [템포와 변박](docs/timing-map.ko.md) · [기존 편집 가져오기](docs/legacy-import.ko.md) · [기타·베이스 출력](docs/strings-export.ko.md)
-
-[개발자 가이드](docs/developer.ko.md) · [호환성](docs/compatibility.ko.md) · [성능 측정](docs/performance.ko.md) · [TLA+ 검증](formal/README.md)
+[플레이어](assets/player/STUDIO.md) · [변박·출력·예전 편집 복원](docs/advanced.ko.md) · [개발자 안내](docs/developer.md) · [검증 범위](docs/verification.md) · [TLA+](formal/README.md)

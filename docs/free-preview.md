@@ -4,6 +4,8 @@
 
 You need **Codex, Claude Desktop or Claude Code** and internet for setup. [Upgrading from Preview 1?](#manage)
 
+[Choose an AI app first](agents.md) · [Try the example without recordings](#demo)
+
 1. Click [**Download BakTune**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.2/BakTune-preview-arm64.zip).
 2. In Finder → **Downloads**, double-click **BakTune-preview-arm64.zip**. Already see a **BakTune** folder? Skip to step 3.
 3. Drag the **BakTune** folder to **Applications** in the sidebar.

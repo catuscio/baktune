@@ -5,3 +5,11 @@ BakTune is an agent plugin. Keep the musician's conversation in the connected ag
 The agent proposes changes. Only the musician can approve or revisit a take. Preserve dry sources, per-performance grouping, verified exports and compatibility with existing Python CLI workflows. Keep developer fixtures and probes separate from normal launches.
 
 Keep the English and Korean guides in sync. Use synthetic audio for public examples. Never commit personal recordings, system settings screenshots or machine-specific paths.
+
+## Product and release decisions
+
+- Start from the musician’s existing AI conversation. Identify local vs hosted capabilities. A browser user can receive installation guidance even when the published plugin cannot access the device. Never ask musicians to shuttle JSON between clients.
+- Keep two visible surfaces, plugin setup and listening. Use Astryx for all first-party controls, honor locale and keyboard navigation and keep the selected passage visible. The agent supplies validated proposals and explanations. Never execute generated scripts in the player.
+- Keep raw audio local by default. Scope each connection to a musician-selected folder. Require explicit consent for any audio transfer. Keep credentials, recoverable previews and local test paths out of public artifacts.
+- Maintain existing CLI behavior, rollback and source integrity. Add regression tests for changed boundaries. Update the formal models when approval, storage or authorization invariants change.
+- Distinguish source experiments from released features in both languages. Record the tested build, scope and gaps in [verification](docs/verification.md). Use [llms.txt](llms.txt) to route assistants to current setup guides.

@@ -2,6 +2,8 @@
 
 [BakTune](../README.md) · [Mac installation](free-preview.md)
 
+[Architecture](architecture.md) · [Verification and packaging](verification.md) · [Privacy](privacy.md)
+
 ## Try the demo
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use a modern browser. The project targets Python 3.12 or newer. uv can download Python and creates the local environment on first use. The demo generates its own microphones, guitar and bass. All audio stays on your machine.
@@ -52,7 +54,7 @@ Keep the plan, decisions, sources, working directories and receipts together. Sh
 
 [Open your recordings in the Mac app](free-preview.md#setup)
 
-[Player screenshot](review.jpg) · [Guitar and bass guide](../references/strings.md) · [Research](../references/guitar-bass-research.md) · [Onset evaluation](strings-evaluation.md)
+[Agent tools](local-mcp.md) · [Guitar and bass guide](../references/strings.md) · [Research](../references/guitar-bass-research.md) · [Onset evaluation](strings-evaluation.md)
 
 Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. Drum delivery requires mono PCM24 WAVs. Guitar and bass support mono or stereo PCM24 and float32 WAVs. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](dependencies.md#optional-audio-formats).
 

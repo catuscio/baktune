@@ -4,12 +4,16 @@
 
 BakTune.app configures Codex, Claude Code or Claude Desktop. The paired player opens through the installed MCP tool `open_player`. In example mode only `open_player` and the read-only `demo_decisions` are available. All configured clients share one scope. Switching to the example disables access to the recording folder for new sessions. Restart every client after a change.
 
+For a browser-only conversation, use the [client guide](agents.md). The released Mac app does not expose a public network endpoint.
+
 ## Small, precise requests
 
 1. Call `inventory(compact=true)`. Each row contains an @ID, relative filename and format index. Formats contain sample rate, frames, channels and encoding. A null index means unreadable. Use the returned next offset only when needed. The default page is 32 rows. Legacy `inventory()` still returns every file.
 2. Confirm roles and resolve the selected IDs using `inventory(check=[...])`. IDs depend on local path and file metadata. A change requires refreshing the inventory. They are shortcuts, not proof of audio integrity.
 3. Call `screen_drums` once with confirmed tracks. Pass the result ID to `drum_hits(id,first,last)` in the same session to page through the relevant bars without running analysis again. Offsets use milliseconds. The default page is 24 hits.
 4. Use `review_drums` or `strings` for a listening link. To work in a native project, call `open_player`, ask the musician to confirm and share it, then use `current_project` and `propose_sections`. A listening link and a native project have separate choices. The agent cannot approve.
+
+For guitar and bass in the development build, call `strings(..., compact=true)` to get the first note page, then `string_notes(id,offset,limit)` with the same connection. Sample indices start at the listening window. Treat hold and pitch motion as estimates.
 
 For CLI equivalents, use `./baktune tracks SONG`, `./baktune tracks SONG --check @ID` and `./baktune hits REPORT 61 62`. REPORT is the local analysis directory with hits.csv.
 
@@ -43,8 +47,9 @@ For a manual stdio connection use the absolute path to `./baktune` as command wi
 | screen_drums | Role-based analysis with optional downbeat offset |
 | review_drums | 2–32 distinct aligned mono PCM24 captures with shared edits |
 | strings | Guitar or bass analysis and optional listening variants |
+| string_notes | Page through existing guitar or bass evidence in the same development session |
 
-Previews assume 4/4, bar one at sample zero and up to 20 seconds. Use the CLI for delivery. The bridge cannot approve a take or write into the DAW.
+The default timing grid is 4/4 with the first beat at sample zero. Drum tools can take a first downbeat and bar-level tempo changes. Use the native project or CLI for delivery. The bridge cannot approve a take or write into the DAW.
 
 ## Work with a desktop song
 

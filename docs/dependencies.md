@@ -37,19 +37,8 @@ Use a clean working tree for upgrades. Review the diff before committing. The up
 
 The project disables prereleases. [uv audit](https://docs.astral.sh/uv/reference/cli/#uv-audit) checks known package advisories and requires a network connection. Repeat it before a release. The absence of a report does not guarantee the absence of vulnerabilities.
 
-## Weekly review option
+## Weekly review
 
-[GitHub Dependabot](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-version-updates) can propose uv updates. The following example is inactive in this repository. A maintainer can opt in by putting it in `.github/dependabot.yml` on the default branch.
+[Dependabot](../.github/dependabot.yml) proposes weekly uv, npm, Cargo and GitHub Actions updates. Review each proposal and run the relevant build and compatibility checks before merging.
 
-```yaml
-version: 2
-updates:
-  - package-ecosystem: "uv"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 3
-```
-
-For each proposal, review `pyproject.toml` and `uv.lock`, run `make audit`, regenerate the pip export with `make export`, then run `make check` and `make check-formats`. Include an updated export if it changed. Check the [supported package managers](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#package-ecosystem) for lockfile compatibility. [Security alerts](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-the-dependabot-yml-file) are a separate repository setting.
+For Python proposals, review `pyproject.toml` and `uv.lock`, run `make audit`, regenerate the pip export with `make export`, then run `make check` and `make check-formats`. Include an updated export if it changed. Check the [supported package managers](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#package-ecosystem) for lockfile compatibility. [Security alerts](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-the-dependabot-yml-file) are a separate repository setting.

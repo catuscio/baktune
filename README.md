@@ -10,13 +10,21 @@
 ![Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-22262B?style=flat-square&logo=apple)
 [![MCP](https://img.shields.io/badge/AI-MCP-52659B?style=flat-square)](docs/local-mcp.md)
 
-[**Download for Mac**](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.2) · [**Installation guide**](docs/free-preview.md) · [Screenshots](screenshots/README.md) · [한국어](README.ko.md)
+[**Download for Mac**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.2/BakTune-preview-arm64.zip) · [**Installation guide**](docs/free-preview.md) · [Screenshots](screenshots/README.md) · [한국어](README.ko.md)
 
 Requires Codex, Claude Desktop or Claude Code · Free preview · Not notarized by Apple.
 
 [![BakTune comparing the original snare with a 13 ms shift in take C](screenshots/hero-en.jpg)](docs/free-preview.md#demo)
 
 </div>
+
+## Starting from an AI chat?
+
+> Help me try BakTune. Which AI should I open on my Mac? Check the connection using the example song first.
+
+[Start with ChatGPT](docs/agents.md#i-use-chatgpt) · [Start with Claude](docs/agents.md#i-use-claude)
+
+Web chat can guide installation. Opening recordings in Preview 2 requires a local client on an Apple silicon Mac with macOS 13 or later. A hosted web plugin is still in development.
 
 ## What does 13 ms sound like?
 
@@ -40,10 +48,8 @@ Compare, approve and export guitar and bass as PCM24 or float32 WAVs in fixed-te
 
 ## Your recordings and AI
 
-Original WAVs stay on your Mac. BakTune writes edits to separate files. Connecting [Codex, Claude Desktop or Claude Code](docs/free-preview.md#ai) can share filenames and analysis results with the service. For web chat, review and copy the timing measurements yourself.
+Original WAVs stay on your Mac. BakTune writes edits to separate files. Connecting [Codex, Claude Desktop or Claude Code](docs/free-preview.md#ai) can share filenames and analysis results with the service. [Privacy](docs/privacy.md)
 
 ## Documentation
 
-[Player controls](assets/player/STUDIO.md) · [Local MCP](docs/local-mcp.md) · [Developer guide](docs/developer.md) · [TLA+ models](formal/README.md)
-
-In Korean · [Tempo maps](docs/timing-map.ko.md) · [Import earlier edits](docs/legacy-import.ko.md) · [Compatibility](docs/compatibility.ko.md) · [Benchmarks](docs/performance.ko.md)
+[Player](assets/player/STUDIO.md) · [Local MCP](docs/local-mcp.md) · [Development](docs/developer.md) · [Verification](docs/verification.md) · [TLA+](formal/README.md) · [Advanced audio guide in Korean](docs/advanced.ko.md)

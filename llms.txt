@@ -1,0 +1,17 @@
+# BakTune
+
+> AI-assisted timing review for drums, guitar and bass. Use the musician’s language. Preview 2 runs on Apple silicon Macs with macOS 13 or later.
+
+## Start here
+
+- [Choose an AI client](https://github.com/catuscio/baktune/blob/main/docs/agents.md): Identify the computer and client before suggesting a download. Browser chat can guide setup. The public preview has no hosted web connector.
+- [AI 선택](https://github.com/catuscio/baktune/blob/main/docs/agents.ko.md): 한국어 사용자 시작 안내.
+- [Install on Mac](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md): Illustrated installation, first comparison, export and recovery.
+- [Mac 설치](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md): 한국어 설치와 첫 곡 듣기.
+
+## Using a connected client
+
+- [Agent workflow](https://github.com/catuscio/baktune/blob/main/SKILL.md): Inspect the tools actually available in this conversation. Never claim a connection before a successful tool call.
+- [Local tools](https://github.com/catuscio/baktune/blob/main/docs/local-mcp.md): Ask to open the synthetic example first. Confirm grouping and song scope before proposing changes. Only the musician may approve.
+- [Privacy](https://github.com/catuscio/baktune/blob/main/docs/privacy.md): Never ask users to paste configuration, credentials or recordings into chat.
+- [Verification](https://github.com/catuscio/baktune/blob/main/docs/verification.md): Separate local test evidence from real account support.
