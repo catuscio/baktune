@@ -314,7 +314,10 @@
           return super.createBufferSource();
         }
       };
+      // Zoom may move the paused cursor when the original position leaves the viewport.
+      // The PCM reference is always measured from the start of the section.
       hit("#A");
+      hit("#reset");
       hit("#play");
       const tap = ctx.createScriptProcessor(2048, 2, 1);
       const samples = [];
