@@ -6,13 +6,13 @@
 
 **An AI agent plugin for drums, guitar and bass. Hear timing edits in the mix.**
 
-[![Preview 2](https://img.shields.io/badge/preview-0.1.0%20p2-blue?style=flat-square)](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.2)
+[![Preview 3](https://img.shields.io/badge/preview-0.1.0%20p3-blue?style=flat-square)](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.3)
 ![Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-22262B?style=flat-square&logo=apple)
 [![MCP](https://img.shields.io/badge/AI-MCP-52659B?style=flat-square)](docs/local-mcp.md)
 
-[**Download for Mac**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.2/BakTune-preview-arm64.zip) · [**Installation guide**](docs/free-preview.md) · [Screenshots](screenshots/README.md) · [한국어](README.ko.md)
+[**Download for Mac**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.3/BakTune-preview-arm64.zip) · [**Installation guide**](docs/free-preview.md) · [Screenshots](screenshots/README.md) · [한국어](README.ko.md)
 
-Requires Codex, Claude Desktop or Claude Code · Free preview · Not notarized by Apple.
+Requires a compatible Mac client · Free preview · Not notarized by Apple.
 
 [![BakTune comparing the original snare with a 13 ms shift in take C](screenshots/hero-en.jpg)](docs/free-preview.md#demo)
 
@@ -24,7 +24,7 @@ Requires Codex, Claude Desktop or Claude Code · Free preview · Not notarized b
 
 [Start with ChatGPT](docs/agents.md#i-use-chatgpt) · [Start with Claude](docs/agents.md#i-use-claude)
 
-Web chat can guide installation. Opening recordings in Preview 2 requires a local client on an Apple silicon Mac with macOS 13 or later. A hosted web plugin is still in development.
+In a web chat? Ask for setup help here, then switch to an Apple silicon Mac with macOS 13 or later. Preview 3 connects locally to Codex, Claude Desktop or Claude Code. No public web connector is available.
 
 ## What does 13 ms sound like?
 

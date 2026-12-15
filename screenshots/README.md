@@ -1,21 +1,17 @@
-# BakTune · Preview 2
+# BakTune · Preview 3
 
-[Mac 설치](../docs/free-preview.ko.md) · [Install on Mac](../docs/free-preview.md) · [Full Preview 2 archive](https://github.com/catuscio/baktune/tree/v0.1.0-preview.2/screenshots)
+[Mac 설치](../docs/free-preview.ko.md) · [Install on Mac](../docs/free-preview.md) · [Preview 2 archive](https://github.com/catuscio/baktune/tree/v0.1.0-preview.2/screenshots)
 
 ## AI 연결 · Connect your AI
 
-[한국어](18-connect.png) · [English](18-connect-en.png)
+[한국어](preview3-connect.ko.png) · [English](preview3-connect.en.png)
 
-![Choose an AI and a folder](18-connect.png)
+![Choose your Mac app on the left and a song on the right](preview3-connect.ko.png)
 
 ## 비교 플레이어 · Listen and choose
 
-![Compare passes in the synthetic example Paper Lanterns](07-compare-takes.png)
+[예제 듣기](../docs/free-preview.ko.md#demo) · [Play the example](../docs/free-preview.md#demo)
 
-[승인 · Approve](12-approve-c.png) · [출력 · Export](15-verified-export.png)
+[한국어](hero-ko.jpg) · [English](hero-en.jpg)
 
-## 개발 중인 연결 화면 · Development build
-
-[한국어](preview3-connect.ko.png) · [English](preview3-connect.en.png)
-
-![AI selection in the development build](preview3-connect.ko.png)
+![Compare the original with a 13 ms shift in Paper Lanterns](hero-en.jpg)

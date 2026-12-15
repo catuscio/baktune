@@ -6,13 +6,13 @@
 
 **드럼·기타·베이스 타이밍을 합주로 비교하는 AI 에이전트 플러그인**
 
-[![Preview 2](https://img.shields.io/badge/preview-0.1.0%20p2-blue?style=flat-square)](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.2)
+[![Preview 3](https://img.shields.io/badge/preview-0.1.0%20p3-blue?style=flat-square)](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.3)
 ![Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-22262B?style=flat-square&logo=apple)
 [![MCP](https://img.shields.io/badge/AI-MCP-52659B?style=flat-square)](docs/local-mcp.md)
 
-[**Mac 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.2/BakTune-preview-arm64.zip) · [**설치 가이드**](docs/free-preview.ko.md) · [화면 둘러보기](screenshots/README.md) · [English](README.md)
+[**Mac 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.3/BakTune-preview-arm64.zip) · [**설치 가이드**](docs/free-preview.ko.md) · [화면 둘러보기](screenshots/README.md) · [English](README.md)
 
-Codex · Claude Desktop · Claude Code 중 하나가 필요해요. Apple 공증 전인 무료 시험판입니다.
+호환되는 Mac용 AI 앱이 필요해요. Apple 공증 전인 무료 시험판입니다.
 
 [![박튠에서 스네어를 13ms 앞당긴 C와 원본을 비교하는 화면](screenshots/hero-ko.jpg)](docs/free-preview.ko.md#demo)
 
@@ -24,7 +24,7 @@ Codex · Claude Desktop · Claude Code 중 하나가 필요해요. Apple 공증 
 
 [ChatGPT로 시작](docs/agents.ko.md#chatgpt를-써요) · [Claude로 시작](docs/agents.ko.md#claude를-써요)
 
-웹에서도 설치 안내를 받을 수 있어요. Preview 2에서 녹음을 열려면 Apple M 시리즈 Mac(macOS 13 이상)에서 로컬 AI를 연결하세요. 웹 전용 플러그인은 아직 배포 전이에요.
+웹 대화에서 설치 안내를 받았다면 Apple M 시리즈 Mac(macOS 13 이상)에서 이어 가세요. Preview 3은 Codex, Claude Desktop, Claude Code와 로컬로 연결해요. 공개 웹 커넥터는 아직 없어요.
 
 ## 스네어를 13ms만 당기면 어떨까요?
 
