@@ -52,3 +52,12 @@ The same runner checks 102 distinct states and requires three independent
 counterexamples for bypassing digest, cancellation and source checks.
 See scripts/test_projects.py and scripts/test_song_review.py for filesystem
 and worker tests. The Review model separately covers stale delivery decisions.
+
+[Release.tla](Release.tla) models one previously verified export and one
+new export in song_review._export and _resume. A process can stop before
+or after moving the audit directory. The final rename runs under the same
+lock as the audit move. Recovery must check both the delivered files and
+the exact approval snapshot, and leave the previous export intact.
+Three negative controls remove these requirements independently. This
+finite model assumes atomic renames and abstracts file validation as a
+boolean. It does not simulate hardware failure or clean up orphaned files.

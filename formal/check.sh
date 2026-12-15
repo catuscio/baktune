@@ -12,7 +12,7 @@ jar="${TLA2TOOLS_JAR:-$HOME/.local/share/mise/installs/http-tla2tools/1.7.4/tla2
 if [[ ! -f "$jar" ]]; then echo "Set TLA2TOOLS_JAR to the absolute path of tla2tools.jar" >&2; exit 1; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp Review.* Projects.* "$tmp/"
+cp Review.* Projects.* Release.* "$tmp/"
 cd "$tmp"
 run(){
     "$java_bin" -Xmx512m -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -metadir "$1" -config "$1.cfg" "${2:-Review}"
@@ -49,4 +49,13 @@ for guard in CheckDigest CheckCancel CheckSource; do
     fi
     grep -Fq "bad = \"$expected\"" "$guard.log"
     echo "$guard disabled: expected counterexample ($expected)"
+done
+run Release Release
+for guard in RequireFiles RequireSnapshot PreserveOld; do
+    sed "s/$guard = TRUE/$guard = FALSE/" Release.cfg >"$guard.cfg"
+    if run "$guard" Release >"$guard.log" 2>&1 || ! grep -q "Invariant Safety is violated" "$guard.log"; then
+        cat "$guard.log"
+        exit 1
+    fi
+    echo "$guard disabled: expected counterexample"
 done
