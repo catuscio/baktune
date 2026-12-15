@@ -9,6 +9,22 @@ from project_link import exchange, running
 
 
 def execute(req):
+    if req["action"] in ("archive_inspect", "archive_create"):
+        from legacy_import import study
+
+        write = req["action"] == "archive_create"
+        if write and not req.get("fingerprint"):
+            raise ValueError("Check the archive first")
+        return study(
+            req["group"],
+            req["folder"],
+            req["changes"],
+            seconds=req["seconds"],
+            locale=req["locale"],
+            dest=req["destination"] if write else None,
+            expected=req["fingerprint"] if write else None,
+        )
+
     if req["action"] in ("web_local_prompt", "web_local_propose"):
         from web_handoff import handoff
 

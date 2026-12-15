@@ -97,6 +97,7 @@ function uid() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4))).join("_");
 }
 export function Songs({ active, show, locale, t }: Props) {
+  const [archive, setArchive] = useState<Obj>();
   const [strings, setStrings] = useState(false);
   const [items, remember] = useState(recent);
   const [folder, setFolder] = useState("");
@@ -144,6 +145,7 @@ export function Songs({ active, show, locale, t }: Props) {
     remember(list);
   }
   function clear() {
+    setArchive(undefined);
     setChanges([]);
     setDownbeat(0);
     setWeb(undefined);
@@ -236,6 +238,43 @@ export function Songs({ active, show, locale, t }: Props) {
       delete window.acceptFolder;
     };
   }, []);
+  async function restoreArchive() {
+    const group = await pick("json");
+    if (!group) return;
+    setArchive(undefined);
+    const config = {
+      group,
+      folder,
+      seconds: downbeat,
+      changes: changes.length ? changes : ["1:" + bpm + ":4/4"],
+    };
+    await run(
+      t("편집 기록과 원본 대조 중", "Checking the archive against originals"),
+      async () => {
+        const report = await api("archive_inspect", config);
+        setArchive({ report, config });
+      },
+    );
+  }
+  async function importArchive() {
+    if (!archive) return;
+    let destination = await pick("save");
+    if (!destination) return;
+    if (!destination.endsWith(".baktune")) destination += ".baktune";
+    await run(
+      t("새 비교본 만드는 중", "Importing into a new session"),
+      async () => {
+        const result = await api("archive_create", {
+          ...archive.config,
+          fingerprint: archive.report.fingerprint,
+          destination,
+        });
+        const p = await api("open", { project: result.project });
+        clear();
+        await load(p);
+      },
+    );
+  }
   async function create() {
     let dest = await pick("save");
     if (!dest) return;
@@ -668,28 +707,76 @@ export function Songs({ active, show, locale, t }: Props) {
           inert={!!busy}
         >
           {!project ? (
-            <ImportTracks
-              {...{
-                t,
-                bpm,
-                setBpm,
-                changes,
-                setChanges,
-                downbeat,
-                setDownbeat,
-                reference: ref,
-                setRef,
-                embed,
-                setEmbed,
-                tracks,
-                setTracks,
-                mics,
-                setMics,
-                roles,
-                btn,
-                create,
-              }}
-            />
+            <>
+              <details className="web-exchange">
+                <summary>
+                  {t("예전 드럼 편집 가져오기", "Import archived drum edits")}
+                </summary>
+                <p>
+                  {t(
+                    "아래에서 원래 템포와 첫 박을 맞춘 뒤 이전 출력의 group.json을 고르세요. 마이크 순서는 기록에서 가져와요.",
+                    "Set the original tempo and downbeat below, then choose the previous group.json. Mic order comes from the archive.",
+                  )}
+                </p>
+                {btn(t("편집 기록 확인", "Check archive"), restoreArchive)}
+                {archive && (
+                  <div className="setting">
+                    <div>
+                      <b>
+                        {archive.report.ranges.length}{" "}
+                        {t(
+                          "구간 · 승인 없이 새로 열기",
+                          "passages · starts without approvals",
+                        )}
+                      </b>
+                      <p>{archive.report.order.join(" · ")}</p>
+                      <p>
+                        {archive.config.changes.join(" · ")} ·{" "}
+                        {archive.config.seconds} {t("초", "s")} ·{" "}
+                        {t("최대 차이", "Max difference")}{" "}
+                        {archive.report.peak_difference_lsb} LSB
+                      </p>
+                    </div>
+                    {btn(
+                      t("새 프로젝트로 저장", "Save as new project"),
+                      importArchive,
+                      true,
+                    )}
+                  </div>
+                )}
+              </details>
+              <ImportTracks
+                {...{
+                  t,
+                  bpm,
+                  setBpm: (v: number) => {
+                    setArchive(undefined);
+                    setBpm(v);
+                  },
+                  changes,
+                  setChanges: (v: string[]) => {
+                    setArchive(undefined);
+                    setChanges(v);
+                  },
+                  downbeat,
+                  setDownbeat: (v: number) => {
+                    setArchive(undefined);
+                    setDownbeat(v);
+                  },
+                  reference: ref,
+                  setRef,
+                  embed,
+                  setEmbed,
+                  tracks,
+                  setTracks,
+                  mics,
+                  setMics,
+                  roles,
+                  btn,
+                  create,
+                }}
+              />
+            </>
           ) : !project.ready ? (
             <RelinkTracks {...{ t, project, btn, run, pick, load, api }} />
           ) : (

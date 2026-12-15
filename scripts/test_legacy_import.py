@@ -56,6 +56,29 @@ class ImportTests(unittest.TestCase):
     def migrate(self):
         return study(self.group, self.raw, self.changes, dest=self.dest)
 
+    def test_desktop_checks_archive_before_import(self):
+        from desktop_worker import execute
+
+        args = {
+            "group": str(self.group),
+            "folder": str(self.raw),
+            "changes": self.changes,
+            "seconds": 0,
+            "locale": "en",
+        }
+        report = execute({**args, "action": "archive_inspect"})
+        self.assertFalse(self.dest.exists())
+        request = {
+            **args,
+            "action": "archive_create",
+            "fingerprint": report["fingerprint"],
+            "destination": str(self.dest),
+        }
+        with self.assertRaises(ValueError):
+            execute({**request, "changes": ["1:121:4/4"]})
+        self.assertFalse(self.dest.exists())
+        self.assertEqual(execute(request)["approvals"], 0)
+
     def test_verified_order_maps_and_fresh_decisions(self):
         report = study(self.group, self.raw, self.changes)
         self.assertNotIn("project", report)

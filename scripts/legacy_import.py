@@ -132,7 +132,17 @@ def _resolve(spec, archive, tracks):
     return sources, outputs
 
 
-def study(group, originals, changes, *, offset=0, dest=None, locale="en"):
+def study(
+    group,
+    originals,
+    changes,
+    *,
+    offset=0,
+    dest=None,
+    locale="en",
+    expected=None,
+    seconds=None,
+):
     if dest is not None:
         dest = Path(dest).absolute()
         if dest.suffix != ".baktune" or dest.is_symlink() or dest.exists():
@@ -156,6 +166,10 @@ def study(group, originals, changes, *, offset=0, dest=None, locale="en"):
         or any((t["rate"], t["frames"]) != (rate, frames) for t in sources)
     ):
         raise ValueError("Check source sample rates and lengths")
+    if seconds is not None:
+        if type(seconds) not in (int, float) or not 0 <= seconds < frames / rate:
+            raise ValueError("Check the first downbeat frame against recording length.")
+        offset = round(seconds * rate)
     grid = SongGrid(changes, rate, offset, frames)
     sections = _windows(spec, grid, frames)
     paths = [Path(t["path"]) for t in sources]
@@ -171,6 +185,14 @@ def study(group, originals, changes, *, offset=0, dest=None, locale="en"):
     result["order"] = [t["name"] for t in sources]
     result["ranges"] = [[s["first"], s["last"]] for s in sections]
     result["approvals"] = 0
+    result["fingerprint"] = hashlib.sha256(
+        json.dumps(
+            [changes, offset, [(str(p), digest) for p, digest in pinned.items()]],
+            ensure_ascii=False,
+        ).encode()
+    ).hexdigest()
+    if expected is not None and expected != result["fingerprint"]:
+        raise ValueError("Archive or source changed during import")
     if dest is not None:
         ids = [t["id"] for t in sources]
         roles = {t["id"]: "skip" for t in scan["tracks"]}
