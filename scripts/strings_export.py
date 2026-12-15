@@ -1,4 +1,4 @@
-"""Experimental isolated PCM24 export for one explicitly identified performance."""
+"""Experimental isolated PCM24 and float32 export for one explicitly identified performance."""
 
 import argparse
 import hashlib
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from delivery import dry_hash, sha, write_mic
+from delivery import codes, dry_hash, sha, write_mic
 from review_plan import decode
 from strings_review import review
 from studio import audio_io
@@ -56,17 +56,20 @@ def _inputs(manifest, *, expected_hash=None):
             seen.add(ident)
             if p not in digests:
                 digests[p] = sha(path)
+    if not paths:
+        raise ValueError("Choose at least one section")
     anchor = audio_io.info(paths[0])
     for p in digests:
         meta = audio_io.info(p)
         if (
-            (meta.frames, meta.samplerate) != (anchor.frames, anchor.samplerate)
+            meta.samplerate != anchor.samplerate
+            or (p in paths and meta.frames != anchor.frames)
             or meta.channels not in (1, 2)
             or meta.format not in ("WAV", "WAVEX")
-            or (p in paths and meta.subtype != "PCM_24")
+            or (p in paths and meta.subtype not in ("PCM_24", "FLOAT"))
         ):
             raise ValueError(
-                "Use aligned WAVs with mono/stereo PCM24 performance tracks"
+                "Use aligned WAVs with mono/stereo PCM24 or float32 performance tracks"
             )
     spec["storage"] = (
         "isolated-v1-"
@@ -79,6 +82,34 @@ def _inputs(manifest, *, expected_hash=None):
     return spec, paths, digests
 
 
+def performance_hash(paths):
+    """Bind the exact output representation of all linked tracks to the approval."""
+    formats = [audio_io.info(p) for p in paths]
+    if all(f.subtype == "PCM_24" for f in formats):
+        return dry_hash
+
+    def fingerprint(samples):
+        digest = hashlib.sha256(b"BakTune performance v1")
+        offset = 0
+        for meta in formats:
+            track = samples[:, offset : offset + meta.channels]
+            if meta.subtype == "FLOAT":
+                with np.errstate(over="ignore"):
+                    data = track.astype("<f4", copy=False)
+                if not np.isfinite(data).all():
+                    raise ValueError("Invalid float32 render")
+            else:
+                data = codes(track)
+            digest.update(f"{meta.subtype}/{meta.channels}/".encode("ascii"))
+            digest.update(data.tobytes())
+            offset += meta.channels
+        if offset != samples.shape[1]:
+            raise ValueError("Incorrect performance channel count")
+        return digest.hexdigest()
+
+    return fingerprint
+
+
 def _fresh(dest):
     if dest.exists() or dest.is_symlink():
         raise FileExistsError(dest)
@@ -86,10 +117,10 @@ def _fresh(dest):
 
 def prepare(manifest, dest):
     _fresh(dest)
-    spec, _, _ = _inputs(manifest)
+    spec, paths, _ = _inputs(manifest)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         root = Path(tmp) / "review"
-        review(spec, root, spec["instrument"], fingerprint=dry_hash)
+        review(spec, root, spec["instrument"], fingerprint=performance_hash(paths))
         _fresh(dest)
         root.rename(dest)
 
@@ -159,13 +190,17 @@ def _verify(paths, outputs, choices):
             for row in [*choices, {"start": src.frames, "end": src.frames}]:
                 while src.tell() < row["start"]:
                     count = min(65536, row["start"] - src.tell())
-                    a = src.read(count, dtype="int32")
-                    if len(a) != count or not np.array_equal(
-                        a, dst.read(count, dtype="int32")
-                    ):
+                    if src.subtype == "FLOAT":
+                        a = src.read(count, dtype="float32")
+                        b = dst.read(count, dtype="float32")
+                    else:
+                        a = src.read(count, dtype="int32")
+                        b = dst.read(count, dtype="int32")
+                    if len(a) != count or a.tobytes() != b.tobytes():
                         raise ValueError("Unexpected change outside the review")
                 src.seek(row["end"])
                 dst.seek(row["end"])
+    fingerprint = performance_hash(paths)
     for row in choices:
         wav = np.column_stack(
             [
@@ -173,7 +208,7 @@ def _verify(paths, outputs, choices):
                 for p in outputs
             ]
         )
-        if dry_hash(wav) != row["drySha256"]:
+        if fingerprint(wav) != row["drySha256"]:
             raise ValueError("Output differs from the approved performance")
 
 
@@ -185,7 +220,7 @@ def export(manifest, studio, snapshot, dest, *, expected=None):
     spec, paths, source_hashes = _inputs(manifest, expected_hash=pinned[manifest])
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         fresh = Path(tmp) / "review"
-        review(spec, fresh, spec["instrument"], fingerprint=dry_hash)
+        review(spec, fresh, spec["instrument"], fingerprint=performance_hash(paths))
         raw = snapshot.read_bytes()
         if hashlib.sha256(raw).hexdigest() != pinned[snapshot]:
             raise ValueError("Approvals changed. Check them again.")
@@ -198,7 +233,7 @@ def export(manifest, studio, snapshot, dest, *, expected=None):
         tracks = []
         for i, p in enumerate(paths, 1):
             target = output / f"{spec['instrument']}-{i:02}.wav"
-            write_mic(p, target, plan)
+            write_mic(p, target, plan, floating=audio_io.info(p).subtype == "FLOAT")
             tracks.append(target)
         _verify(paths, tracks, choices)
         receipt = {
@@ -207,6 +242,7 @@ def export(manifest, studio, snapshot, dest, *, expected=None):
             "project": spec["storage"],
             "choices": choices,
             "sources": [source_hashes[p] for p in paths],
+            "subtypes": [audio_io.info(p).subtype for p in tracks],
             "files": {t.name: sha(t) for t in tracks},
         }
         (output / "receipt.json").write_text(json.dumps(receipt, indent=2))

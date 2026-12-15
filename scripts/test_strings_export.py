@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from review_plan import decode
-from strings_export import export, prepare
+from strings_export import _verify, export, prepare
 from studio import audio_io
 
 
@@ -75,6 +75,53 @@ class IsolatedTests(unittest.TestCase):
     def export(self):
         self.snapshot.write_text(json.dumps(self.state))
         export(self.manifest, self.studio, self.snapshot, self.dest)
+
+    def test_mixed_precision_linked_guitar(self):
+        source = self.targets[0]
+        x, _ = audio_io.read(source, dtype="float32")
+        x[8151] = [1.25, -1.5]
+        x[8300] = [2**-40, -(2**-40)]
+        x[40001] = [-0.0, 2**-80]
+        x[-1] = [2**-36, -0.0]
+        audio_io.write(source, x, 16000, subtype="FLOAT")
+        # A backing can end before the target if it covers both reviews.
+        audio_io.write(self.targets[2], np.zeros(64000), 16000, subtype="PCM_24")
+        self.prepare()
+        self.export()
+        receipt = json.loads((self.dest / "receipt.json").read_text())
+        self.assertEqual(receipt["subtypes"], ["FLOAT", "PCM_24"])
+        outputs = sorted(self.dest.glob("*.wav"))
+        y, _ = audio_io.read(outputs[0], dtype="float32")
+        self.assertEqual(y[8160:16160].tobytes(), x[8000:16000].tobytes())
+        self.assertEqual(y[32000:].tobytes(), x[32000:].tobytes())
+        for sample in (8460, 40001, -1):
+            changed = y.copy()
+            changed[sample, 0] = 2**-45
+            audio_io.write(outputs[0], changed, 16000, subtype="FLOAT")
+            with self.assertRaisesRegex(ValueError, "Unexpected change|Output differs"):
+                _verify(self.targets[:2], outputs, receipt["choices"])
+
+    def test_float_bass_desktop(self):
+        from desktop_worker import execute
+
+        self.spec["instrument"] = "bass"
+        for row in self.spec["sections"]:
+            row.update(target=self.targets[1], linked=[], ms=-12)
+        signal, _ = audio_io.read(self.targets[1], dtype="float32")
+        signal[11979] = 2**-32
+        audio_io.write(self.targets[1], signal, 16000, subtype="FLOAT")
+        root = Path(execute(self.desktop())["folder"])
+        out = root / "bass-01.wav"
+        self.assertEqual(audio_io.info(out).subtype, "FLOAT")
+        y, _ = audio_io.read(out, dtype="float32")
+        self.assertEqual(y[11979 - 192], signal[11979])
+        self.assertEqual(y[32000:].tobytes(), signal[32000:].tobytes())
+
+    def test_require_backing_coverage(self):
+        audio_io.write(self.targets[2], np.zeros(63999), 16000, subtype="FLOAT")
+        with self.assertRaisesRegex(ValueError, "aligned"):
+            self.prepare()
+        self.assertFalse(self.studio.exists())
 
     def test_guitar(self):
         self.prepare()

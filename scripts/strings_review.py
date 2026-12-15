@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from core.audio import working_divisor
 from core.events import contour, detect, landmarks
 from core.phrase import phrase
 from core.splice import edit
@@ -111,6 +112,10 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
         return report, {}
     versions = [("A", "원본" if ko else "Original", listen(x))]
     hashes = {"A": fingerprint(x)} if fingerprint else {}
+    # Float recordings can exceed 0 dBFS. Use one exact binary divisor for
+    # the shared edit, restoring the original level before hashing or playback.
+    divisor = working_divisor(x)
+    working = x / divisor if divisor != 1 else x
     alternatives = {}
     plans = s.get("variants") or [{"ms": s["ms"]}]
     if len(plans) > 25:
@@ -122,13 +127,15 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
                 [round(v * rate / 1000) for v in row] for row in plan["transitions"]
             ]
             y, edits, audits = edit(
-                x, rate, transitions, protected, bass, plan.get("stretch", False)
+                working, rate, transitions, protected, bass, plan.get("stretch", False)
             )
             label = plan["label"]
         else:
-            y, edits = phrase(x, rate, plan["ms"])
+            y, edits = phrase(working, rate, plan["ms"])
             audits = []
             label = plan.get("label", f"{edits[0][1] * 1000 / rate:+.1f} ms")
+        if divisor != 1:
+            y *= divisor
         cuts = [[j / rate, span / rate, d * 1000 / rate, c] for j, d, span, c in edits]
         alternatives[key] = {"cuts": cuts, "review": any(a["review"] for a in audits)}
         report["variants"][key] = {"edits": edits, "audit": audits}
