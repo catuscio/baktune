@@ -14,5 +14,6 @@ serde_json="1"
 opt-level="s"
 strip=true
 [features]
+probe=[]
 default=["custom-protocol"]
 custom-protocol=["tauri/custom-protocol"]

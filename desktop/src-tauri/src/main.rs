@@ -3,6 +3,9 @@ use serde_json::Value;
 use std::path::PathBuf;
 
 fn directory() -> Result<PathBuf, String> {
+    #[cfg(feature = "probe")]
+    let home = probe_home();
+    #[cfg(not(feature = "probe"))]
     let home = std::env::home_dir().ok_or("no home directory")?;
     Ok(home.join("Library/Application Support/BakTune/Paper Lanterns.baktune/decisions"))
 }
@@ -14,9 +17,32 @@ fn load_review() -> Result<Value, String> {
 fn choose(revision: u64, section: u8, row: Value) -> Result<Value, String> {
     review::save(&directory()?, revision, section, row).map_err(|e| e.to_string())
 }
+#[cfg(feature = "probe")]
+fn probe_home() -> PathBuf {
+    let p = PathBuf::from(std::env::var_os("BAKTUNE_PROBE_HOME").expect("use a disposable home"));
+    assert!(p.starts_with("/private/tmp") && p.join(".probe").is_file());
+    p
+}
+
+#[cfg(feature = "probe")]
+#[tauri::command]
+fn report(message: String) {
+    println!("PROBE {message}");
+}
+
 fn main() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![load_review, choose])
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "probe")]
+    let builder = builder
+        .invoke_handler(tauri::generate_handler![load_review, choose, report])
+        .on_page_load(|web, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                web.eval(include_str!("../../probe.js")).unwrap();
+            }
+        });
+    #[cfg(not(feature = "probe"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![load_review, choose]);
+    builder
         .run(tauri::generate_context!())
         .expect("BakTune launch failed");
 }

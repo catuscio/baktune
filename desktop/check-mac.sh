@@ -1,0 +1,38 @@
+#!/bin/bash
+# Exercise the real WKWebView in two separate processes with a disposable song.
+set -euo pipefail
+cd "$(dirname "$0")"
+./build.sh --features probe
+export BAKTUNE_PROBE_HOME
+BAKTUNE_PROBE_HOME=$(mktemp -d /private/tmp/baktune-test.XXXXXXXX)
+h="$BAKTUNE_PROBE_HOME"
+echo "Synthetic QA files: $h"
+touch "$h/.probe"
+run_probe(){
+    log="$h/$1.log"
+    HOME="$h" CFFIXED_USER_HOME="$h" src-tauri/target/release/baktune-desktop >"$log" 2>&1 &
+    pid=$!
+    trap 'kill -TERM "$pid" 2>/dev/null || true' EXIT
+    for _ in {1..160}; do
+        grep -Eq '^PROBE (DONE|ERROR)' "$log" && break
+        sleep 0.2
+    done
+    grep -v '^PROBE PCM' "$log"
+    grep -qx "PROBE DONE $2" "$log"
+    kill -TERM "$pid"
+    wait "$pid" || true
+    trap - EXIT
+}
+py=../.venv/bin/python
+snapshot="$h/Library/Application Support/BakTune/Paper Lanterns.baktune/decisions/snapshot.json"
+run_probe first 2
+"$py" ../scripts/demo.py "$h/paper-v1"
+"$py" ../scripts/delivery.py build "$h/paper-v1/plan.json" "$snapshot" "$h/export" >"$h/build.log"
+run_probe restart 5
+if "$py" ../scripts/delivery.py build "$h/paper-v1/plan.json" "$snapshot" "$h/blocked" >"$h/blocked.log" 2>&1; then
+    exit 1
+fi
+grep -q "flagged approval in section 1" "$h/blocked.log"
+test ! -e "$h/blocked"
+"$py" ../scripts/delivery.py verify "$h/export/Drums/group.json" "$h/export/Drums.zip" --receipt "$h/export/receipt.json" >"$h/verify.log"
+"$py" check_audio.py "$h"

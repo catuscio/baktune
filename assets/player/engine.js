@@ -471,7 +471,7 @@ async function init() {
       if (window.bakHost) document.body.inert = false;
     }
     $("#saveError").hidden = true;
-    ratings[n - 1] = next;
+    ratings[n - 1] = window.bakHost ? readReview(n) : next;
     statuses();
   }
   refreshReview = () => {
