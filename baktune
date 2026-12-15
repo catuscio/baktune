@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 TOOLS = {
+    "tracks": "scripts/track_index.py",
     "mcp": "scripts/mcp_server.py",
     "demo": "scripts/demo.py",
     "serve": "assets/player/serve_studio.py",

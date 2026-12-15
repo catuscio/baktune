@@ -5,7 +5,7 @@ description: Plan and compare timing across drums, guitar and bass from aligned 
 
 # BakTune
 
-When connected to BakTune MCP, start with `inventory`. Confirm the intended reference and grouping, then use `screen_drums` or `strings` without variants for analysis. Offer a short `review_drums` or `strings` preview only when requested. Share the local URL and explain each option. For aligned previews bar 1 begins at sample zero. If this differs from the session, resolve the origin before previewing. Keep decisions separate from playback.
+BakTune is an agent plugin. The player is for listening and human decisions. Start with `inventory(compact=true)` on a connected folder. Reuse @IDs in WAV arguments, page only when needed, and resolve the selected IDs with `inventory(check=[...])` before rendering. Refresh stale IDs and confirm changed roles. With older servers use `inventory()`. Confirm the intended reference and grouping, then use `screen_drums` or `strings` without variants for analysis. Offer a short `review_drums` or `strings` preview only when requested. Share the local URL and explain each option. For aligned previews bar 1 begins at sample zero. If this differs from the session, resolve the origin before previewing. Keep decisions separate from playback.
 
 For a shared song, read `current_project` and write new explanations and proposal layouts in its `language`. Pass that tag to `propose_sections`. Use `<move 1>` for the first measured offset. Preserve the musician's words, names, filenames and numbers. Omit the player locale unless the musician asks to override it. For standalone reviews, use the musician's chosen language for your notes.
 

@@ -120,6 +120,13 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(
                     (await session.call_tool("current_project", {})).isError
                 )
+                page = (await call("inventory", compact=True))["result"][0]
+                self.assertEqual(page["total"], 2)
+                bass_id, kick_id = [row[0] for row in page["tracks"]]
+                checked = await call("inventory", check=[bass_id, kick_id])
+                self.assertEqual(
+                    checked["result"][0]["files"], ["bass.wav", "kick.wav"]
+                )
                 listing = await session.call_tool("inventory", {})
                 self.assertIn("bass.wav", str(listing.content))
                 self.assertNotIn("link.wav", str(listing.content))
@@ -138,7 +145,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 result = await call("strings", **args)
                 assert result is not None
                 self.assertIsNone(result["url"])
-                await call("screen_drums", bpm=120, tracks={"kick": ["kick.wav"]})
+                await call("screen_drums", bpm=120, tracks={"kick": [kick_id]})
                 for result in [
                     await call("strings", **args, variants=[{"ms": 12}]),
                     await call(
