@@ -15,6 +15,53 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
   var browser: WKWebView!
   var cancel: URL?
   var working = false
+  var checking = false
+  private let preferences = UserDefaults.standard
+  private let weekly = "BakTuneWeeklyChecks"
+  private let checked = "BakTuneLastCheck"
+
+  private func title(_ ko: String, _ en: String) -> String {
+    Locale.preferredLanguages.first?.hasPrefix("ko") == true ? ko : en
+  }
+
+  @objc private func automaticChecks(_ sender: NSMenuItem) {
+    let enabled = sender.state != .on
+    sender.state = enabled ? .on : .off
+    preferences.set(enabled, forKey: weekly)
+    if enabled { check(manual: true) }
+  }
+
+  @objc private func checkNow() { check(manual: true) }
+
+  private func check(manual: Bool) {
+    guard !probe, !checking, !working else { return }
+    checking = true
+    preferences.set(Date(), forKey: checked)
+    Task {
+      defer { checking = false }
+      let result = try? await UpdateCheck.fetch()
+      guard !working, manual || preferences.bool(forKey: weekly) else { return }
+      let alert = NSAlert()
+      switch result {
+      case .available(let tag):
+        alert.messageText = title("박튠 \(tag)을 사용할 수 있어요", "BakTune \(tag) is available")
+        alert.informativeText = title("GitHub에서 두 앱을 받고 새 Connect에서 업데이트를 선택하세요.",
+          "Download both apps from GitHub and select Update in the new Connect.")
+        alert.addButton(withTitle: title("나중에", "Later"))
+        alert.addButton(withTitle: title("배포 페이지 열기", "Open release page"))
+        if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.open(UpdateCheck.releases) }
+        return
+      case .current:
+        alert.messageText = title("현재 버전이 최신이에요.", "You're up to date.")
+      case .unavailable:
+        alert.messageText = title("아직 설치할 정식 버전이 없어요.", "No stable Mac package is available yet.")
+      case nil:
+        alert.messageText = title("업데이트를 확인하지 못했어요. 나중에 다시 시도하세요.",
+          "Could not check for updates. Try again later.")
+      }
+      if manual { alert.runModal() }
+    }
+  }
 
   static func main() {
     let app = NSApplication.shared
@@ -41,6 +88,14 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
     let menu = NSMenu()
     let item = menu.addItem(withTitle: "BakTune Connect", action: nil, keyEquivalent: "")
     let file = NSMenu()
+    let checkItem = file.addItem(withTitle: title("업데이트 확인…", "Check for Updates…"),
+      action: #selector(checkNow), keyEquivalent: "")
+    checkItem.target = self
+    let autoItem = file.addItem(withTitle: title("매주 GitHub에서 새 버전 확인", "Check GitHub weekly"),
+      action: #selector(automaticChecks(_:)), keyEquivalent: "")
+    autoItem.target = self
+    autoItem.state = !probe && preferences.bool(forKey: weekly) ? .on : .off
+    file.addItem(.separator())
     file.addItem(
       withTitle: "Quit BakTune Connect", action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q")
@@ -49,6 +104,10 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
     if !probe {
       window.makeKeyAndOrderFront(nil)
       NSApp.activate(ignoringOtherApps: true)
+      if UpdateCheck.due(enabled: autoItem.state == .on,
+          last: preferences.object(forKey: checked) as? Date, now: Date()) {
+        check(manual: false)
+      }
     } else {
       DispatchQueue.main.asyncAfter(deadline: .now() + 15) { exit(3) }
     }
