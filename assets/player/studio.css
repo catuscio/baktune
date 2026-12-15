@@ -335,8 +335,24 @@ h1 {
   width: 20px;
   height: 20px;
 }
-#play svg {
+.playGlyph {
   fill: currentColor;
+  stroke: none;
+}
+.playToggle, #drawer .cueIcon {
+  padding: 0;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+#transport #play .playGlyph {
+  width: 26px;
+  height: 26px;
+}
+.playToggle .playGlyph {
+  width: 20px;
+  height: 20px;
 }
 
 .clock {
@@ -973,9 +989,9 @@ nav strong {
 }
 #drawer:modal #toolPlay {
   display: inline-flex;
-  font-size: 14px;
-  flex: none;
-  color: var(--foreground);
+  color: var(--primary-foreground);
+  background: var(--primary);
+  padding: 0;
 }
 #drawer:modal .drawerHead {
   gap: 6px;
@@ -1202,9 +1218,7 @@ nav strong {
   border: 1px solid var(--input);
   font-size: 13px;
 }
-#transport #play svg {
-  fill: currentColor;
-}
+
 @media (min-width: 1000px) {
   .panels button {
     padding-inline: 8px;

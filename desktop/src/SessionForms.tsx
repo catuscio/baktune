@@ -1,3 +1,4 @@
+import { ListenButton } from "./ListenButton";
 import type { ReactNode } from "react";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -365,11 +366,11 @@ export function ComparePanel({
                 `${done} of ${saved.length} chosen`,
               )}
             </Heading>
-            {btn(
-              t("이어서 듣기", "Resume"),
-              () => openTake(review, review.last),
-              true,
-            )}
+            <ListenButton
+              primary
+              label={t("이어서 듣기", "Resume")}
+              open={() => openTake(review, review.last)}
+            />
             <Selector
               label={t("비교 버전", "Comparison version")}
               isLabelHidden
@@ -411,7 +412,10 @@ export function ComparePanel({
                       : t("미선택", "Pending")}
                 </span>
                 <div role="group" aria-label={range}>
-                  {btn(t("듣기", "Listen"), () => openTake(review, +i))}
+                  <ListenButton
+                    label={range + " · " + t("듣기", "Listen")}
+                    open={() => openTake(review, +i)}
+                  />
                 </div>
               </div>
             );

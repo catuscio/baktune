@@ -1,3 +1,4 @@
+import { ListenButton } from "./ListenButton";
 import {
   useEffect,
   useEffectEvent,
@@ -528,12 +529,7 @@ export function Songs({ active, show, locale, t }: Props) {
                         : t("선택 완료", "Complete")
                   }
                 />
-                {btn(
-                  e.pending == null
-                    ? t("열기", "Open")
-                    : t("이어서 듣기", "Resume"),
-                  () => browse(e.path),
-                )}
+                {btn(t("열기", "Open"), () => browse(e.path))}
               </div>
             ))}
           </div>
@@ -1043,11 +1039,12 @@ export function Songs({ active, show, locale, t }: Props) {
                                 folder: review.delivery.export,
                               }).catch((e) => fail(String(e))),
                             )}
-                            {btn(
-                              t("완성본 듣기", "Listen to final"),
-                              () => openTake(review.delivery),
-                              true,
-                            )}
+                            <ListenButton
+                              primary
+                              disabled={!!busy}
+                              label={t("완성본 듣기", "Listen to final")}
+                              open={() => openTake(review.delivery)}
+                            />
                           </div>
                         </div>
                       )}

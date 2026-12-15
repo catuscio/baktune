@@ -284,3 +284,21 @@ main.shell {
 .shell .session-form p {
   text-wrap: pretty;
 }
+.listen-button {
+  display: inline-flex;
+  flex: none;
+}
+.shell .listen-button button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+.shell .listen-button button[data-variant="primary"] {
+  width: 48px;
+  height: 48px;
+}
+.listen-button svg {
+  width: 20px;
+  height: 20px;
+}

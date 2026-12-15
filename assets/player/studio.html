@@ -22,14 +22,14 @@
    <span id="decision" role="status"></span>
   </div>
   <div id="arrows">
-   <a id="prev" data-variant="ghost" title="{{Previous section}}" aria-label="{{Previous section}}"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a>
-   <a id="next" data-variant="ghost" title="{{Next section}}" aria-label="{{Next section}}"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+   <a id="prev" data-variant="ghost" title="{{Previous section}}" aria-label="{{Previous section}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a>
+   <a id="next" data-variant="ghost" title="{{Next section}}" aria-label="{{Next section}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
   </div>
   <button id="help" data-variant="ghost" aria-label="{{Help}}" title="{{Help}}">?</button>
  </div>
  <div id="deck" hidden>
    <div class="clock"><output id="time" aria-live="off"></output>
-    <button id="compactPlay" data-variant="default" aria-label="{{Play}}">▶</button>
+    <button id="compactPlay" class="playToggle" data-variant="default" title="{{Play}}" aria-label="{{Play}}"><svg aria-hidden="true" viewBox="0 0 24 24" class="playGlyph"><path d="M6 5.6a1.4 1.4 0 0 1 2.12-1.2l11 6.4a1.4 1.4 0 0 1 0 2.4l-11 6.4A1.4 1.4 0 0 1 6 18.4Z"/></svg></button>
    </div>
   <section class="segments" id="ab" aria-label="{{Versions}}"></section>
   <span id="monitor"></span>
@@ -53,9 +53,9 @@
  <!-- SCOPE -->
  <div class="playbackBar">
   <section id="transport" aria-label="{{Playback}}">
-   <button id="reset" data-variant="ghost" title="{{Restart}}" aria-label="{{Restart}}"><svg viewBox="0 0 24 24"><path d="M5 5v14"/><polygon fill="currentColor" points="19,5 9,12 19,19"/></svg></button>
-   <button id="play" data-variant="default" title="{{Play}}" aria-label="{{Play}}"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></svg></button>
-   <button id="loop" data-variant="ghost" class="on" aria-pressed="true" title="{{Loop}}" aria-label="{{Loop}}"><svg viewBox="0 0 24 24"><path d="M3 11V9a4 4 0 0 1 4-4h13m-3-3 3 3-3 3m4 5v2a4 4 0 0 1-4 4H4m3 3-3-3 3-3"/></svg></button>
+   <button id="reset" data-variant="ghost" title="{{Restart}}" aria-label="{{Restart}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5v14"/><polygon fill="currentColor" points="19,5 9,12 19,19"/></svg></button>
+   <button id="play" class="playToggle" data-variant="default" title="{{Play}}" aria-label="{{Play}}"><svg aria-hidden="true" viewBox="0 0 24 24" class="playGlyph"><path d="M6 5.6a1.4 1.4 0 0 1 2.12-1.2l11 6.4a1.4 1.4 0 0 1 0 2.4l-11 6.4A1.4 1.4 0 0 1 6 18.4Z"/></svg></button>
+   <button id="loop" data-variant="ghost" class="on" aria-pressed="true" title="{{Loop}}" aria-label="{{Loop}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11V9a4 4 0 0 1 4-4h13m-3-3 3 3-3 3m4 5v2a4 4 0 0 1-4 4H4m3 3-3-3 3-3"/></svg></button>
   </section>
  <section id="review" hidden>
   <small id="progress"></small>
@@ -70,7 +70,7 @@
  </div>
 </main>
 <dialog id="drawer" aria-labelledby="panelTitle">
- <div class="drawerHead"><div><b id="panelTitle"></b><small id="toolContext"></small></div><small id="toolVersion"></small><button id="toolPlay" data-variant="ghost" aria-label="{{Play}}">▶</button><button id="closePanel" data-variant="ghost" aria-label="{{Close tools}}">×</button></div>
+ <div class="drawerHead"><div><b id="panelTitle"></b><small id="toolContext"></small></div><small id="toolVersion"></small><button id="toolPlay" class="playToggle" data-variant="default" title="{{Play}}" aria-label="{{Play}}"><svg aria-hidden="true" viewBox="0 0 24 24" class="playGlyph"><path d="M6 5.6a1.4 1.4 0 0 1 2.12-1.2l11 6.4a1.4 1.4 0 0 1 0 2.4l-11 6.4A1.4 1.4 0 0 1 6 18.4Z"/></svg></button><button id="closePanel" data-variant="ghost" aria-label="{{Close tools}}">×</button></div>
  <div class="segments" id="mobileTabs"></div>
  <div id="mixer" class="panel" hidden>
   <section id="parts"><button id="solo">{{Drums only}}</button></section>

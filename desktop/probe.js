@@ -19,6 +19,12 @@
       "home " + performance.now() + " " + document.body.innerText.slice(0, 220),
     );
     const primary = document.querySelector("article button");
+    if (
+      !primary.getAttribute("aria-label") ||
+      !primary.querySelector("svg") ||
+      primary.innerText.trim()
+    )
+      throw Error("Missing icon-only home action");
     primary.focus();
     if (
       document.activeElement !== primary ||
@@ -178,7 +184,9 @@
       const clickLabel = async (label) => {
         const button = await until(() =>
           Array.from(document.querySelectorAll("button:not(:disabled)")).find(
-            (b) => b.innerText.trim() === label,
+            (b) =>
+              b.innerText.trim() === label ||
+              b.getAttribute("aria-label") === label,
           ),
         );
         button.click();
@@ -383,7 +391,28 @@
       // The PCM reference is always measured from the start of the section.
       hit("#A");
       hit("#reset");
-      hit("#play");
+      const verifyPlayback = (label) => {
+        const buttons = ["#play", "#compactPlay", "#toolPlay"].map(el);
+        const paths = buttons.map((b) =>
+          b.querySelector("svg path")?.getAttribute("d"),
+        );
+        if (
+          !paths[0] ||
+          new Set(paths).size !== 1 ||
+          buttons.some(
+            (b) =>
+              b.title !== label ||
+              b.getAttribute("aria-label") !== label ||
+              b.innerText.trim(),
+          )
+        )
+          throw Error("Playback controls out of sync: " + label);
+        return paths[0];
+      };
+      const playPath = verifyPlayback("재생");
+      hit("#compactPlay");
+      if (verifyPlayback("일시정지") === playPath)
+        throw Error("Pause icon missing");
       const tap = ctx.createScriptProcessor(2048, 2, 1);
       const samples = [];
       const right = [];
@@ -434,7 +463,10 @@
       for (const selector of ["#clickToggle", "#mono", "#solo"]) hit(selector);
       await log("mix restored " + ctx.currentTime);
       await wait(650);
-      hit("#play");
+      hit("#toolPlay");
+      if (verifyPlayback("재생") !== playPath)
+        throw Error("Play icon not restored");
+      await log("Playback icons synchronized");
       if (
         starts !== initial ||
         samples.length === 0 ||

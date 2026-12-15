@@ -391,15 +391,23 @@ async function init() {
   $("#focus").hidden = !pairs.length && !versions.has("invB");
   $("#solo").hidden = !parts.length;
   $("#edges").hidden = !(info.localCuts ?? timing.cuts).length;
+  const playGlyph = $("#play svg").cloneNode(true);
+  const playPath = playGlyph.querySelector("path").getAttribute("d");
   function playIcon(on) {
     const label = on ? tr("Pause") : tr("Play");
-    for (const btn of [$("#compactPlay"), $("#toolPlay")]) {
+    for (const btn of document.querySelectorAll(".playToggle")) {
+      btn.title = label;
       btn.setAttribute("aria-label", label);
-      btn.textContent = on ? "Ⅱ" : "▶";
+      btn.querySelector("path").setAttribute("d", on ? "M5 5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1ZM14 5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1Z" : playPath);
     }
-    $("#play").title = label;
-    $("#play").setAttribute("aria-label", label);
-    $("#play path").setAttribute("d", on ? "M6 5h4v14H6zM14 5h4v14h-4z" : "M6 4v16l13-8Z");
+  }
+  function cueIcon(el, label, showName = true) {
+    el.title = label;
+    el.setAttribute("aria-label", label);
+    el.replaceChildren(playGlyph.cloneNode(true));
+    if (showName) el.append(label);
+    else el.classList.add("cueIcon");
+    return el;
   }
   function button(parent, id, label, fn) {
     const el = document.createElement("button");
@@ -611,10 +619,10 @@ async function init() {
     mix();
   });
   for (const [i, [label, sec]] of cues.entries())
-    button("#cues", "fill" + (i + 1), "▶ " + label, () => {
+    cueIcon(button("#cues", "fill" + (i + 1), "", () => {
       jump(sec);
       if (!playing) run();
-    });
+    }), label);
   $("#solo").onclick = () => {
     if (parts.some((t) => t.on)) {
       snapshotMix = parts.map((t) => t.on);

@@ -257,14 +257,14 @@ const scope = (() => {
       const d = r.other[index];
       if (d != null) add(names[i] + " Δ " + signed(r.d + r.shift - d) + " ms");
     });
-    button("#hit", "hear", tr("▶ Hear lead-in"), () => {
+    cueIcon(button("#hit", "hear", "", () => {
       const old = selection;
       jump(Math.max(0, old.a - Math.min(0.45, span * 0.34)));
       selection = old;
       center(old.a);
       paint();
       if (!playing) run();
-    });
+    }), tr("Hear lead-in"), false);
   }
   function center(t) {
     from = clamp(t - span * 0.4, 0, Math.max(0, dur - span));
@@ -580,7 +580,7 @@ const scope = (() => {
         const row = document.createElement("div");
         row.className = "row";
         const el = document.createElement("button");
-        el.textContent = "▶ " + barText(b);
+        cueIcon(el, barText(b));
         el.id = "listen" + b;
         el.onclick = () => {
           jump((b - first) * bar + from);

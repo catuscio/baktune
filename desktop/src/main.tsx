@@ -1,12 +1,6 @@
+import { ListenButton } from "./ListenButton";
 import { Completion, Status } from "./Workspace";
-import {
-  AudioLines,
-  Sun,
-  Moon,
-  Languages,
-  Headphones,
-  Play,
-} from "lucide-react";
+import { AudioLines, Sun, Moon, Languages } from "lucide-react";
 import { Songs } from "./Songs";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
@@ -194,12 +188,10 @@ function App() {
                     <h2>Paper Lanterns</h2>
                   </div>
                   <Completion pending={pending.length} total={2} t={t} />
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    icon={<Play />}
+                  <ListenButton
+                    primary
                     label={start}
-                    clickAction={() => open(review.last)}
+                    open={() => open(review.last)}
                   />
                 </div>
                 <div className="score" aria-hidden="true">
@@ -227,11 +219,9 @@ function App() {
                               : t("미선택", "Pending")
                         }
                       />
-                      <Button
-                        variant="secondary"
-                        icon={<Headphones />}
-                        label={t("비교 듣기", "Compare")}
-                        clickAction={() => open(i)}
+                      <ListenButton
+                        label={title(i) + " · " + t("비교 듣기", "Compare")}
+                        open={() => open(i)}
                       />
                     </section>
                   );
