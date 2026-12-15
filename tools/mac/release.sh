@@ -47,6 +47,11 @@ for target in "$app" "$connect"; do
   codesign --verify --deep --strict "$target"
 done
 cd "$out"
-ditto -c -k --keepParent BakTune "$archive"
+if [[ $# == 1 ]]; then
+  # Keep Finder metadata and local extended attributes out of the preview.
+  ditto --norsrc -c -k --keepParent BakTune "$archive"
+else
+  ditto -c -k --keepParent BakTune "$archive"
+fi
 shasum -a 256 "$archive" > SHA256SUMS
 echo "$out"

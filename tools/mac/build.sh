@@ -36,6 +36,6 @@ done
 codesign --force --sign - "$app"
 codesign --verify --strict --deep "$app"
 cd "$out"
-ditto -c -k --keepParent BakTune.app BakTune-arm64.zip
-shasum -a 256 BakTune-arm64.zip > SHA256SUMS
+ditto -c -k --keepParent BakTune.app BakTune-Connect-preview-arm64.zip
+shasum -a 256 BakTune-Connect-preview-arm64.zip > SHA256SUMS
 echo "$out"
