@@ -23,7 +23,7 @@ def positions(values, length):
     return values
 
 
-def section(s, bpm, instrument, ko, dest, number, analyze):
+def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
     first, last = s["first"], s["last"]
     path = Path(s["target"])
     rate = audio_io.info(path).samplerate
@@ -110,6 +110,7 @@ def section(s, bpm, instrument, ko, dest, number, analyze):
     if analyze:
         return report, {}
     versions = [("A", "원본" if ko else "Original", listen(x))]
+    hashes = {"A": fingerprint(x)} if fingerprint else {}
     alternatives = {}
     plans = s.get("variants") or [{"ms": s["ms"]}]
     if len(plans) > 25:
@@ -131,6 +132,8 @@ def section(s, bpm, instrument, ko, dest, number, analyze):
         cuts = [[j / rate, span / rate, d * 1000 / rate, c] for j, d, span, c in edits]
         alternatives[key] = {"cuts": cuts, "review": any(a["review"] for a in audits)}
         report["variants"][key] = {"edits": edits, "audit": audits}
+        if fingerprint:
+            hashes[key] = fingerprint(y)
         versions.append((key, label, listen(y)))
     report["edits"] = report["variants"]["B"]["edits"]
     rows = []
@@ -167,10 +170,12 @@ def section(s, bpm, instrument, ko, dest, number, analyze):
         "evidence": evidence,
         "lanes": [{"key": k, "label": name} for k, name, _ in layers],
     }
+    if fingerprint:
+        info["dryHashes"] = hashes
     return report, write_section(dest, number, rate, info, versions, layers)
 
 
-def review(spec, dest, instrument="guitar", analyze=False):
+def review(spec, dest, instrument="guitar", analyze=False, *, fingerprint=None):
     bpm = spec["bpm"]
     locale = spec.get("locale", "en")
     if (
@@ -196,7 +201,14 @@ def review(spec, dest, instrument="guitar", analyze=False):
     reports = []
     for number, s in enumerate(spec["sections"], 1):
         report, hashes = section(
-            s, bpm, instrument, locale == "ko", dest, number, analyze
+            s,
+            bpm,
+            instrument,
+            locale == "ko",
+            dest,
+            number,
+            analyze,
+            fingerprint=fingerprint,
         )
         projects["hashes"][str(number)] = hashes
         projects["ranges"].append(f"{s['first']}–{s['last']}")

@@ -1,0 +1,227 @@
+"""Experimental isolated PCM24 export for one explicitly identified performance."""
+
+import argparse
+import hashlib
+import json
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+from delivery import dry_hash, sha, write_mic
+from review_plan import decode
+from strings_review import review
+from studio import audio_io
+
+
+def _inputs(manifest):
+    spec = json.loads(manifest.read_bytes())
+    instrument = spec["instrument"]
+    if instrument not in ("guitar", "bass") or spec.get("same_performance") is not True:
+        raise ValueError("Confirm one guitar or bass performance. Separate doubles.")
+    paths = []
+    digests = {}
+    previous = 0
+    origin = None
+    for s in spec["sections"]:
+        if (
+            any(type(s[k]) is not int for k in ("first", "last"))
+            or s["first"] <= previous
+        ):
+            raise ValueError("Choose disjoint, ordered sections")
+        previous = s["last"]
+        current = s.get("source_first", 1)
+        if type(current) is not int or (origin is not None and current != origin):
+            raise ValueError("Use one common source origin")
+        origin = current
+        group = [s["target"], *s.get("linked", [])]
+        if not 1 <= len(group) <= 8 or (paths and paths != group):
+            raise ValueError("Keep the same performance and channel order")
+        paths = group
+        seen = set()
+        for p in [*group, *s.get("backing", {}).values()]:
+            path = Path(p)
+            stat = path.stat()
+            ident = (stat.st_dev, stat.st_ino)
+            if (
+                not path.is_absolute()
+                or not path.is_file()
+                or path.is_symlink()
+                or ident in seen
+            ):
+                raise ValueError("Use distinct absolute source files without symlinks")
+            seen.add(ident)
+            if p not in digests:
+                digests[p] = sha(path)
+    anchor = audio_io.info(paths[0])
+    for p in digests:
+        meta = audio_io.info(p)
+        if (
+            (meta.frames, meta.samplerate) != (anchor.frames, anchor.samplerate)
+            or meta.channels not in (1, 2)
+            or meta.format not in ("WAV", "WAVEX")
+            or (p in paths and meta.subtype != "PCM_24")
+        ):
+            raise ValueError(
+                "Use aligned WAVs with mono/stereo PCM24 performance tracks"
+            )
+    spec["storage"] = (
+        "isolated-v1-"
+        + hashlib.sha256(
+            json.dumps([spec, digests], allow_nan=False).encode()
+        ).hexdigest()
+    )
+    label = "비교 청취용" if spec.get("locale") == "ko" else "Comparison only"
+    spec["song"] = f"{spec['song']} · {label}"
+    return spec, paths, digests
+
+
+def _fresh(dest):
+    if dest.exists() or dest.is_symlink():
+        raise FileExistsError(dest)
+
+
+def prepare(manifest, dest):
+    _fresh(dest)
+    spec, _, _ = _inputs(manifest)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        root = Path(tmp) / "review"
+        review(spec, root, spec["instrument"], fingerprint=dry_hash)
+        _fresh(dest)
+        root.rename(dest)
+
+
+def _choices(spec, studio, fresh, state):
+    keys = {str(i + 1) for i in range(len(spec["sections"]))}
+    if (
+        state.get("schema") != 2
+        or state.get("mode") != "review"
+        or state["project"] != spec["storage"]
+        or set(state["saved"]) != keys
+    ):
+        raise ValueError("Wrong project, source, or approval snapshot")
+    names = ["index.html", "analysis.json", *(f"{int(i):02}/data.js" for i in keys)]
+    if any(sha(studio / name) != sha(fresh / name) for name in names):
+        raise ValueError("Cannot reproduce the original comparison. Review again.")
+    choices = []
+    edits = []
+    for i, report in enumerate(json.loads((fresh / "analysis.json").read_bytes()), 1):
+        saved = state["saved"][str(i)] or {}
+        code = saved.get("approved")
+        if (
+            not code
+            or saved.get("flag") is not False
+            or saved.get("unknown")
+            or saved.get("invalid")
+        ):
+            raise ValueError(f"Resolve section {i} first")
+        meta, _, digest = decode(fresh / f"{i:02}" / "data.js", code)
+        if digest != saved.get("sha256") or meta["dryHashes"][code] != saved.get(
+            "drySha256"
+        ):
+            raise ValueError(f"Approval hash mismatch in section {i}")
+        start = report["start"]
+        if code != "A":
+            variant = report["variants"][code]
+            if any(a["review"] for a in variant["audit"]):
+                raise ValueError(
+                    f"Unsafe join in section {i}. Revise the edit or choose A."
+                )
+            edits.extend([[start + j, *args] for j, *args in variant["edits"]])
+        choices.append(
+            {
+                "start": start,
+                "end": start + report["frames"],
+                "version": code,
+                "sha256": digest,
+                "drySha256": saved["drySha256"],
+            }
+        )
+    return choices, edits
+
+
+def _verify(paths, outputs, choices):
+    for source, target in zip(paths, outputs, strict=True):
+        with audio_io.reader(source) as src, audio_io.reader(target) as dst:
+            if (src.channels, src.frames, src.samplerate, src.subtype) != (
+                dst.channels,
+                dst.frames,
+                dst.samplerate,
+                dst.subtype,
+            ):
+                raise ValueError("Output format mismatch")
+            for row in [*choices, {"start": src.frames, "end": src.frames}]:
+                while src.tell() < row["start"]:
+                    count = min(65536, row["start"] - src.tell())
+                    a = src.read(count, dtype="int32")
+                    if len(a) != count or not np.array_equal(
+                        a, dst.read(count, dtype="int32")
+                    ):
+                        raise ValueError("Unexpected change outside the review")
+                src.seek(row["end"])
+                dst.seek(row["end"])
+    for row in choices:
+        wav = np.column_stack(
+            [
+                audio_io.read(p, start=row["start"], stop=row["end"], always_2d=True)[0]
+                for p in outputs
+            ]
+        )
+        if dry_hash(wav) != row["drySha256"]:
+            raise ValueError("Output differs from the approved performance")
+
+
+def export(manifest, studio, snapshot, dest):
+    _fresh(dest)
+    pinned = {p: sha(p) for p in (manifest, snapshot)}
+    spec, paths, source_hashes = _inputs(manifest)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        fresh = Path(tmp) / "review"
+        review(spec, fresh, spec["instrument"], fingerprint=dry_hash)
+        state = json.loads(snapshot.read_bytes())
+        choices, edits = _choices(spec, studio, fresh, state)
+        anchor = audio_io.info(paths[0])
+        plan = {"rate": anchor.samplerate, "frames": anchor.frames, "edits": edits}
+        output = Path(tmp) / "isolated"
+        output.mkdir()
+        tracks = []
+        for i, p in enumerate(paths, 1):
+            target = output / f"{spec['instrument']}-{i:02}.wav"
+            write_mic(p, target, plan)
+            tracks.append(target)
+        _verify(paths, tracks, choices)
+        receipt = {
+            **plan,
+            "experimental": True,
+            "project": spec["storage"],
+            "choices": choices,
+            "sources": [source_hashes[p] for p in paths],
+            "files": {t.name: sha(t) for t in tracks},
+        }
+        (output / "receipt.json").write_text(json.dumps(receipt, indent=2))
+        if any(sha(p) != h for p, h in [*source_hashes.items(), *pinned.items()]):
+            raise ValueError("Source, manifest or decisions changed during export")
+        _choices(spec, studio, fresh, state)
+        _fresh(dest)
+        output.rename(dest)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    for name in ("prepare", "export"):
+        cmd = commands.add_parser(name)
+        cmd.add_argument("manifest", type=Path)
+        cmd.add_argument("studio", type=Path)
+        if name == "export":
+            cmd.add_argument("snapshot", type=Path)
+            cmd.add_argument("destination", type=Path)
+    args = parser.parse_args()
+    if args.action == "prepare":
+        prepare(args.manifest, args.studio)
+    else:
+        export(args.manifest, args.studio, args.snapshot, args.destination)
+
+
+if __name__ == "__main__":
+    main()

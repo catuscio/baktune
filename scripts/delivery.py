@@ -239,7 +239,7 @@ def write_mic(source, target, spec):
     """Stream unchanged audio directly, rendering each closed edit interval once."""
     with (
         audio_io.reader(source) as src,
-        audio_io.writer(target, spec["rate"], 1, "PCM_24") as write,
+        audio_io.writer(target, spec["rate"], src.channels, "PCM_24") as write,
     ):
 
         def copy_to(end):
