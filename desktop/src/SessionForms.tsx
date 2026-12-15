@@ -6,24 +6,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import "./forms.css";
 
 type Obj = Record<string, any>;
-type Track = {
-  name: string;
-  id: string;
-  role: string;
-  rate: number;
-  channels: number;
-  format: string;
-  eligible: boolean;
-  status?: string;
-  error?: string;
-};
-type Section = {
-  first: number;
-  last: number;
-  bar: number;
-  beat: number;
-  ms: number;
-};
+import type { Track, Section } from "./sessionTypes";
 type Common = {
   t: (ko: string, en: string) => string;
   btn: (
@@ -98,6 +81,16 @@ export function ImportTracks({
     if (!isMic(role)) setMics(mics.filter((id) => id !== x.id));
     if (!isReference(role) && x.id === reference) setRef("");
   }
+  const anchor = tracks.find((x) => x.id === mics[0]);
+  const incompatibleSource =
+    anchor &&
+    tracks.find(
+      (x) =>
+        x.role !== "skip" &&
+        (x.frames !== anchor.frames ||
+          x.rate !== anchor.rate ||
+          ![1, 2].includes(x.channels)),
+    );
   const count = t(
     `드럼 마이크 ${mics.length}개 선택`,
     `${mics.length} drum mics selected`,
@@ -190,6 +183,19 @@ export function ImportTracks({
           );
         })}
       </div>
+      {incompatibleSource && anchor && (
+        <p role="alert">
+          {incompatibleSource.name} ·{" "}
+          {t(
+            "같은 시작과 끝, " +
+              anchor.rate +
+              "Hz의 모노 또는 스테레오 WAV로 다시 내보내거나 제외하세요.",
+            "Use mono or stereo WAVs with the same start and end at " +
+              anchor.rate +
+              " Hz, or exclude this track.",
+          )}
+        </p>
+      )}
       <div className="sf-actions sf-save">
         <span>
           {embed
@@ -206,7 +212,7 @@ export function ImportTracks({
           t("작업 저장", "Save project"),
           create,
           true,
-          mics.length < 2 || mics.length > 32,
+          mics.length < 2 || mics.length > 32 || !!incompatibleSource,
         )}
       </div>
     </div>
@@ -315,7 +321,22 @@ export function ComparePanel({
         "앞 구간이 끝난 다음 마디부터 지정하세요.",
         "Start after the previous range ends.",
       );
-    if (((row.last - row.first + 1) * 240) / project.bpm > 20)
+    const track = project.tracks[0];
+    if (
+      track &&
+      (row.last * 240 * track.rate) / project.bpm > track.frames + 0.5
+    )
+      return t(
+        "구간 끝이 녹음 길이를 넘어요.",
+        "This range extends past the recording.",
+      );
+    const pad =
+      row.first > 1 &&
+      row.bar === row.first &&
+      row.beat < 1 + (0.2 * project.bpm) / 60
+        ? 1
+        : 0;
+    if (((row.last - row.first + 1 + pad) * 240) / project.bpm > 20)
       return t(
         "구간을 20초 이내로 줄여 주세요.",
         "Shorten this range to 20 seconds.",

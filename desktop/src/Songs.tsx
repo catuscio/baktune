@@ -16,7 +16,8 @@ const AlertDialog = lazy(() =>
 const StringsExport = lazy(() => import("./StringsExport"));
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Banner } from "@astryxdesign/core/Banner";
-import { Group, Status, Completion, ProjectNav } from "./Workspace";
+import { Group, Status, Completion } from "./Workspace";
+const ProjectNav = lazy(() => import("./ProjectNav"));
 const ImportTracks = lazy(() =>
   import("./SessionForms").then((m) => ({ default: m.ImportTracks })),
 );
@@ -39,24 +40,7 @@ import {
 import "./songs.css";
 
 type Obj = Record<string, any>;
-type Track = {
-  name: string;
-  id: string;
-  role: string;
-  rate: number;
-  channels: number;
-  format: string;
-  eligible: boolean;
-  status?: string;
-  error?: string;
-};
-type Section = {
-  first: number;
-  last: number;
-  bar: number;
-  beat: number;
-  ms: number;
-};
+import type { Track, Section } from "./sessionTypes";
 type Translation = (ko: string, en: string) => string;
 type Props = {
   active: boolean;
@@ -597,7 +581,16 @@ export function Songs({ active, show, locale, t }: Props) {
         {total > 0 && <Completion {...{ pending, total, t }} />}
       </div>
       {project?.ready && (
-        <ProjectNav tab={tab} t={t} change={navigate} blocked={!!busy} />
+        <Suspense
+          fallback={
+            <ProgressBar
+              label={t("작업 메뉴 준비 중", "Loading session tools")}
+              isIndeterminate
+            />
+          }
+        >
+          <ProjectNav tab={tab} t={t} change={navigate} blocked={!!busy} />
+        </Suspense>
       )}
       {msg}
       <Suspense
@@ -768,7 +761,13 @@ export function Songs({ active, show, locale, t }: Props) {
                                   : t(roles[role], role)) +
                                   " · " +
                                   delta +
-                                  " ms",
+                                  " ms" +
+                                  (Math.abs(Math.round(delta)) > 50
+                                    ? t(
+                                        " · 비교 이동량은 최대 50ms예요.",
+                                        " · Preview shift limited to 50 ms.",
+                                      )
+                                    : ""),
                               );
                               select("compare");
                             },
