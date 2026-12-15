@@ -15,6 +15,7 @@ import "./connect.css";
 type Reply = { detected?: string[]; status?: string; detail?: string };
 declare global {
   interface Window {
+    bakLanguage?: "en" | "ko";
     webkit: {
       messageHandlers: {
         setup: { postMessage: (body: object) => Promise<Reply> };
@@ -34,7 +35,7 @@ function Connect() {
   const [dark, toggle] = useState(
     matchMedia("(prefers-color-scheme: dark)").matches,
   );
-  const [en, language] = useState(false);
+  const [en, language] = useState(() => window.bakLanguage === "en");
   const [mode, choose] = useState("demo");
   const [detected, found] = useState<string[]>([]);
   const [clients, select] = useState<string[]>([]);
@@ -126,7 +127,12 @@ function Connect() {
           />
           <Button
             label={t("English", "한국어")}
-            clickAction={() => language(!en)}
+            clickAction={() => {
+              language(!en);
+              void send("language", [], !en).catch(() =>
+                report({ status: "failed" }),
+              );
+            }}
           />
         </header>
         <h1>{t("박튠 설정", "Set up BakTune")}</h1>

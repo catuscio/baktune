@@ -3,6 +3,18 @@ import Foundation
 @main
 struct CheckUpdatesTests {
   static func main() throws {
+    let suite = "BakTuneTest." + UUID().uuidString
+    let preferences = UserDefaults(suiteName: suite)!
+    defer { preferences.removePersistentDomain(forName: suite) }
+    precondition(Language.preferred(preferences, languages: ["ko-KR"]) == "ko")
+    precondition(Language.preferred(preferences, languages: ["en-US", "ko"]) == "en")
+    precondition(Language.preferred(preferences, languages: ["fr-FR", "ko_KR"]) == "ko")
+    precondition(Language.preferred(preferences, languages: ["ja-JP"]) == "en")
+    preferences.set("ko", forKey: Language.key)
+    precondition(Language.preferred(UserDefaults(suiteName: suite)!, languages: ["en"]) == "ko")
+    preferences.set("en", forKey: Language.key)
+    precondition(Language.preferred(UserDefaults(suiteName: suite)!, languages: ["ko"]) == "en")
+    print("PASS OS language fallback and manual overrides")
     let sample = """
       {"tag_name":"v0.10.0","draft":false,"prerelease":false,
        "assets":[{"name":"BakTune-arm64.zip","state":"uploaded","size":50},

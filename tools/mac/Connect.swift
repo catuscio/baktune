@@ -17,11 +17,14 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
   var working = false
   var checking = false
   private let preferences = UserDefaults.standard
+  private lazy var language = probe
+    ? (CommandLine.arguments.contains("--english") ? "en" : "ko")
+    : Language.preferred(preferences)
   private let weekly = "BakTuneWeeklyChecks"
   private let checked = "BakTuneLastCheck"
 
   private func title(_ ko: String, _ en: String) -> String {
-    Locale.preferredLanguages.first?.hasPrefix("ko") == true ? ko : en
+    language == "ko" ? ko : en
   }
 
   @objc private func automaticChecks(_ sender: NSMenuItem) {
@@ -73,6 +76,8 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
   func applicationDidFinishLaunching(_ notification: Notification) {
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .nonPersistent()
+    config.userContentController.addUserScript(WKUserScript(
+      source: "window.bakLanguage='\(language)'", injectionTime: .atDocumentStart, forMainFrameOnly: true))
     config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "setup")
     let frame = NSRect(x: 0, y: 0, width: probe ? 820 : 920, height: 650)
     window = NSWindow(
@@ -134,6 +139,12 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
     let js = """
       const wait = () => new Promise(r=>setTimeout(r,150));
       await wait();
+      if ("\(language)" === "en") {
+        if(document.documentElement.lang !== "en" || !document.body.innerText.includes("Set up BakTune"))
+          throw Error("English setup");
+        document.querySelectorAll("header button")[1].click();
+        await wait();
+      }
       if(document.querySelectorAll("input[type=radio]").length !== 5 ||
          document.querySelectorAll("input[type=checkbox]").length !== 3 ||
          !document.body.innerText.includes("박튠 설정")) throw Error("Korean setup");
@@ -200,6 +211,15 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
       let en = body["en"] as? Bool
     else {
       reply(nil, "Invalid message")
+      return
+    }
+    if action == "language" {
+      language = en ? "en" : "ko"
+      if !probe { preferences.set(language, forKey: Language.key) }
+      let menu = NSApp.mainMenu?.item(at: 0)?.submenu
+      menu?.item(at: 0)?.title = title("업데이트 확인…", "Check for Updates…")
+      menu?.item(at: 1)?.title = title("매주 GitHub에서 새 버전 확인", "Check GitHub weekly")
+      reply([:], nil)
       return
     }
     if action == "detect" {
