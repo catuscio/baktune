@@ -9,46 +9,40 @@
 
 <a id="security"></a>
 
-## If macOS says “BakTune.app Not Opened”
+## Is the first launch blocked?
 
-Already open? [Play the example](#demo). Screenshots show macOS in Korean.
+Already open? [Play the example](#demo). The diagrams show the relevant macOS messages and controls.
 
-**Stop if macOS reports malware or damage.**
+Use these steps only if Apple **could not verify** the app is free of malware. Stop if macOS reports malware or damage.
 
-**1.** Click **Done** at the bottom. The blue button moves the app to the Trash.
+**1.** Click **Done** at the bottom of the first alert.
 
-<img src="../screenshots/install/blocked.png" width="330" alt="Done below Move to Trash">
+<img src="../screenshots/install/blocked.en.svg" width="460" alt="Done">
 
-**2.** Go to **Apple menu → System Settings → Privacy & Security**. Scroll down on the right.
+**2.** Go to **Apple menu → System Settings → Privacy & Security**. Scroll to **Security**. Only if you trust the BakTune.app download above, click **Open Anyway** on the right.
 
-<img src="../screenshots/install/privacy.png" width="680" alt="Privacy & Security in the sidebar">
-
-**3.** Under **Security**, check the blocked app is **BakTune.app**. Only if you trust the download above, click **Open Anyway** on the right.
-
-<img src="../screenshots/install/security.png" width="680" alt="Open Anyway beside BakTune.app">
+<img src="../screenshots/install/security.en.svg" width="460" alt="Open Anyway">
 
 <details>
 <summary>I can’t see Open Anyway</summary>
 
 Double-click BakTune again, click **Done** and return here. The button appears for about an hour after you try to open the app. If it is still missing, see [Apple Support](https://support.apple.com/en-us/102445).
 
-<img src="../screenshots/install/no-button.png" width="680" alt="Security without the button">
-
-<img src="../screenshots/install/help.png" width="680" alt="Mac help on the time limit">
-
 </details>
 
-**4.** When asked again, click **Open Anyway** in the middle.
+**3.** Click **Open Anyway** in the middle of the next alert.
 
-<img src="../screenshots/install/confirm.png" width="330" alt="Open Anyway in the middle">
+<img src="../screenshots/install/confirm.en.svg" width="460" alt="Open Anyway">
 
-**5.** Use **Touch ID** or click **Use Password** and enter your Mac administrator password.
+**4.** Use **Touch ID**. To authenticate with your Mac administrator password instead, click **Use Password…**.
 
-<img src="../screenshots/install/authenticate.png" width="330" alt="Touch ID or Use Password">
+<img src="../screenshots/install/authenticate.en.svg" width="460" alt="Use Password…">
 
 If Connect shows the same alert on first launch, check the app name and repeat these steps.
 
 <a id="demo"></a>
+
+## Play the example
 
 Click **▶** beside **Paper Lanterns**. When the waveform appears, click **▶** at the bottom center to play.
 

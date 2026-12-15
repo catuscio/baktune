@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="172" viewBox="0 0 460 172" font-family="system-ui, -apple-system, Arial, sans-serif" role="img"><title>Privacy &amp; Security</title><rect width="460" height="172" rx="19" fill="#222225"/>
+<rect x="20" y="18" width="32" height="32" rx="16" fill="#46464a" stroke="none" stroke-width="1"/>
+<text x="36" y="40" text-anchor="middle" fill="#f7f7fa" font-size="17" font-weight="700">2</text>
+<text x="66" y="41" text-anchor="start" fill="#f7f7fa" font-size="19" font-weight="650">Privacy &amp; Security</text>
+<rect x="16" y="62" width="428" height="93" rx="12" fill="#303032" stroke="none" stroke-width="1"/>
+<text x="28" y="85" text-anchor="start" fill="#f7f7fa" font-size="15" font-weight="600">Security</text>
+<text x="28" y="112" text-anchor="start" fill="#f7f7fa" font-size="15" font-weight="400">“BakTune.app” was blocked</text>
+<text x="28" y="134" text-anchor="start" fill="#f7f7fa" font-size="15" font-weight="400">to protect your Mac.</text>
+<rect x="296" y="91" width="137" height="48" rx="10" fill="none" stroke="#ff494c" stroke-width="4"/>
+<rect x="301" y="96" width="127" height="38" rx="6" fill="#49494c" stroke="none" stroke-width="1"/>
+<text x="364" y="120" text-anchor="middle" fill="#f7f7fa" font-size="15" font-weight="600">Open Anyway</text>
+</svg>

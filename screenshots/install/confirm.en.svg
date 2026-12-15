@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="377" viewBox="0 0 460 377" font-family="system-ui, -apple-system, Arial, sans-serif" role="img"><title>Open “BakTune.app”?</title><rect width="460" height="377" rx="19" fill="#222225"/>
+<rect x="20" y="18" width="32" height="32" rx="16" fill="#46464a" stroke="none" stroke-width="1"/>
+<text x="36" y="40" text-anchor="middle" fill="#f7f7fa" font-size="17" font-weight="700">3</text>
+<text x="66" y="41" text-anchor="start" fill="#f7f7fa" font-size="19" font-weight="650">Open “BakTune.app”?</text>
+<text x="26" y="84" text-anchor="start" fill="#e1e1e6" font-size="16" font-weight="400">Apple is not able to verify that it is free</text>
+<text x="26" y="107" text-anchor="start" fill="#e1e1e6" font-size="16" font-weight="400">from malware that could harm your Mac or</text>
+<text x="26" y="130" text-anchor="start" fill="#e1e1e6" font-size="16" font-weight="400">compromise your privacy. Don’t open this unless</text>
+<text x="26" y="153" text-anchor="start" fill="#e1e1e6" font-size="16" font-weight="400">you are certain it is from a trustworthy</text>
+<text x="26" y="176" text-anchor="start" fill="#e1e1e6" font-size="16" font-weight="400">source.</text>
+<rect x="20" y="203" width="420" height="40" rx="10" fill="#0070de" stroke="none" stroke-width="1"/>
+<text x="230" y="229" text-anchor="middle" fill="#f7f7fa" font-size="17" font-weight="600">Move to Trash</text>
+<rect x="15" y="254" width="430" height="50" rx="14" fill="none" stroke="#ff494c" stroke-width="4"/>
+<rect x="20" y="259" width="420" height="40" rx="10" fill="#424246" stroke="none" stroke-width="1"/>
+<text x="230" y="285" text-anchor="middle" fill="#f7f7fa" font-size="17" font-weight="600">Open Anyway</text>
+<rect x="20" y="315" width="420" height="40" rx="10" fill="#424246" stroke="none" stroke-width="1"/>
+<text x="230" y="341" text-anchor="middle" fill="#f7f7fa" font-size="17" font-weight="600">Done</text>
+</svg>
