@@ -2,6 +2,34 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Preview 3 development checks
+
+December 2026, Apple silicon. The local client probe used isolated profiles.
+Claude Code reported a connected server. Codex app-server read inventory,
+measured drums, staged a proposal and produced A/B previews plus separate
+guitar and bass A/B/C comparisons. No model turn or personal account was used.
+
+- Python ran 180 cases across relay, tools, engine and player. Three optional
+  cases skipped in the default player suite. All 23 player cases passed with
+  optional formats. Ruff, ty, Rust tests, Clippy and the legacy upgrade passed.
+- The Mac WebView tests covered two languages, restart, approvals and delivery.
+  The player-ready indicator confirms an installed runtime, not each AI account.
+- TLC explored 5,833 review, 102 project, 19 release and 17 relay states.
+  Disabling each of 13 guards separately produced a counterexample.
+- A synthetic 4-second, 96 kHz, 16-track stereo workload compared with
+  e9ee29a reduced observed peak process memory from 265 to 137 MiB for guitar
+  and 344 to 133 MiB for bass. One 18-note bass response reduced the measurement
+  payload from 3,070 to 967 bytes. These are individual observations, not model
+  token counts or estimates for a full song.
+- [Relay tests](../relay/) used in-process HTTP, an ephemeral RSA key and a
+  real local stdio server with a synthetic WAV. No public endpoint or linked
+  ChatGPT or Claude web account was involved. Test live issuer authorization,
+  revocation and client compatibility before any web launch.
+
+Still needed: a clean physical Mac, native Windows, provider account tests,
+independent performance annotations, real listening sessions and the five-person
+onboarding trial. Do not count development fixtures as musician feedback.
+
 ## Preview 2 evidence
 
 Recorded on Apple silicon, macOS 27.2.1, December 2026. These results describe the [tagged build](https://github.com/catuscio/baktune/tree/v0.1.0-preview.2), not a guarantee for current development. [Original test notes](https://github.com/catuscio/baktune/blob/v0.1.0-preview.2/docs/compatibility.ko.md) include earlier runs and retries.
