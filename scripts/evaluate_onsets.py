@@ -124,9 +124,9 @@ def validate(root, rows):
                 raise ValueError(f"Missing or overlapping {field} across splits")
 
 
-def baseline(path, kind):
+def baseline(path, kind, audio):
     if kind in {"guitar", "bass"}:
-        x, rate = audio_io.read(path, always_2d=True)
+        x, rate = audio if audio is not None else audio_io.read(path, always_2d=True)
         return [
             s / rate
             for s in detect(x, rate, 100, 16, "strum" if kind == "guitar" else "finger")
@@ -134,35 +134,65 @@ def baseline(path, kind):
     return [t for t, _ in events(path, kind)]
 
 
-def evaluate(manifest, split, method, predictions=None):
+def dataset_rows(manifest, idmt):
+    if idmt:
+        from evaluate_strings import examples
+
+        counts = {"bass": 0, "guitar": 0}
+        for kind, audio, notes in examples(manifest):
+            counts[kind] += 1
+            yield (
+                {
+                    "split": "dev",
+                    "id": f"{kind}-{counts[kind]:02d}",
+                    "kind": kind,
+                    "technique": "all",
+                    "onsets": [n[0] for n in notes],
+                },
+                None,
+                audio,
+            )
+        return
     rows = json.loads(manifest.read_text())["tracks"]
     validate(manifest.parent, rows)
+    for row in rows:
+        yield row, manifest.parent / row["wav"], None
+
+
+def evaluate(manifest, split, method, predictions=None, *, idmt=False):
+    if idmt and split != "dev":
+        raise ValueError("This IDMT subset is development data")
     model = method in ("model", "hybrid")
     supplied = json.loads(predictions.read_text()) if model and predictions else {}
     grouped: dict[tuple, list] = {}
     duration = elapsed = 0.0
-    for row in rows:
+    for row, path, audio in dataset_rows(manifest, idmt):
         if row["split"] != split:
             continue
-        path = manifest.parent / row["wav"]
         kind = row["kind"]
-        info = audio_io.info(path)
-        if info.samplerate < 22050 or info.channels not in (1, 2):
-            raise ValueError("Expected mono or stereo WAV at 22050 Hz or above")
-        duration += info.duration
-        truth = times(row["onsets"], info.duration)
+        if audio is None:
+            info = audio_io.info(path)
+            if info.samplerate < 22050 or info.channels not in (1, 2):
+                raise ValueError("Expected mono or stereo WAV at 22050 Hz or above")
+            length = info.duration
+        else:
+            length = len(audio[0]) / audio[1]
+        duration += length
+        truth = times(row["onsets"], length)
         precision = float(row.get("precision_ms", math.inf))
         start = time.perf_counter()
         if method == "dsp":
-            detected = baseline(path, kind)
+            detected = baseline(path, kind, audio)
         elif method in ("maxflux", "maxflux-dsp"):
-            detected = max_flux(*audio_io.read(path, always_2d=True))
+            detected = max_flux(
+                *(audio if audio is not None else audio_io.read(path, always_2d=True))
+            )
             if method == "maxflux-dsp":
-                detected = refine(detected, baseline(path, kind))
+                detected = refine(detected, baseline(path, kind, audio))
         elif model:
-            detected = times(supplied["onsets"][row["id"]], info.duration)
+            detected = times(supplied["onsets"][row["id"]], length)
             if method == "hybrid":
-                detected = refine(detected, baseline(path, kind))
+                detected = refine(detected, baseline(path, kind, audio))
         else:
             raise ValueError("Unknown method")
         elapsed += time.perf_counter() - start
@@ -260,6 +290,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--manifest", type=Path)
+    source.add_argument("--idmt", type=Path)
     source.add_argument("--synthetic", action="store_true")
     parser.add_argument("--split", choices=["dev", "test"], default="dev")
     parser.add_argument(
@@ -272,10 +303,18 @@ if __name__ == "__main__":
     if (args.method in {"model", "hybrid"}) != bool(args.predictions):
         parser.error("Supply --predictions only and always for model or hybrid")
     with tempfile.TemporaryDirectory() as tmp:
-        dataset = synthetic(Path(tmp)) if args.synthetic else args.manifest
+        dataset = (
+            synthetic(Path(tmp)) if args.synthetic else (args.manifest or args.idmt)
+        )
         print(
             json.dumps(
-                evaluate(dataset, args.split, args.method, args.predictions),
+                evaluate(
+                    dataset,
+                    args.split,
+                    args.method,
+                    args.predictions,
+                    idmt=bool(args.idmt),
+                ),
                 allow_nan=False,
                 indent=2,
             )

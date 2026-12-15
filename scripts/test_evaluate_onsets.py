@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from evaluate_onsets import evaluate, metrics, refine, synthetic, times, validate
 
@@ -59,3 +60,22 @@ class OnsetTests(unittest.TestCase):
                         self.assertEqual(row["tolerance_ms"]["5"]["f1"], 1)
             with self.assertRaises(ValueError):
                 evaluate(manifest, "test", "dsp")
+
+    def test_idmt_dev_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "development"):
+                evaluate(root, "test", "dsp", idmt=True)
+            prediction = root / "predictions.json"
+            prediction.write_text(
+                json.dumps({"onsets": {"bass-01": [0.01], "guitar-01": []}})
+            )
+            examples = [
+                (k, ([0] * 4800, 48000), [(0.01, None)]) for k in ("bass", "guitar")
+            ]
+            with patch("evaluate_strings.examples", return_value=examples):
+                result = evaluate(root, "dev", "model", prediction, idmt=True)
+                self.assertEqual(
+                    [row["tolerance_ms"]["5"]["matches"] for row in result["results"]],
+                    [1, 0],
+                )
