@@ -88,7 +88,7 @@ def validate(folder, temp, sha, version, team):
             require(
                 info.get("BakTuneSourceCommit") == sha, "Missing or stale commit stamp"
             )
-        output("lipo", "-verify_arch", "arm64", app / "Contents/MacOS" / exe)
+        output("lipo", app / "Contents/MacOS" / exe, "-verify_arch", "arm64")
         output(
             "codesign",
             "--verify",
