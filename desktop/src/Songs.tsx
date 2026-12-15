@@ -88,6 +88,13 @@ const roles: Record<string, string> = {
 };
 const defaults = { first: 1, last: 2, bar: 1, beat: 4, ms: -20 };
 const key = "bak.recent.v1";
+type SongNote = {
+  id: string;
+  text: string;
+  status: "confirmed" | "hypothesis";
+  first?: number;
+  last?: number;
+};
 type Recent = { name: string; path: string; pending?: number };
 function recent(): Recent[] {
   try {
@@ -131,6 +138,7 @@ export function Songs({
   const [confirmed, acknowledge] = useState(false);
   const [inspecting, inspect] = useState(false);
   const [shared, share] = useState("");
+  const [songNotes, setSongNotes] = useState<SongNote[]>([]);
   const [tab, select] = useState("compare");
   const job = useRef("");
   const lock = useRef(false);
@@ -169,6 +177,7 @@ export function Songs({
     setChart("");
     setRows([defaults]);
     share("");
+    setSongNotes([]);
     acknowledge(false);
     note("");
     fail("");
@@ -421,7 +430,7 @@ export function Songs({
     });
   async function connect() {
     const token = uid();
-    await api("share", {
+    const snapshot = await api("share", {
       summary: {
         id: project!.id,
         token,
@@ -453,6 +462,7 @@ export function Songs({
       },
     });
     share(token);
+    setSongNotes(snapshot.song_notes || []);
     acknowledge(false);
     note(
       t(
@@ -461,6 +471,21 @@ export function Songs({
       ),
     );
   }
+  const decideNote = (item: SongNote, decision: "confirm" | "forget") =>
+    run(t("메모 저장 중", "Saving song notes"), async () => {
+      const result = await api("song_note", {
+        token: shared,
+        note_id: item.id,
+        status: item.status,
+        decision,
+      });
+      setSongNotes(result.song_notes);
+      note(
+        decision === "confirm"
+          ? t("곡 메모를 확인했어요.", "Song note confirmed.")
+          : t("이 곡에서 메모를 지웠어요.", "Song note removed."),
+      );
+    });
   const btn = (
     text: string,
     fn: () => unknown,
@@ -972,8 +997,8 @@ export function Songs({
                       </b>
                       <p>
                         {t(
-                          "연결한 앱에 곡명, 트랙명, 역할, 분석과 선택을 전달해요. 진행 중인 작업을 확인하고 취소할 수도 있어요.",
-                          "Connected clients can see song and track names, roles, measurements and choices, and check or cancel jobs started here.",
+                          "연결한 앱에 곡명, 트랙명, 역할, 분석, 선택과 곡 메모를 전달해요. 진행 중인 작업을 확인하고 취소할 수도 있어요.",
+                          "Connected clients can see song and track names, roles, measurements, choices and song notes, and check or cancel jobs started here.",
                         )}
                       </p>
                     </div>
@@ -1001,7 +1026,7 @@ export function Songs({
                       t("연결 확인과 제안 받기", "Check for proposals"),
                       () =>
                         run(t("확인 중", "Checking"), async () => {
-                          const { reply } = await api("inbox");
+                          const { reply, song_notes } = await api("inbox");
                           if (!shared || reply?.token !== shared)
                             throw Error(
                               t(
@@ -1009,11 +1034,17 @@ export function Songs({
                                 "Share first and ask your assistant to check your BakTune song.",
                               ),
                             );
+                          setSongNotes(song_notes || []);
                           acknowledge(reply.source !== "web");
                           if (reply.sections) {
                             setRows(reply.sections);
                             setChart(reply.view || "");
-                            select("compare");
+                            if (
+                              !song_notes?.some(
+                                (x: SongNote) => x.status === "hypothesis",
+                              )
+                            )
+                              select("compare");
                           }
                           note(
                             reply.source === "web"
@@ -1025,6 +1056,51 @@ export function Songs({
                       !shared,
                     )}
                   </div>
+                  {shared && songNotes.length > 0 && (
+                    <details
+                      className="track-summary"
+                      open={songNotes.some((x) => x.status === "hypothesis")}
+                    >
+                      <summary>
+                        {t("곡 메모", "Song notes")} · {songNotes.length}
+                      </summary>
+                      <p>
+                        {t(
+                          "확인한 메모만 다음 대화에서 연주 의도로 사용해요. 메모 확인은 편집 승인이 아니에요.",
+                          "Confirm notes to carry musical intent into future chats. This leaves take approvals unchanged.",
+                        )}
+                      </p>
+                      {songNotes.map((item) => (
+                        <div className="setting" key={item.id}>
+                          <div>
+                            <b>
+                              {item.status === "confirmed"
+                                ? t("내가 확인함", "Confirmed by me")
+                                : t("AI 추정", "AI suggestion")}
+                              {item.first &&
+                                " · " +
+                                  t(
+                                    `${item.first}–${item.last}마디`,
+                                    `Bars ${item.first}–${item.last}`,
+                                  )}
+                            </b>
+                            <p dir="auto" style={{ overflowWrap: "anywhere" }}>
+                              {item.text}
+                            </p>
+                          </div>
+                          <div className="cluster">
+                            {item.status === "hypothesis" &&
+                              btn(t("맞아요", "Confirm"), () =>
+                                decideNote(item, "confirm"),
+                              )}
+                            {btn(t("메모 삭제", "Forget"), () =>
+                              decideNote(item, "forget"),
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </details>
+                  )}
                   {shared && (
                     <div className="setting">
                       <div>
@@ -1040,6 +1116,7 @@ export function Songs({
                         run(t("해제 중", "Disconnecting"), async () => {
                           await api("unshare");
                           share("");
+                          setSongNotes([]);
                           acknowledge(false);
                           note(t("공유를 중단했어요.", "Sharing stopped."));
                         }),

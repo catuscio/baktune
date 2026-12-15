@@ -46,7 +46,7 @@ def execute(req):
         from strings_desktop import desktop_strings
 
         return desktop_strings(req)
-    if req["action"] in ("share", "unshare", "inbox"):
+    if req["action"] in ("share", "unshare", "inbox", "song_note"):
         return exchange(req)
     if req["action"] not in {
         "cache_location",

@@ -40,7 +40,12 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 ClientSession(*streams) as session,
             ):
                 await session.initialize()
-                self.assertEqual(len((await session.list_tools()).tools), 11)
+                names = {tool.name for tool in (await session.list_tools()).tools}
+                self.assertTrue(
+                    {"current_project", "suggest_song_note", "propose_sections"}
+                    <= names
+                )
+                self.assertNotIn("song_note", names)
 
                 guidance = await session.get_prompt("workflow", {"instrument": "drums"})
                 self.assertIn("BakTune", str(guidance.messages))
