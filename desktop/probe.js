@@ -258,6 +258,38 @@
       );
       if (document.querySelector("textarea"))
         throw Error("Unexpected handoff field");
+      await clickLabel("Share snapshot");
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if ((await call("inbox")).song_notes?.length) break;
+        await wait(100);
+      }
+      await clickLabel("Check for proposals");
+      await until(() =>
+        document.body.innerText.includes("Follow the arpeggio"),
+      );
+      if (!document.body.innerText.includes("AI suggestion"))
+        throw Error("Expected a pending song note");
+      await clickLabel("Confirm");
+      await until(() =>
+        document
+          .querySelector(".track-summary")
+          ?.textContent.includes("Confirmed by me"),
+      );
+      if ((await call("inbox")).song_notes[0]?.status !== "confirmed")
+        throw Error("Note confirmation missing");
+      await clickLabel("Stop sharing");
+      await until(() => !document.querySelector(".track-summary"));
+      await clickLabel("Share snapshot");
+      const notes = await until(() => document.querySelector(".track-summary"));
+      if (!notes.open) notes.querySelector("summary").click();
+      await until(() => document.body.innerText.includes("Confirmed by me"));
+      await clickLabel("Forget");
+      await until(() => !document.querySelector(".track-summary"));
+      if ((await call("inbox")).song_notes.length)
+        throw Error("Forgotten song note was retained");
+      await clickLabel("Stop sharing");
+      await until(() => document.body.innerText.includes("Sharing stopped."));
+      await log("Song notes confirmed, restored and forgotten");
       await clickLabel("Storage");
       const drawer = await until(() => document.querySelector("dialog[open]"));
       await until(() => drawer.innerText.includes("Analysis cache"));

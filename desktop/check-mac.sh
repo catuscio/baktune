@@ -15,12 +15,36 @@ BAKTUNE_PROBE_HOME=$(mktemp -d /private/tmp/baktune-test.XXXXXXXX)
 h="$BAKTUNE_PROBE_HOME"
 echo "Synthetic QA files: $h"
 touch "$h/.probe"
+suggest_note(){
+    HOME="$h" CFFIXED_USER_HOME="$h" PYTHONPATH=../scripts "$py" - <<'PYNOTE'
+import asyncio
+from pathlib import Path
+from mcp.server.fastmcp import FastMCP
+from project_link import HOME, register_project
+
+async def suggest():
+    assert (Path.home() / ".probe").is_file()
+    server = FastMCP("Test")
+    register_project(server, HOME, Path.home() / "paper-v1/raw")
+    _, snapshot = await server.call_tool("current_project", {})
+    _, note = await server.call_tool("suggest_song_note", {
+        "token": snapshot["token"], "text": "Follow the arpeggio", "first": 3, "last": 4,
+    })
+    assert note["status"] == "hypothesis"
+
+asyncio.run(suggest())
+PYNOTE
+}
 run_probe(){
     log="$h/$1.log"
     HOME="$h" CFFIXED_USER_HOME="$h" "$binary" >"$log" 2>&1 &
     pid=$!
     trap 'kill -TERM "$pid" 2>/dev/null || true' EXIT
     for _ in {1..240}; do
+        if [[ "$1" = song && ! -f "$h/.note" && -s "$support/DesktopLink/shared.json" ]]; then
+            suggest_note
+            touch "$h/.note"
+        fi
         grep -Eq '^PROBE (DONE|ERROR)' "$log" && break
         sleep 0.2
     done
@@ -64,8 +88,11 @@ try:
 finally:
     case.doCleanups()
 PYFIXTURE
+support="$h/Library/Application Support/BakTune"
+printf '%s' "$h/paper-v1/raw" > "$support/folder.txt"
 export BAKTUNE_SONG_PROBE=1
 run_probe song 5
+grep -q "PROBE Song notes confirmed, restored and forgotten" "$h/song.log"
 test "$(find "$h/strings/output" -name '*.wav' | wc -l)" -eq 4
 test "$(find "$h/strings/output" -name receipt.json | wc -l)" -eq 3
 grep -q "PROBE English OK" "$h/language.log"
