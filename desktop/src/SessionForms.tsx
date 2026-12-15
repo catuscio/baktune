@@ -334,7 +334,10 @@ export function ComparePanel({
     const pad =
       row.first > 1 &&
       row.bar === row.first &&
-      row.beat < 1 + (0.2 * project.bpm) / 60
+      row.beat <
+        1 +
+          (Math.max(0.2, 0.091 + (2 * Math.abs(row.ms)) / 1000) * project.bpm) /
+            60
         ? 1
         : 0;
     if (((row.last - row.first + 1 + pad) * 240) / project.bpm > 20)
@@ -347,11 +350,8 @@ export function ComparePanel({
         "박은 1 이상 5 미만으로 입력하세요.",
         "Enter a beat from 1 up to but excluding 5.",
       );
-    if (!row.ms || Math.abs(row.ms) > 50)
-      return t(
-        "이동량은 0을 제외한 ±50ms 이내로 입력하세요.",
-        "Choose a nonzero shift within ±50 ms.",
-      );
+    if (!row.ms || !Number.isFinite(row.ms))
+      return t("0이 아닌 이동량을 입력하세요.", "Enter a nonzero shift.");
     return "";
   }
   const errors = rows.map(issue);

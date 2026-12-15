@@ -745,10 +745,7 @@ export function Songs({ active, show, locale, t }: Props) {
                                       ["1", "e", "&", "a"].indexOf(c.sub),
                                     ) *
                                       0.25,
-                                  ms: Math.max(
-                                    -50,
-                                    Math.min(50, -Math.round(delta)),
-                                  ),
+                                  ms: -delta,
                                 },
                               ]);
                               note(
@@ -757,18 +754,12 @@ export function Songs({ active, show, locale, t }: Props) {
                                   : t(roles[role], role)) +
                                   " · " +
                                   delta +
-                                  " ms" +
-                                  (Math.abs(Math.round(delta)) > 50
-                                    ? t(
-                                        " · 비교 이동량은 최대 50ms예요.",
-                                        " · Preview shift limited to 50 ms.",
-                                      )
-                                    : ""),
+                                  " ms",
                               );
                               select("compare");
                             },
                             false,
-                            Math.round(delta) === 0,
+                            !Number.isFinite(delta) || delta === 0,
                           )}
                         </div>
                       );

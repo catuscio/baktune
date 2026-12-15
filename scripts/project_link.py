@@ -90,8 +90,8 @@ def running(req, home=HOME):
 
 
 def validate(sections):
-    if not 1 <= len(sections) <= 32:
-        raise ValueError("Provide 1–32 sections")
+    if not 1 <= len(sections) <= 100:
+        raise ValueError("Provide 1–100 sections")
     for row in sections:
         if set(row) != {"first", "last", "bar", "beat", "ms"}:
             raise ValueError("Expected first, last, bar, beat, ms only")
@@ -106,9 +106,9 @@ def validate(sections):
                 for k in ("beat", "ms")
             )
             or not 1 <= row["beat"] < 5
-            or not 0 < abs(row["ms"]) <= 50
+            or row["ms"] == 0
         ):
-            raise ValueError("Check beat and movement (up to 50 ms)")
+            raise ValueError("Check beat and nonzero movement")
     return sections
 
 

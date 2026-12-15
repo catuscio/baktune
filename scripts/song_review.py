@@ -93,15 +93,15 @@ def _variant(option, row, first, start, end, bpm, rate):
                 isinstance(entry, list)
                 and len(entry) == 4
                 and all(type(n) is int for n in entry[:3])
-                and abs(entry[1]) <= rate * 0.05,
-                "Invalid sample map or delay over 50 ms",
+                and abs(entry[1]) < end - start,
+                "Invalid sample map or source range",
             )
         _require(edits[-1][1] == 0 and any(e[1] for e in edits), "Return to zero delay")
     else:
-        delay = round(_number(option["ms"]) * rate / 1000)
-        _require(
-            0 < abs(delay) <= rate * 0.05, "이동량은 0보다 크고 50ms 이하여야 해요."
-        )
+        ms = _number(option["ms"])
+        _require(abs(ms) < (end - start) * 1000 / rate, "이동량이 구간 길이를 넘어요.")
+        delay = round(ms * rate / 1000)
+        _require(delay, "최소 한 샘플 이상 이동해 주세요.")
         if "at" in option or "at" in row:
             at = _number(option.get("at", row.get("at")))
         else:
@@ -119,7 +119,7 @@ def _variant(option, row, first, start, end, bpm, rate):
         left = target - margin - fade
         right = target + margin
         _require(
-            left > abs(delay) and right + fade + abs(delay) < end - start,
+            left >= max(0, delay) and right + fade <= end - start + min(0, delay),
             "이동할 타격 앞뒤에 여유가 필요해요. 구간을 한 마디 늘려 주세요.",
         )
         edits = [[left, delay, fade, "linear_sum"], [right, 0, fade, "linear_sum"]]
@@ -146,25 +146,37 @@ def _sections(items, bpm, rate, frames, locale):
         variants = row.get("variants")
         if variants is None:
             ms = _number(row["ms"])
+            _require(
+                abs(ms) < (end - base) * 1000 / rate, "이동량이 구간 길이를 넘어요."
+            )
             variants = [
                 {"ms": ms, "label": "지정한 만큼" if locale == "ko" else "Full move"},
                 {"ms": ms / 2, "label": "절반만" if locale == "ko" else "Half move"},
             ]
+            if round(ms * rate / 2000) in (0, round(ms * rate / 1000)):
+                variants.pop()
         _require(
             isinstance(variants, list) and 1 <= len(variants) <= 8,
             "각 구간에 1~8개 보정안을 지정하세요.",
         )
         # A first-beat edit can borrow the preceding bar for playback. Never
         # reinterpret explicit section-local sample maps relative to padding.
+        lead = max(
+            0.2,
+            max(
+                (0.091 + 2 * abs(_number(opt.get("ms", 0))) / 1000 for opt in variants),
+                default=0,
+            ),
+        )
         pad = (
             first > 1
             and not any("edits" in opt for opt in variants)
             and any(
                 (
-                    opt.get("at", row.get("at", 1)) < 0.2
+                    opt.get("at", row.get("at", 1)) < lead
                     if "at" in opt or "at" in row
                     else opt.get("bar", row.get("bar", first)) == first
-                    and opt.get("beat", row.get("beat", 1)) < 1 + 0.2 * bpm / 60
+                    and opt.get("beat", row.get("beat", 1)) < 1 + lead * bpm / 60
                 )
                 for opt in variants
             )
@@ -174,7 +186,7 @@ def _sections(items, bpm, rate, frames, locale):
             end - start <= 20 * rate,
             "앞 마디를 포함해 20초 이하가 되도록 구간을 줄여 주세요.",
         )
-        take = base - round(rate * 0.2) if pad else base
+        take = max(start, base - round(rate * lead)) if pad else base
         if sections:
             previous = sections[str(ix - 1)]
             _require(

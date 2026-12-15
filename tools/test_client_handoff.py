@@ -115,7 +115,7 @@ class Handoff(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(shared, summary)
         self.assertNotIn(str(folder), json.dumps(shared))
         moves = [
-            {"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": -26},
+            {"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": -76},
             {"first": 3, "last": 4, "bar": 3, "beat": 3, "ms": 19},
         ]
         pending = await mcp(
@@ -127,7 +127,7 @@ class Handoff(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(pending["pending_user_review"])
         reply = (await desktop("inbox"))["reply"]
         self.assertEqual(reply["sections"], moves)
-        self.assertIn("-26 ms", reply["view"])
+        self.assertIn("-76 ms", reply["view"])
         self.assertIn("+19 ms", reply["view"])
         view = await desktop(
             "song_prepare", sections=reply["sections"], revision=state["revision"]

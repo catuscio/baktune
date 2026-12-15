@@ -44,6 +44,18 @@ class Tests(unittest.TestCase):
             np.testing.assert_array_equal(y[:1600], self.x[:1600])
             np.testing.assert_array_equal(y[24000:], self.x[24000:])
 
+    def test_large_linked_moves(self):
+        from core.phrase import phrase
+
+        for d in (-1200, 1200):
+            self.moves[0][2] = d
+            y, _, _ = edit(self.x, self.rate, self.moves, [10000], True)
+            np.testing.assert_array_equal(y[10000 + d : 11000 + d], self.x[10000:11000])
+            x = self.x.copy()
+            x[:3000] = x[-3000:] = 0
+            z, _ = phrase(x, self.rate, d * 1000 / self.rate)
+            np.testing.assert_array_equal(z[10000 + d : 11000 + d], x[10000:11000])
+
     def test_unsafe_joins(self):
         for moves, locked in [
             (self.moves, [3000]),

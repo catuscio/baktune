@@ -130,7 +130,7 @@ def edit(x, rate, transitions, protected, bass, stretch=False):
     audits = []
     last = old = 0
     for left, right, d in transitions:
-        if not (last <= left < right <= len(x)) or abs(d) > 0.05 * rate or old == d:
+        if not (last <= left < right <= len(x)) or abs(d) >= right - left or old == d:
             raise ValueError("Check transition order, window and delay")
         if any(
             left <= t < right or left <= t + d < right or left <= t + old < right

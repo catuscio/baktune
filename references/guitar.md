@@ -24,7 +24,7 @@ uv run --locked assets/player/serve_studio.py /audio/new-studio --port 18775
 
 Open http://127.0.0.1:18775/index.html?1 locally. Keep the studio private. Compare A and B in context and solo. Check both ends, the next downbeat, stereo and mono. Listen for a rushed pickup or hesitation. A is a valid choice.
 
-Windows up to 20 seconds and shifts up to 50 ms are supported. Both channels share a sample shift and two 12 ms complementary fades in quiet handles. The guard checks each channel for peak amplitude below both 0.00001 and 0.1% of its peak over the shift plus 37 ms at each end. The entire interior moves together, including any other sounds present. No stretching or note-level edits occur.
+Windows up to 20 seconds are supported. Leave quiet audio for the full shift. Both channels share a sample shift and two 12 ms complementary fades in quiet handles. The guard checks each channel for peak amplitude below both 0.00001 and 0.1% of its peak over the shift plus 37 ms at each end. The entire interior moves together, including any other sounds present. No stretching or note-level edits occur.
 
 The analysis file records sample indexes relative to each window and the source start separately. Spectral changes can detect pick noise, individual strings or effects, and miss legato. Markers reference the nearest sixteenth. They never drive the edit. The player applies shared monitoring gain and PCM16 encoding. Keep source WAVs for any future render.
 

@@ -1,10 +1,11 @@
 """Static HTML subset for optional visual explanations of a timing proposal."""
 
 import html
+import math
 import re
 
 TAGS = {"p", "strong", "em", "ol", "ul", "li", "h3", "small", "section"}
-SLOT = re.compile(r"<move ([1-9][0-9]?)>")
+SLOT = re.compile(r"<move ([1-9][0-9]?|100)>")
 
 
 def render(layout: str, rows: list[dict]) -> str:
@@ -20,10 +21,11 @@ def render(layout: str, rows: list[dict]) -> str:
                 return ""
             row = rows[index]
             ms = float(row["ms"])
-            if not 0 < abs(ms) <= 50:
+            if not math.isfinite(ms) or not ms:
                 return ""
+            scale = max(50, abs(ms))
             out.append(
-                f'<b>#{index + 1} · {ms:+g} ms</b> <meter min="-50" max="50" value="{ms}"></meter>'
+                f'<b>#{index + 1} · {ms:+g} ms</b> <meter min="-{scale}" max="{scale}" value="{ms}"></meter>'
             )
         elif part.startswith("<") and part.endswith(">"):
             tag = part[1:-1]

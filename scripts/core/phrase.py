@@ -7,8 +7,8 @@ from core.audio import render
 
 def phrase(x, rate, ms):
     """Move one phrase with a shared map, requiring quiet handles on both sides."""
-    if not 8000 <= rate <= 192000 or not 0 < abs(ms) <= 50:
-        raise ValueError("Check sample rate and shift (up to 50 ms)")
+    if not 8000 <= rate <= 192000 or not 0 < abs(ms) < len(x) * 1000 / rate:
+        raise ValueError("Check sample rate and available audio")
     d = round(rate * ms / 1000)
     fade = round(rate * 0.012)
     guard = round(rate * 0.025)

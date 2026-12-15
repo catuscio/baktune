@@ -205,11 +205,26 @@ class SongReview(unittest.TestCase):
             path.write_bytes(original)
         self.assertFalse(list((root / "exports").iterdir()))
 
+    def test_unclamped_moves_roundtrip(self):
+        self.sections[0]["ms"] = -76.25
+        self.sections[1].update(beat=1, ms=121)
+        view = self.prepare()
+        for i, ms in enumerate((-76.25, 121), 1):
+            info = self.call("song_data", review=view["review"], section=i)["info"]
+            self.assertAlmostEqual(info["localCuts"][0][2], ms, delta=0.03)
+            view = self.save(view, i, "B")
+        self.assertTrue((Path(self.export(view)["export"]) / "Drums.zip").is_file())
+
+    def test_one_sample_does_not_require_half(self):
+        self.sections[0]["ms"] = 1000 / self.tracks[0]["rate"]
+        self.assertEqual(set(self.prepare()["player"]["hashes"]["1"]), {"A", "B"})
+
     def test_overlap_invalid_shifts(self):
         for args in (
             {"first": 2},
             {"ms": 0},
-            {"ms": -51},
+            {"ms": -5000},
+            {"ms": 1e308},
             {"at": 8},
             {"variants": [{"ms": 10}] * 2},
             {
