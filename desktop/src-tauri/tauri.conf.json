@@ -1,0 +1,23 @@
+{
+  "productName": "BakTune",
+  "version": "0.1.0",
+  "identifier": "com.catuscio.baktune",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "BakTune · 박튠",
+        "width": 1100,
+        "height": 760,
+        "minWidth": 820,
+        "minHeight": 620
+      }
+    ],
+    "withGlobalTauri": true,
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'none'"
+    }
+  }
+}
