@@ -18,12 +18,18 @@ def detect(x, rate, bpm, division, style):
     band = np.fft.rfftfreq(size, 1 / rate)
     mask = (band >= 50) & (band <= 9000)
     # Bound memory even with high-rate stereo prints.
-    spectra = []
-    for start in range(0, len(windows), 256):
-        fft = abs(np.fft.rfft(windows[start : start + 256] * np.hanning(size), axis=-1))
-        spectra.append(np.sqrt(fft[:, :, mask]).sum(axis=1))
-    power = np.concatenate(spectra)
-    flux = np.maximum(power[lag:] - power[:-lag], 0).sum(axis=1)
+    taper = np.hanning(size)
+    # Only the lagged overlap crosses chunk boundaries. Keep no full-song
+    # spectrogram and cap the transient FFT buffer at high sample rates.
+    chunk = min(256, max(1, 512_000 // (size * x.shape[1])))
+    flux = np.empty(len(windows) - lag, dtype=np.float64)
+    for start in range(0, len(flux), chunk):
+        frames = windows[start : start + chunk + lag]
+        fft = abs(np.fft.rfft(frames * taper, axis=-1))
+        power = np.sqrt(fft[:, :, mask]).sum(axis=1)
+        flux[start : start + chunk] = np.maximum(power[lag:] - power[:-lag], 0).sum(
+            axis=1
+        )
     local = median_filter(flux, size=101, mode="nearest")
     distance = 240 / bpm / division * (0.68 if style == "strum" else 0.43)
     peaks, _ = find_peaks(

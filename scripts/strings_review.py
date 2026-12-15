@@ -56,23 +56,31 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
         return wav
 
     target = read(path)
-    linked = [read(p) for p in s.get("linked", [])]
-    group = [target, *linked]
-    x = np.column_stack(group)
-
-    def listen(z):
-        parts = np.split(z, np.cumsum([a.shape[1] for a in group])[:-1], axis=1)
-        return sum(parts[1:], parts[0]) / len(parts)
-
-    backing = {name: read(p) for name, p in s.get("backing", {}).items()}
-    layers = [(f"part{i}", name, w) for i, (name, w) in enumerate(backing.items())]
+    reference = s.get("reference")
+    if reference and reference not in s.get("backing", {}):
+        raise ValueError("Choose an existing backing label as reference")
+    # During screening only the target and reference enter the detector.
+    # Still validate every companion WAV, releasing each buffer immediately.
+    linked = []
+    widths = [target.shape[1]]
+    for name in s.get("linked", []):
+        data = read(name)
+        widths.append(data.shape[1])
+        if not analyze:
+            linked.append(data)
+        del data
+    backing = {}
+    for label, name in s.get("backing", {}).items():
+        if analyze and label != reference:
+            read(name)
+        else:
+            backing[label] = read(name)
     division = s.get("division", 16)
     bass = instrument == "bass"
     style = s.get("style", "finger" if bass else "picked")
     events = detect(target, rate, bpm, division, style)
     markers = positions(s.get("marker_samples", events), length)
     protected = positions(s.get("protect", markers), length)
-    reference = s.get("reference")
     refs = (
         detect(backing[reference], rate, bpm, division, "reference")
         if reference
@@ -105,7 +113,7 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
         "estimated_picks": events,
         "marker_samples": markers,
         "evidence": evidence,
-        "channels": [a.shape[1] for a in group],
+        "channels": widths,
         "variants": {},
     }
     if analyze:
@@ -122,6 +130,14 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
             for level in levels
         ]
         return report, {}
+    group = [target, *linked]
+    x = np.column_stack(group)
+
+    def listen(z):
+        parts = np.split(z, np.cumsum([a.shape[1] for a in group])[:-1], axis=1)
+        return sum(parts[1:], parts[0]) / len(parts)
+
+    layers = [(f"part{i}", name, w) for i, (name, w) in enumerate(backing.items())]
     versions = [("A", "원본" if ko else "Original", listen(x))]
     hashes = {"A": fingerprint(x)} if fingerprint else {}
     # Float recordings can exceed 0 dBFS. Use one exact binary divisor for

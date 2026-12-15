@@ -84,6 +84,20 @@ class Tests(unittest.TestCase):
         x[2000:8000:1000] = 0.7
         self.assertEqual(len(detect(x, self.rate, 120, 32, "picked")), 6)
 
+    def test_fft_chunks_keep_boundary_attacks(self):
+        rate = 96000
+        x = np.zeros((2 * rate, 2))
+        for style, factor, lag in [("finger", 24, 6), ("picked", 10, 3)]:
+            x.fill(0)
+            hop = round(rate * 0.002)
+            boundary = min(256, 512_000 // (factor * hop * 2))
+            samples = [(i * boundary + lag) * hop for i in (2, 4, 6)]
+            x[samples, :] = [0.7, -0.7]
+            points = detect(x, rate, 120, 32, style)
+            self.assertEqual(len(points), len(samples))
+            for peak, point in zip(points, samples, strict=True):
+                self.assertLess(abs(peak - point), int(rate * 0.025))
+
     def test_annotations(self):
         spec = {"storage": "old", "sections": [{"style": "slide"}]}
         snapshot = {
@@ -127,11 +141,14 @@ class Tests(unittest.TestCase):
             }
             review(spec, root / "measure", "bass", True)
             self.assertFalse((root / "measure/index.html").exists())
+            measured = json.loads((root / "measure/analysis.json").read_text())[0]
+            self.assertEqual(measured["channels"], [1, 1])
             dest = root / "player"
             review(spec, dest, "bass")
             report = json.loads((dest / "analysis.json").read_text())[0]
             self.assertEqual(rank([report])[0]["sample"], 10000)
             self.assertEqual(report["channels"], [1, 1])
+            self.assertEqual(report["evidence"], measured["evidence"])
             self.assertEqual(report["evidence"]["notes"][0]["ref"], 9999)
             self.assertIn("Bass only", (dest / "index.html").read_text())
             self.assertNotIn(str(root), (dest / "01/data.js").read_text())
