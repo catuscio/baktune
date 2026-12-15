@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from measurement_view import render
+from platform_io import check_running
 
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
@@ -123,7 +124,7 @@ def register_project(server: FastMCP, home: Path, root: Path):
         task = read(base / "task.json")
         if task.get("token") == data["token"]:
             try:
-                os.kill(task["pid"], 0)
+                check_running(task["pid"])
             except OSError:
                 pass
             else:

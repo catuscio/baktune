@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import csv
-import fcntl
 import hashlib
 import heapq
 import json
@@ -20,6 +19,8 @@ import unicodedata
 from importlib.metadata import version as installed_version
 from pathlib import Path
 from uuid import uuid4
+
+from platform_io import acquire, lock_file
 
 APP = Path.home() / "Library/Application Support/BakTune"
 DEFAULT_CACHE = Path.home() / "Library/Caches/BakTune"
@@ -87,6 +88,7 @@ def _write(path, value, *, immutable=False):
             stream.write(_bytes(value))
             stream.flush()
             os.fsync(stream.fileno())
+            stream.close()  # Windows requires a closed handle before replacement.
             # Writers hold the project lock. FAT volumes lack hard links.
             if immutable and (path.exists() or path.is_symlink()):
                 if _read(path) != value:
@@ -123,12 +125,11 @@ def cancel_point(job):
 
 @contextlib.contextmanager
 def _exclusive(path, job=None, *, wait=True):
-    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "rb") as stream:
+    with lock_file(path) as stream:
         while True:
             cancel_point(job)
             try:
-                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquire(stream, wait=False)
                 break
             except BlockingIOError:
                 if not wait:
