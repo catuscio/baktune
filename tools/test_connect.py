@@ -6,7 +6,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
-from connect import configure
+from connect import apply_settings, configure
 
 
 class Setup(unittest.TestCase):
@@ -87,3 +87,23 @@ class Setup(unittest.TestCase):
             self.assertEqual((root / "folder.txt").read_text(), str(song))
             configure(home, None, ["codex"])
             self.assertEqual((root / "folder.txt").read_bytes(), b"")
+
+    def test_retry_preserves_another_clients_concurrent_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            first = home / "first"
+            second = home / "second"
+            third = home / "third"
+            first.write_bytes(b"existing")
+            third.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "Configuration changed"):
+                apply_settings(
+                    {
+                        first: (b"existing", b"update"),
+                        second: (None, b"brand new"),
+                        third: (b"initial", b"update"),
+                    }
+                )
+            self.assertEqual(first.read_bytes(), b"existing")
+            self.assertFalse(second.exists())
+            self.assertEqual(third.read_bytes(), b"changed")

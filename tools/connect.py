@@ -14,7 +14,35 @@ def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
         f.write(data)
-    Path(f.name).replace(path)
+    staged = Path(f.name)
+    try:
+        if path.name == "launch":
+            staged.chmod(0o700)
+        staged.replace(path)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def apply_settings(pending):
+    written = []
+    try:
+        for path, (old, new) in pending.items():
+            if (
+                path.is_symlink()
+                or (path.read_bytes() if path.exists() else None) != old
+            ):
+                raise ValueError(f"Configuration changed during setup: {path.name}")
+            write(path, new)
+            written.append(path)
+    except Exception:
+        for path in reversed(written):
+            old, new = pending[path]
+            if not path.is_symlink() and path.is_file() and path.read_bytes() == new:
+                if old is None:
+                    path.unlink()
+                else:
+                    write(path, old)
+        raise
 
 
 def configure(home, folder, clients, *, remove=False):
@@ -74,12 +102,6 @@ def configure(home, folder, clients, *, remove=False):
             if table["baktune"] != entry:
                 raise ValueError(f"Existing BakTune entry in {path.name}")
             continue
-        if remove:
-            if old is not None:
-                new = disconnect(path, old, entry)
-                if new != old:
-                    pending[path] = (old, new)
-            continue
         if client == "codex":
             tomllib.loads(new.decode())
         pending[path] = (old, new)
@@ -87,25 +109,28 @@ def configure(home, folder, clients, *, remove=False):
     for path, (old, _) in pending.items():
         if old is not None:
             write(backups / path.name, old)
-    for path, (old, new) in pending.items():
-        if (path.read_bytes() if path.exists() else None) != old:
-            raise ValueError(f"Configuration changed during setup: {path.name}")
-        write(path, new)
     if remove or folder is not None:
         skills(home, root, clients, remove, write)
     if remove:
+        apply_settings(pending)
         for name in ("launch", "folder.txt", "active"):
             path = root / name
             if path.is_file() and not path.is_symlink():
                 retire(home, path)
         retire_runtimes(home, root)
         return
-    write(root / "folder.txt", b"" if folder is None else os.fsencode(folder))
+    state = {"folder.txt": b"" if folder is None else os.fsencode(folder)}
+    release = Path(__file__).resolve().parents[1]
     if __name__ == "__main__":
-        release = Path(__file__).resolve().parents[1]
-        write(root / "active", os.fsencode(release))
-        write(root / "launch", (release / "tools/mac/launch").read_bytes())
-        (root / "launch").chmod(0o700)
+        state["launch"] = (release / "tools/mac/launch").read_bytes()
+        state["active"] = os.fsencode(release)
+    for name, content in state.items():
+        path = root / name
+        if path.is_symlink():
+            raise ValueError(f"Linked installation setting: {name}")
+        pending[path] = (path.read_bytes() if path.exists() else None, content)
+    apply_settings(pending)
+    if __name__ == "__main__":
         retire_runtimes(home, root, release)
 
 
