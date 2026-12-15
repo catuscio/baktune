@@ -4,6 +4,7 @@ set -euo pipefail
 res="$(cd "$1/Contents/Resources" && pwd)"
 codesign --verify --deep --strict "$1"
 home="$(mktemp -d /private/tmp/bktune-install.XXXXXXXX)"
+trap 'rm -rf -- "$home"' EXIT
 echo "$home"
 root="$home/Library/Application Support/BakTune"
 song="$home/테스트 곡"
