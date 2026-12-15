@@ -125,3 +125,76 @@ class IsolatedTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.export()
         self.assertFalse(self.dest.exists())
+
+    def desktop(self):
+        from desktop_worker import execute
+
+        self.prepare()
+        self.snapshot.write_text(json.dumps(self.state))
+        inputs = {
+            "manifest": str(self.manifest),
+            "studio": str(self.studio),
+            "snapshot": str(self.snapshot),
+        }
+        checked = execute({"action": "strings_inspect", **inputs})
+        self.assertEqual([c["code"] for c in checked["choices"]], ["B", "A"])
+        self.assertEqual(checked["backing"], self.targets[2:])
+        return {
+            "action": "strings_export",
+            **inputs,
+            "hashes": checked["hashes"],
+            "confirmed": True,
+            "output": str(self.dest.parent),
+        }
+
+    def test_desktop_export(self):
+        from desktop_worker import execute
+
+        req = self.desktop()
+        result = execute(req)
+        root = Path(result["folder"])
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(root.parent, self.dest.parent)
+        self.assertEqual(
+            {p.name for p in root.iterdir()},
+            {"guitar-01.wav", "guitar-02.wav", "receipt.json"},
+        )
+        self.export()
+        for path in root.iterdir():
+            self.assertEqual(path.read_bytes(), (self.dest / path.name).read_bytes())
+        self.assertNotEqual(result["folder"], execute(req)["folder"])
+
+    def test_desktop_requires_current_confirmation(self):
+        from desktop_worker import execute
+
+        req = self.desktop()
+        for changes in [
+            {"confirmed": False},
+            {"hashes": []},
+            {"output": str(self.studio)},
+        ]:
+            with self.assertRaises(ValueError):
+                execute(req | changes)
+        alias = self.studio.parent / "alias"
+        alias.symlink_to(self.studio, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            execute(req | {"studio": str(alias)})
+        self.snapshot.write_text(json.dumps(self.state, indent=2))
+        with self.assertRaises(ValueError):
+            execute(req)
+        self.state["saved"]["1"]["flag"] = True
+        self.snapshot.write_text(json.dumps(self.state))
+        with self.assertRaises(ValueError):
+            execute(req | {"action": "strings_inspect"})
+        self.assertFalse(list(self.dest.parent.glob("BakTune-*")))
+
+    def test_desktop_bass(self):
+        from desktop_worker import execute
+
+        self.spec["instrument"] = "bass"
+        for row in self.spec["sections"]:
+            row["target"] = self.targets[1]
+            row["linked"] = []
+        result = execute(self.desktop())
+        self.assertEqual(result["count"], 1)
+        self.assertTrue((Path(result["folder"]) / "bass-01.wav").is_file())

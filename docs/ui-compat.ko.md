@@ -25,7 +25,7 @@ Mac에서 저장소 루트의 `desktop/check-mac.sh`를 실행하면 임시 홈�
 | [기타](../skills/baktune-guitar/SKILL.md) | 드럼 타이밍의 기준으로 활용 | 더블·아르페지오·벤딩의 의도 해석과 독립 연주 편집은 별도 기타 도구로 검토 |
 | [베이스](../skills/baktune-bass/SKILL.md) | 킥과의 간격을 비교할 기준으로 활용 | 뮤트·고스트 노트·저역의 연결은 별도 베이스 도구로 검토 |
 
-기타와 베이스의 독립 출력은 [실험 CLI](strings-export.ko.md) 범위다. AI 연결 탭 열기는 실제 대화 성공을 뜻하지 않는다. [클라이언트별 검증](distribution.ko.md)을 따로 확인한다.
+기타와 베이스는 [실험 기능](strings-export.ko.md)으로 CLI에서 비교본을 준비한 뒤 앱에서 승인본을 출력할 수 있다. AI 연결 탭 열기는 실제 대화 성공을 뜻하지 않는다. [클라이언트별 검증](distribution.ko.md)을 따로 확인한다.
 
 ## 수동 검수
 

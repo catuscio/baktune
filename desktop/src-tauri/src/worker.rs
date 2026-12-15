@@ -123,6 +123,7 @@ pub async fn engine(request: Value) -> Result<Value, String> {
 pub async fn pick(kind: String) -> Option<PathBuf> {
     let dialog = rfd::AsyncFileDialog::new();
     let path = match kind.as_str() {
+        "json" => dialog.add_filter("JSON", &["json"]).pick_file().await,
         "wav" => dialog.add_filter("WAV", &["wav"]).pick_file().await,
         "save" => {
             dialog

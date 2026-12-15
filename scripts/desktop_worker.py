@@ -8,6 +8,10 @@ from project_link import exchange, running
 
 
 def execute(req):
+    if req["action"] in ("strings_inspect", "strings_export"):
+        from strings_desktop import desktop_strings
+
+        return desktop_strings(req)
     if req["action"] in ("share", "unshare", "inbox"):
         return exchange(req)
     if req["action"] not in {

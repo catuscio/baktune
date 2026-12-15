@@ -48,7 +48,7 @@ Astryx 적용 후 디스크 사용량은 앱 본체 9,344KiB, Connect 45,232KiB�
 
 ## 후속 실험과 남은 검증
 
-- [기타·베이스 출력](strings-export.ko.md)은 별도로 준비한 승인본에 한해 실험 CLI로 제공한다. 앱에는 비교 청취만 표시한다. 합성 시험을 통과했고 실제 기타와 베이스의 이음새 청취가 남았다.
+- [기타·베이스 출력](strings-export.ko.md)은 별도로 준비한 승인본에 한해 앱과 CLI에서 실험 기능으로 제공한다. 합성 시험을 통과했고 실제 기타와 베이스의 이음새 청취가 남았다.
 - [개발 녹음 평가](onset-research.ko.md)와 [Basic Pitch·Pedalboard 실험](../research/README.ko.md)에서 베이스 성능이 일관되지 않아 기본 DSP를 유지했다. 독립 곡·연주자 평가와 MDB Drums, E-GMD, ADTOF 비교가 남았다.
 - [MCP 제안](local-mcp.md)은 숫자와 제한된 정적 HTML을 받는다. 허용한 태그만 속성 없이 재구성하고 스크립트가 차단된 iframe에서 표시한다. 잘못된 형식은 기본 화면으로 돌아간다. 독립 WebView에서 임의 HTML을 실행하는 기능은 제공하지 않는다.
 - ChatGPT Desktop은 읽기 전용 예제 플러그인 시제품이다. 웹은 단일 HTML의 로컬 재생만 확인했다. 실제 웹 서비스와 Claude Desktop·Codex의 대화 검증, Apple Developer ID 서명·공증, 개발 도구 없는 Mac, 뮤지션 5명 시험이 남았다.

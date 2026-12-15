@@ -14,8 +14,11 @@ from strings_review import review
 from studio import audio_io
 
 
-def _inputs(manifest):
-    spec = json.loads(manifest.read_bytes())
+def _inputs(manifest, *, expected_hash=None):
+    raw = manifest.read_bytes()
+    if expected_hash and hashlib.sha256(raw).hexdigest() != expected_hash:
+        raise ValueError("Settings changed. Check them again.")
+    spec = json.loads(raw)
     instrument = spec["instrument"]
     if instrument not in ("guitar", "bass") or spec.get("same_performance") is not True:
         raise ValueError("Confirm one guitar or bass performance. Separate doubles.")
@@ -171,14 +174,19 @@ def _verify(paths, outputs, choices):
             raise ValueError("Output differs from the approved performance")
 
 
-def export(manifest, studio, snapshot, dest):
+def export(manifest, studio, snapshot, dest, *, expected=None):
     _fresh(dest)
     pinned = {p: sha(p) for p in (manifest, snapshot)}
-    spec, paths, source_hashes = _inputs(manifest)
+    if expected is not None and pinned != expected:
+        raise ValueError("Settings or decisions changed. Check them again.")
+    spec, paths, source_hashes = _inputs(manifest, expected_hash=pinned[manifest])
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         fresh = Path(tmp) / "review"
         review(spec, fresh, spec["instrument"], fingerprint=dry_hash)
-        state = json.loads(snapshot.read_bytes())
+        raw = snapshot.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != pinned[snapshot]:
+            raise ValueError("Approvals changed. Check them again.")
+        state = json.loads(raw)
         choices, edits = _choices(spec, studio, fresh, state)
         anchor = audio_io.info(paths[0])
         plan = {"rate": anchor.samplerate, "frames": anchor.frames, "edits": edits}

@@ -8,7 +8,12 @@ import {
 } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+const AlertDialog = lazy(() =>
+  import("@astryxdesign/core/AlertDialog").then((m) => ({
+    default: m.AlertDialog,
+  })),
+);
+const StringsExport = lazy(() => import("./StringsExport"));
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Group, Status, Completion, ProjectNav } from "./Workspace";
@@ -104,6 +109,7 @@ function uid() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4))).join("_");
 }
 export function Songs({ active, show, locale, t }: Props) {
+  const [strings, setStrings] = useState(false);
   const [items, remember] = useState(recent);
   const [folder, setFolder] = useState("");
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -461,6 +467,32 @@ export function Songs({ active, show, locale, t }: Props) {
         <iframe src={listening} title={project?.name} />
       </div>
     );
+  if (strings)
+    return (
+      <div className="workspace">
+        <div className="session-head">
+          {btn(t("‹ 곡 목록", "‹ Sessions"), () => {
+            clear();
+            setStrings(false);
+            show(false);
+          })}
+          <div className="session-name">
+            <h1>{t("기타·베이스 내보내기", "Export guitar or bass")}</h1>
+          </div>
+          <Status flag label={t("실험 기능", "Experimental")} />
+        </div>
+        {msg}
+        <Suspense
+          fallback={
+            <ProgressBar label={t("화면 준비 중", "Loading")} isIndeterminate />
+          }
+        >
+          <div inert={!!busy}>
+            <StringsExport {...{ t, run, api, pick, btn }} />
+          </div>
+        </Suspense>
+      </div>
+    );
   if (!active)
     return (
       <div className="workspace">
@@ -474,16 +506,23 @@ export function Songs({ active, show, locale, t }: Props) {
               )}
             </p>
           </div>
-          <Button
-            label={t("녹음 또는 작업 열기", "Open recording or project")}
-            variant="primary"
-            icon={<FolderOpen />}
-            size="lg"
-            isDisabled={!!busy}
-            clickAction={() => {
-              void browse();
-            }}
-          />
+          <div className="cluster">
+            {btn(t("기타·베이스 출력", "Guitar / bass export"), () => {
+              clear();
+              setStrings(true);
+              show(true);
+            })}
+            <Button
+              label={t("녹음 또는 작업 열기", "Open recording or project")}
+              variant="primary"
+              icon={<FolderOpen />}
+              size="lg"
+              isDisabled={!!busy}
+              clickAction={() => {
+                void browse();
+              }}
+            />
+          </div>
         </div>
         {msg}
         {items.length > 0 && (
@@ -910,25 +949,27 @@ export function Songs({ active, show, locale, t }: Props) {
                         !storage.reclaimable_bytes,
                       )}
                     </div>
-                    <AlertDialog
-                      isOpen={cleaning}
-                      onOpenChange={confirmClean}
-                      title={t(
-                        "분석 캐시를 비울까요?",
-                        "Clear analysis cache?",
-                      )}
-                      description={t(
-                        "다른 곡을 포함해 다음 분석이 더 오래 걸릴 수 있어요.",
-                        "The next analysis may take longer for all sessions.",
-                      )}
-                      actionLabel={t("비우기", "Clear")}
-                      cancelLabel={t("취소", "Cancel")}
-                      actionVariant="destructive"
-                      onAction={() => {
-                        confirmClean(false);
-                        void stored("clean");
-                      }}
-                    />
+                    {cleaning && (
+                      <AlertDialog
+                        isOpen={cleaning}
+                        onOpenChange={confirmClean}
+                        title={t(
+                          "분석 캐시를 비울까요?",
+                          "Clear analysis cache?",
+                        )}
+                        description={t(
+                          "다른 곡을 포함해 다음 분석이 더 오래 걸릴 수 있어요.",
+                          "The next analysis may take longer for all sessions.",
+                        )}
+                        actionLabel={t("비우기", "Clear")}
+                        cancelLabel={t("취소", "Cancel")}
+                        actionVariant="destructive"
+                        onAction={() => {
+                          confirmClean(false);
+                          void stored("clean");
+                        }}
+                      />
+                    )}
                   </Group>
                 ))}
               {tab === "export" && (
