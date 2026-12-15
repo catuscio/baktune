@@ -1,0 +1,479 @@
+import type { ReactNode } from "react";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Heading } from "@astryxdesign/core/Heading";
+import { NumberInput } from "@astryxdesign/core/NumberInput";
+import { Selector } from "@astryxdesign/core/Selector";
+import "./forms.css";
+
+type Obj = Record<string, any>;
+type Track = {
+  name: string;
+  id: string;
+  role: string;
+  rate: number;
+  channels: number;
+  format: string;
+  eligible: boolean;
+  status?: string;
+  error?: string;
+};
+type Section = {
+  first: number;
+  last: number;
+  bar: number;
+  beat: number;
+  ms: number;
+};
+type Common = {
+  t: (ko: string, en: string) => string;
+  btn: (
+    text: string,
+    fn: () => unknown,
+    primary?: boolean,
+    disabled?: boolean,
+  ) => ReactNode;
+};
+type Existing = Common & {
+  project: Obj;
+  run: (message: string, fn: (job: string) => Promise<void>) => Promise<void>;
+  api: (action: string, args: Obj) => Promise<Obj>;
+};
+type ImportProps = Common & {
+  bpm: number;
+  setBpm: (v: number) => void;
+  reference: string;
+  setRef: (v: string) => void;
+  embed: boolean;
+  setEmbed: (v: boolean) => void;
+  tracks: Track[];
+  setTracks: (v: Track[]) => void;
+  mics: string[];
+  setMics: (v: string[]) => void;
+  roles: Record<string, string>;
+  create: () => unknown;
+};
+const isReference = (role: string) => ["lead", "rhythm", "bass"].includes(role);
+const isMic = (role: string) =>
+  !isReference(role) && role !== "skip" && role !== "vocal";
+const english: Record<string, string> = {
+  kick: "Kick",
+  snare: "Snare",
+  bottom: "Snare bottom",
+  hat: "Hi-hat",
+  tom: "Tom",
+  oh: "Overhead",
+  bass: "Bass",
+  rhythm: "Rhythm guitar",
+  lead: "Lead guitar",
+  vocal: "Vocals",
+  other: "Other",
+  skip: "Exclude",
+};
+
+export function ImportTracks({
+  t,
+  bpm,
+  setBpm,
+  reference,
+  setRef,
+  embed,
+  setEmbed,
+  tracks,
+  setTracks,
+  mics,
+  setMics,
+  roles,
+  btn,
+  create,
+}: ImportProps) {
+  const roleOptions = Object.entries(roles).map(([value, name]) => ({
+    value,
+    label: t(name, english[value] || value),
+  }));
+  const references = tracks
+    .filter((x) => isReference(x.role))
+    .map((x) => ({ value: x.id, label: x.name }));
+  function changeRole(x: Track, role: string) {
+    setTracks(tracks.map((y) => (y.id === x.id ? { ...y, role } : y)));
+    if (!isMic(role)) setMics(mics.filter((id) => id !== x.id));
+    if (!isReference(role) && x.id === reference) setRef("");
+  }
+  const count = t(
+    `드럼 마이크 ${mics.length}개 선택`,
+    `${mics.length} drum mics selected`,
+  );
+  return (
+    <div className="session-form">
+      <div className="sf-settings">
+        <NumberInput
+          label={t("템포 (BPM)", "Tempo (BPM)")}
+          value={bpm}
+          min={30}
+          max={300}
+          isWheelEnabled={false}
+          onChange={setBpm}
+          width="100%"
+        />
+        <Selector
+          label={t("타이밍 기준", "Timing reference")}
+          options={[
+            { value: "grid", label: t("박자 눈금", "Beat grid") },
+            ...references,
+          ]}
+          value={reference || "grid"}
+          onChange={(v) => setRef(v === "grid" ? "" : v)}
+          width="100%"
+        />
+        <CheckboxInput
+          label={t("원본도 프로젝트에 복사", "Copy sources into project")}
+          value={embed}
+          onChange={setEmbed}
+        />
+      </div>
+      <div className="sf-title">
+        <Heading level={4} accessibilityLevel={3}>
+          {t("드럼 마이크 묶기", "Group drum microphones")}
+        </Heading>
+        <span role="status">{count}</span>
+      </div>
+      <p>
+        {t(
+          "같은 연주를 녹음한 모노 24비트 드럼 마이크 2~32개만 선택하세요. 반주는 체크하지 않아도 들려요.",
+          "Select 2–32 mono 24-bit drum mics from one take. Leave backing tracks unchecked.",
+        )}
+      </p>
+      <div className="sf-tracks">
+        {tracks.map((x) => {
+          const checked = mics.includes(x.id);
+          const mic = isMic(x.role);
+          const incompatible = mic && !x.eligible;
+          return (
+            <div
+              key={x.id}
+              className="track sf-track"
+              data-picked={checked || undefined}
+            >
+              <div className="sf-name">
+                <CheckboxInput
+                  label={x.name}
+                  value={checked}
+                  isDisabled={
+                    !mic || !x.eligible || (!checked && mics.length >= 32)
+                  }
+                  onChange={(v) =>
+                    setMics(
+                      v ? [...mics, x.id] : mics.filter((id) => x.id !== id),
+                    )
+                  }
+                />
+              </div>
+              <span
+                className="sf-file"
+                data-issue={!!x.error || incompatible || undefined}
+              >
+                {x.error
+                  ? t("WAV를 다시 내보내세요", "Re-export this WAV")
+                  : incompatible
+                    ? t("모노 PCM24 필요", "Requires mono PCM24")
+                    : `${x.format.replace("_", " ")} · ${x.rate / 1000} kHz · ${x.channels === 1 ? t("모노", "Mono") : x.channels === 2 ? t("스테레오", "Stereo") : x.channels + "ch"}`}
+              </span>
+              <Selector
+                label={t(x.name + " 역할", "Role for " + x.name)}
+                isLabelHidden
+                value={x.role}
+                options={roleOptions}
+                isDisabled={!!x.error}
+                onChange={(role) => changeRole(x, role)}
+                width="100%"
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div className="sf-actions sf-save">
+        <span>
+          {embed
+            ? t(
+                "원본을 복사해 함께 저장해요.",
+                "Originals will be copied into the project.",
+              )
+            : t(
+                "원본은 현재 위치에서 불러와요.",
+                "Originals stay in their current folder.",
+              )}
+        </span>
+        {btn(
+          t("작업 저장", "Save project"),
+          create,
+          true,
+          mics.length < 2 || mics.length > 32,
+        )}
+      </div>
+    </div>
+  );
+}
+
+type RelinkProps = Existing & {
+  pick: (kind: string) => Promise<string | null>;
+  load: (p: Obj) => Promise<void>;
+};
+export function RelinkTracks({
+  t,
+  project,
+  btn,
+  run,
+  pick,
+  load,
+  api,
+}: RelinkProps) {
+  const missing: Track[] = project.tracks.filter(
+    (x: Track) => x.status !== "ok",
+  );
+  return (
+    <div className="session-form">
+      <Heading level={4} accessibilityLevel={3}>
+        {t("원본 다시 연결", "Reconnect sources")}
+      </Heading>
+      <p>
+        {t(
+          "기존 선택은 그대로 보관돼요. 처음 불러온 파일과 내용이 같아야 다시 연결할 수 있어요.",
+          "Your choices are preserved. Locate files with the same content as the originals.",
+        )}
+      </p>
+      {missing.map((x) => (
+        <div key={x.id} className="sf-item">
+          <strong>{x.name}</strong>
+          <span data-issue>
+            {x.status === "changed"
+              ? t("내용이 달라요", "Content changed")
+              : t("파일을 찾을 수 없어요", "Missing file")}
+          </span>
+          <div role="group" aria-label={x.name}>
+            {btn(t("원본 위치 찾기", "Locate original"), () =>
+              run(t("원본 대조 중", "Matching original"), async () => {
+                const file = await pick("wav");
+                if (file)
+                  await load(
+                    await api("relink", {
+                      project: project.project,
+                      id: x.id,
+                      path: file,
+                      revision: project.revision,
+                    }),
+                  );
+              }),
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type CompareProps = Existing & {
+  review?: Obj;
+  setReview: (v: Obj) => void;
+  openTake: (review: Obj, n: number) => unknown;
+  chart: string;
+  rows: Section[];
+  setRows: (v: Section[]) => void;
+  defaults: Section;
+  compare: () => unknown;
+};
+export function ComparePanel({
+  t,
+  project,
+  review,
+  setReview,
+  btn,
+  run,
+  api,
+  openTake,
+  chart,
+  rows,
+  setRows,
+  defaults,
+  compare,
+}: CompareProps) {
+  const saved = Object.entries<Obj | null>(review?.saved ?? {});
+  const done = saved.filter(([, r]) => r?.approved && !r.flag).length;
+  const fields: [keyof Section, string][] = [
+    ["first", t("첫 마디", "Start bar")],
+    ["last", t("끝 마디", "End bar")],
+    ["bar", t("대상 마디", "Hit bar")],
+    ["beat", t("박", "Beat")],
+    ["ms", t("이동 (ms)", "Shift (ms)")],
+  ];
+  function issue(row: Section, i: number) {
+    if (row.first > row.last || row.bar < row.first || row.bar > row.last)
+      return t(
+        "대상 마디가 구간 안에 있어야 해요.",
+        "The hit must fall within the range.",
+      );
+    if (i > 0 && rows[i - 1].last >= row.first)
+      return t(
+        "앞 구간이 끝난 다음 마디부터 지정하세요.",
+        "Start after the previous range ends.",
+      );
+    if (((row.last - row.first + 1) * 240) / project.bpm > 20)
+      return t(
+        "구간을 20초 이내로 줄여 주세요.",
+        "Shorten this range to 20 seconds.",
+      );
+    if (row.beat < 1 || row.beat >= 5)
+      return t(
+        "박은 1 이상 5 미만으로 입력하세요.",
+        "Enter a beat from 1 up to but excluding 5.",
+      );
+    if (!row.ms || Math.abs(row.ms) > 50)
+      return t(
+        "이동량은 0을 제외한 ±50ms 이내로 입력하세요.",
+        "Choose a nonzero shift within ±50 ms.",
+      );
+    return "";
+  }
+  const errors = rows.map(issue);
+  return (
+    <div className="session-form">
+      {review && (
+        <div className="panel sf-panel">
+          <div className="sf-actions">
+            <Heading level={4} accessibilityLevel={3}>
+              {t(
+                `선택 완료 ${done} / ${saved.length}`,
+                `${done} of ${saved.length} chosen`,
+              )}
+            </Heading>
+            {btn(
+              t("이어서 듣기", "Resume"),
+              () => openTake(review, review.last),
+              true,
+            )}
+            <Selector
+              label={t("비교 버전", "Comparison version")}
+              isLabelHidden
+              width={144}
+              value={review.review}
+              options={project.versions.map((v: string, i: number) => ({
+                value: v,
+                label: t(`버전 ${i + 1}`, `Version ${i + 1}`),
+              }))}
+              onChange={(v) =>
+                void run(t("버전 확인 중", "Opening version"), async () =>
+                  setReview(
+                    await api("song_open", {
+                      project: project.project,
+                      review: v,
+                    }),
+                  ),
+                )
+              }
+            />
+          </div>
+          {saved.map(([i, r]) => {
+            const range = t(
+              review.player.ranges[+i - 1] + "마디",
+              "Bars " + review.player.ranges[+i - 1],
+            );
+            return (
+              <div className="sf-item" key={i}>
+                <strong>{range}</strong>
+                <span
+                  data-choice={
+                    r?.flag ? "revisit" : r?.approved ? "chosen" : "pending"
+                  }
+                >
+                  {r?.flag
+                    ? t("다시 듣기", "Revisit")
+                    : r?.approved
+                      ? `✓ ${r.approved}  ${review.labels?.[i]?.[r.approved] ?? ""}`
+                      : t("미선택", "Pending")}
+                </span>
+                <div role="group" aria-label={range}>
+                  {btn(t("듣기", "Listen"), () => openTake(review, +i))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <Heading level={4} accessibilityLevel={3}>
+        {t("새 비교안", "New comparison")}
+      </Heading>
+      <p>
+        {t(
+          "구간마다 한 타격을 골라 원본과 전체·절반 이동을 비교해요. 음수는 앞당기고 양수는 늦춰요.",
+          "Choose one hit per range. Compare the original, full and half shifts. Negative shifts play earlier.",
+        )}
+      </p>
+      {chart && (
+        <details>
+          <summary>
+            {t("AI가 제안한 원래 이동량", "AI proposal · original shifts")}
+          </summary>
+          <iframe
+            sandbox=""
+            referrerPolicy="no-referrer"
+            title={t("이동량 설명", "Proposed shifts")}
+            srcDoc={chart}
+          />
+        </details>
+      )}
+      {rows.map((row, i) => (
+        <div
+          className="sf-range"
+          key={i}
+          role="group"
+          aria-label={t(`구간 ${i + 1}`, `Range ${i + 1}`)}
+        >
+          <div className="sf-fields">
+            {fields.map(([k, label]) => (
+              <NumberInput
+                key={k}
+                label={label}
+                value={row[k]}
+                isIntegerOnly={k !== "beat" && k !== "ms"}
+                step={k === "beat" ? 0.25 : 1}
+                isWheelEnabled={false}
+                min={k === "ms" ? undefined : 1}
+                width="100%"
+                onChange={(value) =>
+                  setRows(
+                    rows.map((r, n) => (n === i ? { ...r, [k]: value } : r)),
+                  )
+                }
+              />
+            ))}
+            {btn(
+              t("빼기", "Remove"),
+              () => setRows(rows.filter((_, index) => index !== i)),
+              false,
+              rows.length === 1,
+            )}
+          </div>
+          {errors[i] && <p role="alert">{errors[i]}</p>}
+        </div>
+      ))}
+      <div className="sf-actions">
+        {btn(
+          t("+ 구간 추가", "+ Add range"),
+          () => {
+            const first = rows[rows.length - 1].last + 1;
+            setRows([
+              ...rows,
+              { ...defaults, first, last: first + 1, bar: first },
+            ]);
+          },
+          false,
+          rows.length >= 100,
+        )}
+        {btn(
+          t("비교본 만들기", "Prepare takes"),
+          compare,
+          true,
+          errors.some(Boolean),
+        )}
+      </div>
+    </div>
+  );
+}
