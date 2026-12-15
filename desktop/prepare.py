@@ -24,6 +24,14 @@ def prepare():
                 "<head>", "<head><script>window.bakHost=parent.bakHost;</script>", 1
             )
             (dest / f"{lang}.html").write_text(html)
+            head, body = html.split("const project=", 1)
+            _, engine = body.split(",localeStrings=", 1)
+            live = (
+                head.replace("parent.bakHost", "parent.songHost")
+                + "const project=window.bakHost.player,timing=window.bakHost.timing,localeStrings="
+                + engine
+            )
+            (dest / f"live-{lang}.html").write_text(live)
             manifest = {}
             for section in plan["sections"]:
                 part = f"{int(section):02}"

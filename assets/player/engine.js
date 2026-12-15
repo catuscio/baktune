@@ -168,7 +168,14 @@ script.onload = () =>
     script.onerror();
     console.error(err);
   });
-document.head.append(script);
+if (window.bakHost?.data) {
+  window.bakHost.data(n).then((part) => {
+    // Project files contain JSON values only. Never run a saved project's JS.
+    window.info = part.info;
+    window.audio = part.audio;
+    return init();
+  }).catch((err) => { script.onerror(); console.error(err); });
+} else document.head.append(script);
 async function init() {
   const {
     lo,

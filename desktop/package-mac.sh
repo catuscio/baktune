@@ -7,6 +7,8 @@ out=$(mktemp -d "$PWD/../desktop-preview.XXXXXXXX")
 app="$out/BakTune.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out/AppIcon.iconset"
 cp src-tauri/target/release/baktune-desktop "$app/Contents/MacOS/BakTune"
+# Ship the matching engine source, never a local project or interpreter.
+(cd .. && git ls-files -z scripts assets | tar --null -T - -cf -) | tar -xf - -C "$app/Contents/Resources"
 for size in 16 32 128 256 512; do
     for scale in 1 2; do
         suffix=''

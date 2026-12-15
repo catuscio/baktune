@@ -1,4 +1,5 @@
 mod review;
+mod worker;
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -26,22 +27,49 @@ fn probe_home() -> PathBuf {
 
 #[cfg(feature = "probe")]
 #[tauri::command]
+fn fixture() -> Option<PathBuf> {
+    std::env::var_os("BAKTUNE_SONG_PROBE").map(|_| probe_home())
+}
+#[cfg(feature = "probe")]
+#[tauri::command]
 fn report(message: String) {
     println!("PROBE {message}");
 }
 
 fn main() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().on_window_event(|window, event| {
+        if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
+            && let Some(first) = paths.first().filter(|p| p.is_dir())
+            && let Ok(path) = serde_json::to_string(first)
+            && let Some(web) = tauri::Manager::get_webview_window(window, "main")
+        {
+            let _ = web.eval(format!("window.acceptFolder?.({path})"));
+        }
+    });
     #[cfg(feature = "probe")]
     let builder = builder
-        .invoke_handler(tauri::generate_handler![load_review, choose, report])
+        .invoke_handler(tauri::generate_handler![
+            load_review,
+            choose,
+            worker::engine,
+            worker::pick,
+            worker::reveal,
+            fixture,
+            report
+        ])
         .on_page_load(|web, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 web.eval(include_str!("../../probe.js")).unwrap();
             }
         });
     #[cfg(not(feature = "probe"))]
-    let builder = builder.invoke_handler(tauri::generate_handler![load_review, choose]);
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        load_review,
+        choose,
+        worker::engine,
+        worker::pick,
+        worker::reveal
+    ]);
     builder
         .run(tauri::generate_context!())
         .expect("BakTune launch failed");

@@ -30,6 +30,8 @@ run_probe first 2
 "$py" ../scripts/delivery.py build "$h/paper-v1/plan.json" "$snapshot" "$h/export" >"$h/build.log"
 run_probe restart 5
 run_probe language 5
+export BAKTUNE_SONG_PROBE=1
+run_probe song 5
 grep -q "PROBE English OK" "$h/language.log"
 if "$py" ../scripts/delivery.py build "$h/paper-v1/plan.json" "$snapshot" "$h/blocked" >"$h/blocked.log" 2>&1; then
     exit 1

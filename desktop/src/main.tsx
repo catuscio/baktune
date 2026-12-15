@@ -1,3 +1,4 @@
+import { Songs } from "./Songs";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { create } from "zustand";
@@ -91,6 +92,7 @@ function App() {
   const [dark, setDark] = useState(
     localStorage.getItem("bak.mode") !== "light",
   );
+  const [workspace, show] = useState(false);
   const rows = [1, 2];
   const pending = rows.filter(
     (i) => !review?.saved[i]?.approved || review.saved[i]?.flag,
@@ -156,58 +158,62 @@ function App() {
               />
             </div>
           </header>
-          <h1>{t("내 작업", "My sessions")}</h1>
-          <article>
-            <div className="song">
-              <div>
-                <p>{t("예제곡", "Example")} · 120 BPM · 4/4</p>
-                <h2>Paper Lanterns</h2>
-              </div>
-              <Button
-                variant="primary"
-                size="lg"
-                label={start}
-                clickAction={() => open(review.last)}
-              />
-            </div>
-            {rows.map((i) => {
-              const r = review.saved[i];
-              return (
-                <section key={i}>
-                  <p>
-                    {i === 1 ? "1–2" : "3–4"}
-                    {t("마디", " bars")}
-                  </p>
-                  <b>{title(i)}</b>
-                  <span>
-                    {r?.flag
-                      ? t("다시 듣기", "Revisit")
-                      : r?.approved
-                        ? "✓ " + r.approved + " · " + label(i, r.approved)
-                        : t("미선택", "Pending")}
-                  </span>
+          <Songs active={workspace} show={show} locale={locale} t={t} />
+          {!workspace && (
+            <>
+              <article>
+                <div className="song">
+                  <div>
+                    <p>{t("예제곡", "Example")} · 120 BPM · 4/4</p>
+                    <h2>Paper Lanterns</h2>
+                  </div>
                   <Button
-                    label={t("비교 듣기", "Compare")}
-                    clickAction={() => open(i)}
+                    variant="primary"
+                    size="lg"
+                    label={start}
+                    clickAction={() => open(review.last)}
                   />
-                </section>
-              );
-            })}
-          </article>
-          <footer role="status">
-            {pending.length
-              ? t(
-                  "선택이 필요한 구간 " +
-                    pending.length +
-                    "개 · 선택을 마치면 출력 준비가 끝나요.",
-                  pending.length +
-                    " pending · Resolve each section before export.",
-                )
-              : t(
-                  "✓ 두 구간 선택 완료 · 출력 전 파일 검증이 필요해요.",
-                  "✓ Choices complete · Verify files before export.",
-                )}
-          </footer>
+                </div>
+                {rows.map((i) => {
+                  const r = review.saved[i];
+                  return (
+                    <section key={i}>
+                      <p>
+                        {i === 1 ? "1–2" : "3–4"}
+                        {t("마디", " bars")}
+                      </p>
+                      <b>{title(i)}</b>
+                      <span>
+                        {r?.flag
+                          ? t("다시 듣기", "Revisit")
+                          : r?.approved
+                            ? "✓ " + r.approved + " · " + label(i, r.approved)
+                            : t("미선택", "Pending")}
+                      </span>
+                      <Button
+                        label={t("비교 듣기", "Compare")}
+                        clickAction={() => open(i)}
+                      />
+                    </section>
+                  );
+                })}
+              </article>
+              <footer role="status">
+                {pending.length
+                  ? t(
+                      "선택이 필요한 구간 " +
+                        pending.length +
+                        "개 · 선택을 마치면 출력 준비가 끝나요.",
+                      pending.length +
+                        " pending · Resolve each section before export.",
+                    )
+                  : t(
+                      "✓ 두 구간 선택 완료 · 출력 전 파일 검증이 필요해요.",
+                      "✓ Choices complete · Verify files before export.",
+                    )}
+              </footer>
+            </>
+          )}
         </main>
       )}
     </Theme>

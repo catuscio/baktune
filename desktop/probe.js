@@ -5,7 +5,7 @@
   const log = (message) => invoke("report", { message: String(message) });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function until(f) {
-    for (let j = 0; j < 100; j++) {
+    for (let j = 0; j < 220; j++) {
       if (f()) return f();
       await wait(50);
     }
@@ -35,7 +35,44 @@
       document.querySelector(".actions button:last-child").click();
       return;
     }
-    document.querySelector("section button").click();
+    const home = await invoke("fixture");
+    const project = home + "/Band.baktune";
+    async function call(action, args = {}) {
+      const result = await invoke("engine", {
+        request: { action, project, ...args },
+      });
+      if (result?.error) throw Error(result.error);
+      return result;
+    }
+    if (home) {
+      const folder = home + "/paper-v1/raw";
+      const ids = (await call("scan", { folder })).tracks.map((t) => t.id);
+      const roles = Object.fromEntries(
+        ids.map((id, i) => [id, ["kick", "snare", "oh", "oh"][i]]),
+      );
+      const p = await call("create", {
+        folder,
+        bpm: 120,
+        roles,
+        microphones: ids,
+      });
+      await call("analyze");
+      if (!(await call("analyze")).cached) throw Error("cache");
+      await call("song_prepare", {
+        revision: p.revision,
+        locale: "en",
+        sections: [
+          { first: 1, last: 2, bar: 1, beat: 4, ms: -26 },
+          { first: 3, last: 4, bar: 3, beat: 3, ms: 19 },
+        ],
+      });
+      window.acceptFolder(project);
+      const resume = await until(() =>
+        document.querySelector(".panel button:not(:disabled)"),
+      );
+      await log(resume.innerText);
+      resume.click();
+    } else document.querySelector("section button").click();
     const frame = await until(() => document.querySelector("iframe"));
     const el = (q) => frame.contentDocument?.querySelector(q);
     const hit = (q) => {
@@ -57,7 +94,29 @@
     await log(
       "ready " + frame.contentWindow.location + " " + el("#ab").innerText,
     );
-    if (state.revision === 5) {
+    if (home) {
+      hit("#C");
+      hit("#done");
+      await until(() => window.songHost.read(1)?.approved === "C");
+      hit("#next");
+      await until(() => frame.contentWindow.location.search === "?2");
+      await ready();
+      hit("#A");
+      hit("#done");
+      await until(() => window.songHost.read(2)?.approved === "A");
+      const view = await call("song_open");
+      if (!view.complete) throw Error("incomplete");
+      const { review, revision } = view;
+      const out = await call("song_export", { review, revision });
+      const data = await call("song_data", {
+        review,
+        section: 1,
+        release: out.release,
+      });
+      if (!out.verified || data.player.mode !== "final" || !data.audio)
+        throw Error("delivery");
+      await log("Live C/A delivery verified");
+    } else if (state.revision === 5) {
       if (
         !el("#ab").textContent.includes("Relaxed") ||
         !el("#C").classList.contains("approved") ||
@@ -184,6 +243,8 @@
     }
     await log("DONE " + JSON.stringify((await invoke("load_review")).revision));
   } catch (e) {
-    await log("ERROR " + e + " " + e.stack);
+    await log(
+      "ERROR " + e + " " + e.stack + document.body.innerText.slice(0, 350),
+    );
   }
 })();
