@@ -1,55 +1,28 @@
-<div align="center">
-
-<img src="assets/brand/app-light.png" width="96" height="96" alt="BakTune">
-
 # BakTune
 
-**An AI agent plugin for drums, guitar and bass. Hear timing edits in the mix.**
+[한국어](README.ko.md) · [MIT License](LICENSE)
 
-[![Preview 4](https://img.shields.io/badge/preview-0.1.0%20p4-blue?style=flat-square)](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.4)
-![Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-22262B?style=flat-square&logo=apple)
-[![MCP](https://img.shields.io/badge/AI-MCP-52659B?style=flat-square)](docs/local-mcp.md)
+BakTune is an AI agent plugin for editing drum, guitar and bass timing. Compare edits in the mix and export approved takes as WAV files.
 
-[**Download for Mac**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.4/BakTune-preview-arm64.zip) · [**Installation guide**](docs/free-preview.md) · [Screenshots](screenshots/README.md) · [한국어](README.ko.md)
+![Comparing a snare edit with the original recording](screenshots/hero-en.jpg)
 
-Requires a compatible Mac client · Free preview · Not notarized by Apple.
+## Quick start
 
-[![BakTune comparing the original snare with a 13 ms shift in take C](screenshots/hero-en.jpg)](docs/free-preview.md#demo)
+Requires an Apple silicon Mac running macOS 13 or later and a local AI client. Standard web chats cannot connect directly.
 
-</div>
+1. Open [Codex](docs/free-preview.md#chatgpt), [Claude Desktop or Claude Code](docs/free-preview.md#claude) on your Mac.
+2. [Download BakTune](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.4/BakTune-preview-arm64.zip), unzip it and open **BakTune.app**. This preview is not notarized by Apple. See the [installation guide](docs/free-preview.md#install) if macOS blocks it.
+3. Select your AI client and choose **Example song → Connect example → Continue**.
+4. Restart your AI client and ask “Open the BakTune example.”
 
-## Starting from an AI chat?
+## How it works
 
-> Help me try BakTune. Which AI should I open on my Mac? Check the connection using the example song first.
+1. [Connect a folder of WAV files](docs/free-preview.md#ai) and tell your AI which passage to check.
+2. Loop the passage, compare the original with suggested edits and approve a take.
+3. Export the approved takes as separate WAV files.
 
-[Start with ChatGPT](docs/free-preview.md#chatgpt) · [Start with Claude](docs/free-preview.md#claude)
+[Drums](docs/free-preview.md#drums) · [Guitar and bass](docs/free-preview.md#strings) (fixed-tempo 4/4)
 
-BakTune runs on your Mac. A web chat can guide setup. [Continue a local Claude Code session in a browser](docs/free-preview.md#claude).
+## Your music stays yours
 
-## What does 13 ms sound like?
-
-Listen to the snare on beat four of the first bar in **Paper Lanterns**. All four drum mics move together while guitar and bass stay put.
-
-| A · Original | B · Aligned | C · Relaxed |
-| :--- | :--- | :--- |
-| 26 ms late | On the beat | 13 ms late |
-
-Loop the phrase and switch takes without losing your place. If the original feels best, approve A.
-
-## Work with the band
-
-| Instrument | Ask your assistant | In BakTune |
-| --- | --- | --- |
-| [Drums](docs/free-preview.md#drums) | “Lock the first kick of the chorus to the rhythm guitar.” | Move the mics together and export a verified ZIP of individual WAVs. |
-| [Guitar](docs/free-preview.md#strings) | “These are separate doubles. Keep the bends intact.” | Compare one note or a phrase in each performance. |
-| [Bass](docs/free-preview.md#strings) | “Check the unison hits with the kick. Keep the pickups.” | Compare against a reference and export the approved performance. |
-
-Compare, approve and export guitar and bass as PCM24 or float32 WAVs in fixed-tempo 4/4. Verify [detected notes](docs/verification.md#onset-evaluation) by ear.
-
-## Your recordings and AI
-
-Original WAVs stay on your Mac. BakTune writes edits to separate files. Connecting [Codex, Claude Desktop or Claude Code](docs/free-preview.md#ai) can share filenames and analysis results with the service. [Privacy](docs/privacy.md)
-
-## Documentation
-
-[Player](assets/player/STUDIO.md) · [Local MCP](docs/local-mcp.md) · [Development](docs/developer.md) · [Verification](docs/verification.md) · [TLA+](formal/README.md) · [Advanced audio guide in Korean](docs/advanced.ko.md)
+BakTune processes audio on your Mac and leaves the original WAV files unchanged. Your AI provider may receive filenames, analysis results and song notes. [Privacy](docs/privacy.md)
