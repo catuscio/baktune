@@ -14,13 +14,15 @@ setup() {
     /bin/bash "$res/setup.sh" "$@" >>"$home/log" 2>&1
 }
 offline=1
-if setup --engine; then exit 1; fi
+if setup --demo codex; then exit 1; fi
 test ! -e "$root/active"
 test -z "$(find "$root" -name 'runtime.*' -print -quit)"
 offline=0
-setup --engine
+if setup --engine; then exit 1; fi
+setup --demo codex
 test -x "$root/launch"
-test ! -e "$home/.codex/config.toml"
+test -f "$home/.codex/config.toml"
+test -f "$(cat "$root/active")/.player.json"
 du -sh "$root" "$home/.local/share/uv"
 offline=1
 setup --demo codex desktop claude
@@ -44,4 +46,4 @@ for config in "$home/.codex/config.toml" "$home/.claude.json" "$home/Library/App
   if grep -q baktune "$config"; then exit 1; fi
 done
 codesign --verify --deep --strict "$1"
-echo "PASS: offline failure, retry, engine, demo, three profiles, update, removal, retention, bundle integrity"
+echo "PASS: offline failure, retry, agent-only demo, three profiles, update, removal, retention, bundle integrity"

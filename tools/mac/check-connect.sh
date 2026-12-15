@@ -14,8 +14,8 @@ probe() {
   grep -q '^PASS' "$work/$2.log"
   echo "PASS $2 UI. Screenshot $(tail -1 "$work/$2.log")"
 }
-probe "$app/Contents/MacOS/Connect" arm64
-probe "$app/Contents/MacOS/Connect" arm64-en --english
+probe "$app/Contents/MacOS/BakTune" arm64
+probe "$app/Contents/MacOS/BakTune" arm64-en --english
 if [[ "${2:-}" == --intel ]]; then
   # Only the installer UI is exercised. Never bundle an ARM uv in an Intel release.
   helper="$work/Intel.app/Contents"
@@ -23,7 +23,7 @@ if [[ "${2:-}" == --intel ]]; then
   cp "$app/Contents/Info.plist" "$helper/"
   ditto "$app/Contents/Resources/UI" "$helper/Resources/UI"
   xcrun swiftc -parse-as-library -Osize -target x86_64-apple-macos13 \
-    tools/mac/{Connect,Language,UpdateCheck}.swift -o "$helper/MacOS/Connect"
-  lipo "$helper/MacOS/Connect" -verify_arch x86_64
-  probe "$helper/MacOS/Connect" x86_64
+    tools/mac/{Connect,Language,UpdateCheck}.swift -o "$helper/MacOS/BakTune"
+  lipo "$helper/MacOS/BakTune" -verify_arch x86_64
+  probe "$helper/MacOS/BakTune" x86_64
 fi

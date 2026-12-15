@@ -6,6 +6,8 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from agent_player import register_player
+
 
 def status(home: Path) -> dict[str, Any]:
     manifest = json.loads(Path(__file__).with_name("paper_v1.json").read_bytes())
@@ -61,4 +63,5 @@ def register(server: FastMCP, home: Path):
 if __name__ == "__main__":
     app = FastMCP("BakTune Demo")
     register(app, Path.home().resolve() / "Library/Application Support/BakTune")
+    register_player(app, Path.home().resolve() / "Library/Application Support/BakTune")
     app.run(transport="stdio")

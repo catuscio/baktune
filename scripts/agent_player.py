@@ -1,0 +1,70 @@
+"""Open only the paired Mac player, never an agent-supplied path or command."""
+
+import hashlib
+import json
+import os
+import subprocess
+import threading
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from mcp.server.fastmcp import FastMCP
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def register_player(server: "FastMCP", home: Path, root: Path | None = None):
+    runtime = Path(__file__).resolve().parents[1]
+    receipt = runtime / ".player.json"
+    if not receipt.is_file() or runtime.parent != home:
+        return
+
+    @server.tool()
+    def open_player() -> dict:
+        """Open the paired Mac player for this agent's recording folder or demo. Does not edit or approve."""
+        if (home / "active").read_text() != str(runtime) or (
+            home / "folder.txt"
+        ).read_text() != (str(root) if root else ""):
+            raise ValueError("Connection changed. Restart your agent.")
+        info = json.loads(receipt.read_bytes())
+        player = Path(info["player"])
+        if (
+            player.parts[-3:] != ("Contents", "MacOS", "Player")
+            or player.resolve() != player
+            or not player.is_file()
+            or digest(player) != info["sha256"]
+        ):
+            raise ValueError(
+                "Open BakTune and update the plugin after moving or replacing the app."
+            )
+        # The MCP transport owns stdio. Wait for the WebView before reporting success.
+        process = subprocess.Popen(
+            [str(player)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            cwd=home,
+            env={**os.environ, "BAKTUNE_AGENT_SCOPE": str(root) if root else "demo"},
+        )
+        assert process.stdout is not None
+        ready = threading.Event()
+
+        def watch():
+            assert process.stdout is not None
+            with process.stdout as stream:
+                for line in stream:
+                    if line.strip() == b"BAKTUNE_READY":
+                        ready.set()
+            process.wait()
+
+        threading.Thread(target=watch, daemon=True).start()
+        if not ready.wait(15):
+            raise RuntimeError(
+                "Player did not confirm startup. Check BakTune installation."
+            )
+        return {"opened": True, "mode": "folder" if root else "demo"}

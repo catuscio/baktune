@@ -62,12 +62,15 @@ function label(i: number, k: string) {
     " ms"
   );
 }
+let scope: string | null = null;
 async function load() {
+  scope = await invoke<string | null>("agent_scope");
   try {
     useScreen.setState({
       review: await invoke<Review>("load_review"),
       error: false,
     });
+    await invoke("player_ready");
   } catch {
     useScreen.setState({ error: true });
   }
@@ -174,8 +177,16 @@ function App() {
               />
             </div>
           </header>
-          <Songs active={workspace} show={show} locale={locale} t={t} />
-          {!workspace && (
+          {scope !== "demo" && (
+            <Songs
+              initialFolder={scope}
+              active={workspace}
+              show={show}
+              locale={locale}
+              t={t}
+            />
+          )}
+          {!workspace && (!scope || scope === "demo") && (
             <>
               <article className="example">
                 <div className="song">

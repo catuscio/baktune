@@ -96,7 +96,13 @@ function recent(): Recent[] {
 function uid() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4))).join("_");
 }
-export function Songs({ active, show, locale, t }: Props) {
+export function Songs({
+  active,
+  show,
+  locale,
+  t,
+  initialFolder,
+}: Props & { initialFolder: string | null }) {
   const [archive, setArchive] = useState<Obj>();
   const [strings, setStrings] = useState(false);
   const [items, remember] = useState(recent);
@@ -184,8 +190,8 @@ export function Songs({ active, show, locale, t }: Props) {
       fail(
         String(e) === "INSTALL"
           ? t(
-              "BakTune Connect에서 설치를 마친 뒤 다시 시도하세요.",
-              "Run BakTune Connect first, then retry.",
+              "BakTune에서 설치를 마친 뒤 다시 시도하세요.",
+              "Run BakTune first, then retry.",
             )
           : String(e).replace(/^Error: /, ""),
       );
@@ -233,11 +239,12 @@ export function Songs({ active, show, locale, t }: Props) {
     if (!active && !busy) void browse(p);
   });
   useEffect(() => {
+    if (initialFolder) acceptFolder(initialFolder);
     window.acceptFolder = (p) => acceptFolder(p);
     return () => {
       delete window.acceptFolder;
     };
-  }, []);
+  }, [initialFolder]);
   async function restoreArchive() {
     const group = await pick("json");
     if (!group) return;
@@ -1076,8 +1083,8 @@ export function Songs({ active, show, locale, t }: Props) {
                       <b>{t("공유 관리", "Sharing")}</b>
                       <p>
                         {t(
-                          "변경한 선택은 다시 공유해야 해요. 녹음 폴더 접근은 Connect에서 별도로 해제하세요.",
-                          "Share again after changes. Manage recording folder access separately in Connect.",
+                          "변경한 선택은 다시 공유해야 해요. 녹음 폴더 접근은 박튠 설정에서 별도로 해제하세요.",
+                          "Share again after changes. Manage recording folder access in BakTune settings.",
                         )}
                       </p>
                     </div>

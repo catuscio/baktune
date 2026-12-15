@@ -48,8 +48,8 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
       switch result {
       case .available(let tag):
         alert.messageText = title("박튠 \(tag)을 사용할 수 있어요", "BakTune \(tag) is available")
-        alert.informativeText = title("GitHub에서 두 앱을 받고 새 Connect에서 업데이트를 선택하세요.",
-          "Download both apps from GitHub and select Update in the new Connect.")
+        alert.informativeText = title("GitHub에서 박튠을 받고 새 버전에서 업데이트를 선택하세요.",
+          "Download BakTune from GitHub and choose Update in the new version.")
         alert.addButton(withTitle: title("나중에", "Later"))
         alert.addButton(withTitle: title("배포 페이지 열기", "Open release page"))
         if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.open(UpdateCheck.releases) }
@@ -83,7 +83,7 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
     window = NSWindow(
       contentRect: frame, styleMask: [.titled, .closable, .resizable, .miniaturizable],
       backing: .buffered, defer: false)
-    window.title = "BakTune Connect"
+    window.title = "BakTune"
     window.contentMinSize = NSSize(width: 820, height: 620)
     window.isReleasedWhenClosed = false
     browser = WKWebView(frame: frame, configuration: config)
@@ -91,7 +91,7 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
     window.contentView = browser
     window.center()
     let menu = NSMenu()
-    let item = menu.addItem(withTitle: "BakTune Connect", action: nil, keyEquivalent: "")
+    let item = menu.addItem(withTitle: "BakTune", action: nil, keyEquivalent: "")
     let file = NSMenu()
     let checkItem = file.addItem(withTitle: title("업데이트 확인…", "Check for Updates…"),
       action: #selector(checkNow), keyEquivalent: "")
@@ -102,7 +102,7 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
     autoItem.state = !probe && preferences.bool(forKey: weekly) ? .on : .off
     file.addItem(.separator())
     file.addItem(
-      withTitle: "Quit BakTune Connect", action: #selector(NSApplication.terminate(_:)),
+      withTitle: "Quit BakTune", action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q")
     menu.setSubmenu(file, for: item)
     NSApp.mainMenu = menu
@@ -140,27 +140,27 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
       const wait = () => new Promise(r=>setTimeout(r,150));
       await wait();
       if ("\(language)" === "en") {
-        if(document.documentElement.lang !== "en" || !document.body.innerText.includes("Set up BakTune"))
+        if(document.documentElement.lang !== "en" || !document.body.innerText.includes("BakTune agent plugin"))
           throw Error("English setup");
         document.querySelectorAll("header button")[1].click();
         await wait();
       }
-      if(document.querySelectorAll("input[type=radio]").length !== 5 ||
+      if(document.querySelectorAll("input[type=radio]").length !== 4 ||
          document.querySelectorAll("input[type=checkbox]").length !== 3 ||
-         !document.body.innerText.includes("박튠 설정")) throw Error("Korean setup");
+         !document.body.innerText.includes("박튠 에이전트 플러그인")) throw Error("Korean setup");
       const theme = document.documentElement.dataset.theme;
       document.querySelector("header button").click();
       document.querySelectorAll("header button")[1].click();
       document.querySelector("input[type=checkbox]").click();
       await wait();
       if (theme === document.documentElement.dataset.theme ||
-          !document.body.innerText.includes("Set up BakTune") ||
+          !document.body.innerText.includes("BakTune agent plugin") ||
           document.querySelector("footer button").disabled ||
           document.body.scrollWidth>innerWidth) throw Error("Theme or controls");
       document.querySelector("footer button").click();
       await wait();
       if(!document.body.innerText.includes("Retry")) throw Error("Retry");
-      document.querySelectorAll("input[type=radio]")[4].click();
+      document.querySelectorAll("input[type=radio]")[3].click();
       await wait();
       if(!document.body.innerText.includes("Review removal")) throw Error("Removal");
       document.querySelector("input[type=radio]").click();
@@ -235,7 +235,7 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
       reply([:], nil)
       return
     }
-    guard !working, ["folder", "demo", "engine", "update", "remove"].contains(action),
+    guard !working, ["folder", "demo", "update", "remove"].contains(action),
       clients.allSatisfy({ ["desktop", "claude", "codex"].contains($0) }),
       clients.isEmpty == !["folder", "demo"].contains(action)
     else {
@@ -274,7 +274,7 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
         "녹음, 비교본, 설정 백업과 수정한 스킬은 남아요.",
         "Recordings, comparisons, settings backups and modified skills are kept.")
     default:
-      alert.messageText = t("이 버전의 오디오 엔진을 설치할까요?", "Install this version of the audio engine?")
+      alert.messageText = t("플러그인을 이 버전으로 업데이트할까요?", "Update the plugin to this version?")
     }
     if !clients.isEmpty {
       let labels = ["desktop": "Claude Desktop", "codex": "Codex", "claude": "Claude Code"]

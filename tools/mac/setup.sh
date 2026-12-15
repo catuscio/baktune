@@ -10,14 +10,8 @@ if [[ "$1" = --remove ]]; then
 fi
 if [[ "$1" = --update && ! -f "$root/active" ]]; then echo "먼저 박튠을 설치하세요." >&2; exit 1; fi
 if [[ "$1" = --engine ]]; then
-  if [[ -f "$root/active" ]]; then
-    set -- --update
-  elif [[ -e "$root/folder.txt" ]]; then
-    echo "이전 설치의 녹음 폴더를 확인하세요. 설치 또는 녹음 폴더 변경을 선택해 주세요." >&2
-    exit 1
-  else
-    set -- --demo
-  fi
+  echo "Choose an agent to install BakTune." >&2
+  exit 1
 fi
 mkdir -p "$root"
 release=$(mktemp -d "$root/runtime.XXXXXXXX")
@@ -38,5 +32,13 @@ export UV_PROJECT_ENVIRONMENT="$release/.venv"
 "$resources/uv" sync --no-config --prerelease disallow --locked --no-dev --extra mcp --managed-python --python 3.12
 check_cancel
 .venv/bin/python -Es tools/mac/probe.py
+.venv/bin/python -EsB - "$resources/../MacOS/Player" <<'PYTHON'
+import hashlib, json, sys
+from pathlib import Path
+player = Path(sys.argv[1]).resolve(strict=True)
+with player.open("rb") as stream:
+    checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+Path(".player.json").write_text(json.dumps({"player": str(player), "sha256": checksum}))
+PYTHON
 check_cancel
 .venv/bin/python -Es tools/connect.py "$@"

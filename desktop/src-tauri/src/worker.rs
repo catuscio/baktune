@@ -57,7 +57,7 @@ fn paths() -> io::Result<(PathBuf, PathBuf)> {
         let root = std::env::current_exe()?
             .parent()
             .unwrap()
-            .join("../Resources");
+            .join("../Resources/source");
         Ok((
             runtime.join(".venv/bin/python"),
             root.join("scripts/desktop_worker.py"),

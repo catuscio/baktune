@@ -62,9 +62,9 @@ def exchange(req, home=HOME):
         lang = preferences(summary)
         if not bound:
             raise ValueError(
-                "BakTune Connect에서 녹음 폴더를 연결한 뒤 다시 시도하세요."
+                "BakTune에서 녹음 폴더를 연결한 뒤 다시 시도하세요."
                 if lang["locale"] == "ko"
-                else "Connect your recording folder in BakTune Connect first."
+                else "Connect your recording folder in BakTune first."
             )
         atom(shared, {"scope": bound, "data": {**summary, **lang}})
     elif action == "unshare":

@@ -46,7 +46,24 @@ fn report(message: String) {
     println!("PROBE {message}");
 }
 
+#[tauri::command]
+fn agent_scope() -> Option<String> {
+    std::env::var("BAKTUNE_AGENT_SCOPE").ok()
+}
+
+#[tauri::command]
+fn player_ready() {
+    if agent_scope().is_some() {
+        println!("BAKTUNE_READY");
+    }
+}
+
 fn main() {
+    #[cfg(all(target_os = "macos", not(feature = "probe")))]
+    if agent_scope().is_none() {
+        eprintln!("Ask your connected agent to open BakTune.");
+        std::process::exit(1);
+    }
     let builder = tauri::Builder::default().on_window_event(|window, event| {
         if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
             && let Some(first) = paths.first().filter(|p| p.is_dir())
@@ -59,6 +76,8 @@ fn main() {
     #[cfg(feature = "probe")]
     let builder = builder
         .invoke_handler(tauri::generate_handler![
+            agent_scope,
+            player_ready,
             load_review,
             choose,
             worker::engine,
@@ -75,6 +94,8 @@ fn main() {
         });
     #[cfg(not(feature = "probe"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        agent_scope,
+        player_ready,
         load_review,
         choose,
         worker::engine,

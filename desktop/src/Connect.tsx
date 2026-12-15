@@ -36,7 +36,7 @@ function Connect() {
     matchMedia("(prefers-color-scheme: dark)").matches,
   );
   const [en, language] = useState(() => window.bakLanguage === "en");
-  const [mode, choose] = useState("demo");
+  const [mode, choose] = useState("folder");
   const [detected, found] = useState<string[]>([]);
   const [clients, select] = useState<string[]>([]);
   const [reply, report] = useState<Reply>({});
@@ -47,20 +47,20 @@ function Connect() {
   const prompt =
     mode === "demo"
       ? t(
-          "박튠 demo_decisions로 예제에서 내가 고른 두 버전을 알려 줘.",
-          "Use demo_decisions to read both example choices.",
+          "박튠 open_player로 예제를 열어 줘. 내가 고른 뒤 demo_decisions로 확인해 줘.",
+          "Use BakTune open_player for the example, then demo_decisions after I choose.",
         )
       : t(
-          "박튠으로 녹음 목록만 확인해 줘. 아직 편집하지 마.",
-          "Use BakTune to list the WAVs. Wait before editing.",
+          "박튠으로 트랙을 확인하고 open_player로 내 곡을 열어 줘. 아직 편집하지 마.",
+          "List my WAVs with BakTune and call open_player. Wait before editing.",
         );
   const tasks = [
     [
       "demo",
-      t("예제 선택만 AI에 연결", "Share example choices"),
+      t("예제로 연결", "Connect the example"),
       t(
-        "모든 박튠 연결에서 Paper Lanterns의 선택과 다시 듣기 표시만 읽어요.",
-        "All clients can only read your Paper Lanterns choices and revisit flags.",
+        "모든 연결을 예제 전용으로 바꿔요. 에이전트가 예제를 열고 선택을 읽을 수 있어요.",
+        "All clients switch to opening the example and reading your choices only.",
       ),
     ],
     [
@@ -70,11 +70,6 @@ function Connect() {
         "모든 연결이 지정 폴더와 하위 폴더의 WAV를 분석해요. 파일명과 측정값이 AI에 전달될 수 있어요.",
         "All clients can analyze WAVs in this folder and its subfolders. Names and measurements may reach your AI provider.",
       ),
-    ],
-    [
-      "engine",
-      t("AI 없이 오디오 엔진 준비", "Set up audio without AI"),
-      t("기존 AI 설정을 유지해요.", "Keep existing client settings."),
     ],
     [
       "update",
@@ -119,7 +114,7 @@ function Connect() {
       <main>
         <header>
           <strong>
-            <Wordmark dark={dark} /> Connect
+            <Wordmark dark={dark} />
           </strong>
           <Button
             label={dark ? t("밝게", "Light") : t("어둡게", "Dark")}
@@ -135,11 +130,11 @@ function Connect() {
             }}
           />
         </header>
-        <h1>{t("박튠 설정", "Set up BakTune")}</h1>
+        <h1>{t("박튠 에이전트 플러그인", "BakTune agent plugin")}</h1>
         <p>
           {t(
-            "박튠과 연결할 AI 앱을 먼저 종료하세요. 첫 설치는 약 55MB를 내려받아요. 여유 공간은 500MB 이상을 권장해요.",
-            "Quit BakTune and your AI apps first. Allow about 55 MB for downloads and 500 MB of free space.",
+            "연결할 AI 앱과 플레이어를 먼저 종료하세요. 첫 설치는 약 55MB를 내려받아요. 여유 공간은 500MB 이상을 권장해요.",
+            "Quit the player and selected AI apps first. Allow about 55 MB for downloads and 500 MB of free space.",
           )}
         </p>
         <div className="layout">
@@ -208,7 +203,7 @@ function Connect() {
                 <strong>
                   {setup
                     ? t(
-                        "설정 저장됨 · 앱을 다시 열어 확인하세요",
+                        "설정 저장됨 · AI 앱을 다시 열고 이렇게 요청하세요",
                         "Settings saved · Reopen the client and ask",
                       )
                     : t("작업 완료", "Done")}

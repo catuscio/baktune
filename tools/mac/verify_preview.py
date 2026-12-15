@@ -1,4 +1,4 @@
-"""Verify the two-app preview and its tracked sources. Never start a bundled executable."""
+"""Verify the plugin preview and its tracked sources. Never start a bundled executable."""
 
 import hashlib
 import plistlib
@@ -47,13 +47,7 @@ def check_entries(package):
         parts = name.rstrip("/").split("/")
         require(
             parts[0] == "BakTune"
-            and (
-                name == "BakTune/"
-                or (
-                    len(parts) >= 2
-                    and parts[1] in {"BakTune.app", "BakTune Connect.app"}
-                )
-            )
+            and (name == "BakTune/" or (len(parts) >= 2 and parts[1] == "BakTune.app"))
             and not {"..", ".", ""}.intersection(parts)
             and "\\" not in name
             and name.casefold() not in seen
@@ -94,32 +88,33 @@ def verify(folder):
     with tempfile.TemporaryDirectory() as temp:
         output("ditto", "-x", "-k", archive, temp)
         root = Path(temp) / "BakTune"
-        for suffix, exe, identity in [
-            ("", "BakTune", "com.catuscio.baktune"),
-            (" Connect", "Connect", "com.catuscio.baktune.connect"),
-        ]:
-            app = root / f"BakTune{suffix}.app"
-            contents = app / "Contents"
-            info = plistlib.loads((contents / "Info.plist").read_bytes())
-            require(
-                info["CFBundleIdentifier"] == identity
-                and info["CFBundleExecutable"] == exe,
-                "Wrong preview application",
-            )
-            if not suffix:
-                require(info.get("BakTuneSourceCommit") == sha, "Stale preview")
-            output("lipo", contents / "MacOS" / exe, "-verify_arch", "arm64")
-            output("codesign", "--verify", "--deep", "--strict", app)
-            require(
-                "Signature=adhoc" in output("codesign", "-dv", app),
-                "Expected ad hoc preview",
-            )
-            require(
-                (contents / "Resources/AppIcon.icns").read_bytes()
-                == (ROOT / "assets/brand/app-light.icns").read_bytes(),
-                "Wrong app icon",
-            )
-        helper = root / "BakTune Connect.app/Contents/Resources"
+        app = root / "BakTune.app"
+        exe = "BakTune"
+        identity = "com.catuscio.baktune"
+        output("lipo", app / "Contents/MacOS/Player", "-verify_arch", "arm64")
+        require(
+            (app / "Contents/Resources/UI/connect.html").is_file(), "Missing plugin UI"
+        )
+        contents = app / "Contents"
+        info = plistlib.loads((contents / "Info.plist").read_bytes())
+        require(
+            info["CFBundleIdentifier"] == identity
+            and info["CFBundleExecutable"] == exe,
+            "Wrong preview application",
+        )
+        require(info.get("BakTuneSourceCommit") == sha, "Stale preview")
+        output("lipo", contents / "MacOS" / exe, "-verify_arch", "arm64")
+        output("codesign", "--verify", "--deep", "--strict", app)
+        require(
+            "Signature=adhoc" in output("codesign", "-dv", app),
+            "Expected ad hoc preview",
+        )
+        require(
+            (contents / "Resources/AppIcon.icns").read_bytes()
+            == (ROOT / "assets/brand/app-light.icns").read_bytes(),
+            "Wrong app icon",
+        )
+        helper = root / "BakTune.app/Contents/Resources"
         output("lipo", helper / "uv", "-verify_arch", "arm64")
         source = helper / "source"
         paths = set(
@@ -154,13 +149,6 @@ def verify(folder):
             require(
                 (source / rel).read_bytes() == (ROOT / rel).read_bytes(),
                 "Packaged source mismatch",
-            )
-        for name in ["scripts", "assets"]:
-            output(
-                "diff",
-                "-qr",
-                root / "BakTune.app/Contents/Resources" / name,
-                source / name,
             )
     print(f"PASS {ZIP} {digest} · ad hoc preview only · {sha}")
 

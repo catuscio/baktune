@@ -44,7 +44,7 @@ def validate(folder, temp, sha, version, team):
             require(
                 name not in seen
                 and re.fullmatch(
-                    r"BakTune/(?:\._BakTune(?: Connect)?\.app|BakTune(?: Connect)?\.app/.*)?",
+                    r"BakTune/(?:\._BakTune\.app|BakTune\.app/.*)?",
                     name,
                 ),
                 "Unexpected ZIP entry",
@@ -72,35 +72,31 @@ def validate(folder, temp, sha, version, team):
             )
     output("ditto", "-x", "-k", archive, temp)
     bundle = temp / "BakTune"
-    for suffix, exe, identifier in [
-        ("", "BakTune", "com.catuscio.baktune"),
-        (" Connect", "Connect", "com.catuscio.baktune.connect"),
-    ]:
-        app = bundle / f"BakTune{suffix}.app"
-        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-        require(
-            info["CFBundleIdentifier"] == identifier
-            and info["CFBundleShortVersionString"] == version
-            and info["CFBundleExecutable"] == exe,
-            "Wrong application or version",
-        )
-        if not suffix:
-            require(
-                info.get("BakTuneSourceCommit") == sha, "Missing or stale commit stamp"
-            )
-        output("lipo", app / "Contents/MacOS" / exe, "-verify_arch", "arm64")
-        output(
-            "codesign",
-            "--verify",
-            "--deep",
-            "--strict",
-            "-R",
-            f'anchor apple generic and certificate leaf[subject.OU] = "{team}" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists',
-            app,
-        )
-        output("xcrun", "stapler", "validate", app)
-        output("spctl", "--assess", "--type", "execute", app)
-    source = bundle / "BakTune Connect.app/Contents/Resources/source"
+    app = bundle / "BakTune.app"
+    identifier = "com.catuscio.baktune"
+    exe = "BakTune"
+    output("lipo", app / "Contents/MacOS/Player", "-verify_arch", "arm64")
+    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    require(
+        info["CFBundleIdentifier"] == identifier
+        and info["CFBundleShortVersionString"] == version
+        and info["CFBundleExecutable"] == exe,
+        "Wrong application or version",
+    )
+    require(info.get("BakTuneSourceCommit") == sha, "Missing or stale commit stamp")
+    output("lipo", app / "Contents/MacOS" / exe, "-verify_arch", "arm64")
+    output(
+        "codesign",
+        "--verify",
+        "--deep",
+        "--strict",
+        "-R",
+        f'anchor apple generic and certificate leaf[subject.OU] = "{team}" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists',
+        app,
+    )
+    output("xcrun", "stapler", "validate", app)
+    output("spctl", "--assess", "--type", "execute", app)
+    source = bundle / "BakTune.app/Contents/Resources/source"
     for path in source.rglob("*"):
         if path.is_file():
             rel = path.relative_to(source)
@@ -109,13 +105,6 @@ def validate(folder, temp, sha, version, team):
                 == subprocess.check_output(["git", "show", f"{sha}:{rel}"], cwd=ROOT),
                 "Source differs from commit",
             )
-    for name in ["scripts", "assets"]:
-        output(
-            "diff",
-            "-qr",
-            bundle / "BakTune.app/Contents/Resources" / name,
-            source / name,
-        )
 
 
 def main():

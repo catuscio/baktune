@@ -75,7 +75,7 @@ _EN = {
     "동일한 보정안이 있어요.": "Two edits are identical.",
     "편집 경계가 겹쳐요. 인접 구간을 하나로 합쳐 주세요.": "Edit boundaries overlap. Merge the adjacent sections.",
     "4/4박자의 1~4박을 선택하세요.": "Select beats 1–4 in 4/4.",
-    "BakTune Connect에서 녹음 폴더를 연결한 뒤 다시 시도하세요.": "Connect a recording folder in BakTune Connect and retry.",
+    "BakTune에서 녹음 폴더를 연결한 뒤 다시 시도하세요.": "Connect a recording folder in BakTune and retry.",
 }
 
 _KO = {

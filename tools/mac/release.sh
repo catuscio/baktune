@@ -1,5 +1,5 @@
 #!/bin/bash
-# Package the two apps together. No Apple submission unless explicitly requested.
+# Package one agent plugin and its internal player. No Apple submission unless explicitly requested.
 set -euo pipefail
 if [[ $# -lt 1 || $# -gt 2 || ( $# == 2 && "$2" != --notarize ) ]]; then
   echo "Usage: tools/mac/release.sh /path/to/BakTune.app [--notarize]" >&2
@@ -16,34 +16,30 @@ if [[ $# == 2 ]]; then
   security find-identity -v -p codesigning | grep -Fq "\"$BAKTUNE_SIGN_ID\""
   xcrun --find notarytool >/dev/null
 fi
-helper="$(tools/mac/build.sh | tail -1)/BakTune.app"
 out="$(mktemp -d "$PWD/../BakTune-release.XXXXXXXX")"
 bundle="$out/BakTune"
 app="$bundle/BakTune.app"
-connect="$bundle/BakTune Connect.app"
 mkdir "$bundle"
 ditto "$src" "$app"
-ditto "$helper" "$connect"
-for folder in scripts assets; do
-  diff -qr "$app/Contents/Resources/$folder" "$connect/Contents/Resources/source/$folder"
-done
+test -x "$app/Contents/MacOS/Player"
+test -f "$app/Contents/Resources/UI/connect.html"
 archive=BakTune-preview-arm64.zip
 if [[ $# == 2 ]]; then
-  for binary in "$connect/Contents/Resources/uv" "$connect" "$app"; do
+  for binary in "$app/Contents/Resources/uv" "$app/Contents/MacOS/Player" "$app"; do
     codesign --force --options runtime --timestamp --sign "$BAKTUNE_SIGN_ID" "$binary"
   done
   ditto -c -k --keepParent "$bundle" "$out/submission.zip"
   xcrun notarytool submit "$out/submission.zip" --keychain-profile "$BAKTUNE_NOTARY_PROFILE" \
     --wait --output-format json > "$out/submission.json"
   test "$(plutil -extract status raw "$out/submission.json")" = Accepted
-  for target in "$app" "$connect"; do
+  for target in "$app"; do
     xcrun stapler staple "$target"
     xcrun stapler validate "$target"
     spctl --assess --type execute "$target"
   done
   archive=BakTune-arm64.zip
 fi
-for target in "$app" "$connect"; do
+for target in "$app"; do
   codesign --verify --deep --strict "$target"
 done
 cd "$out"

@@ -47,6 +47,12 @@ def prepare():
                 "<head><script>document.documentElement.dataset.theme=parent.document.documentElement.dataset.theme;window.bakHost=parent.bakHost;</script>",
                 1,
             )
+            # The audio payload is shared across locales. Localize its demo loop label.
+            if lang == "en":
+                html = html.replace(
+                    'spec.label + " · "',
+                    '(spec.label === "타격" ? "Focus" : spec.label) + " · "',
+                )
             (dest / f"{lang}.html").write_text(html)
             head, body = html.split("const project=", 1)
             _, engine = body.split(",localeStrings=", 1)
