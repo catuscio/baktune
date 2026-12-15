@@ -51,7 +51,12 @@ def desktop_strings(req):
     # Only inspect names and approval flags here. The musician sees all
     # referenced audio paths before permitting the worker to read any WAVs.
     _path(studio / "index.html")
-    _path(studio / "analysis.json")
+    analysis_path = _path(studio / "analysis.json")
+    analysis = (
+        _json(analysis_path)[0]
+        if analysis_path.stat().st_size <= 4 * 1024 * 1024
+        else None
+    )
     tracks = []
     backing = []
     choices = []
@@ -78,7 +83,20 @@ def desktop_strings(req):
             raise ValueError(f"Resolve section {i} before exporting.")
         if type(row["first"]) is not int or type(row["last"]) is not int:
             raise ValueError("Check the bar range.")
-        choices.append({"first": row["first"], "last": row["last"], "code": code})
+        checks = (
+            analysis[i - 1]["variants"].get(code, {}).get("audit", [])
+            if analysis is not None
+            else []
+        )
+        choices.append(
+            {
+                "first": row["first"],
+                "last": row["last"],
+                "code": code,
+                "review": code != "A"
+                and (analysis is None or any(a["review"] for a in checks)),
+            }
+        )
     if any(
         not isinstance(path, str) or not Path(path).is_absolute()
         for path in [*tracks, *backing]

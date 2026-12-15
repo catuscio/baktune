@@ -126,16 +126,19 @@ def _choices(spec, studio, fresh, state):
         start = report["start"]
         if code != "A":
             variant = report["variants"][code]
-            if any(a["review"] for a in variant["audit"]):
-                raise ValueError(
-                    f"Unsafe join in section {i}. Revise the edit or choose A."
-                )
             edits.extend([[start + j, *args] for j, *args in variant["edits"]])
         choices.append(
             {
                 "start": start,
                 "end": start + report["frames"],
                 "version": code,
+                "reviewJoins": [
+                    j
+                    for j, a in enumerate(
+                        report["variants"].get(code, {}).get("audit", []), 1
+                    )
+                    if a["review"]
+                ],
                 "sha256": digest,
                 "drySha256": saved["drySha256"],
             }

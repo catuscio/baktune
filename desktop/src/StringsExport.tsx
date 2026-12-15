@@ -21,7 +21,7 @@ type Summary = {
   instrument: "guitar" | "bass";
   tracks: string[];
   backing: string[];
-  choices: { first: number; last: number; code: string }[];
+  choices: { first: number; last: number; code: string; review: boolean }[];
   hashes: string[];
 };
 
@@ -41,13 +41,6 @@ export default function StringsExport({ t, run, api, pick, btn }: Props) {
     } catch (error) {
       if (String(error) === "INSTALL") throw error;
       const reason = String(error).replace(/^Error: /, "");
-      if (reason.includes("Unsafe join"))
-        throw Error(
-          t(
-            "연결이 어색할 수 있어 출력을 중단했어요. 편집을 조정하거나 원본을 선택하세요.",
-            reason,
-          ),
-        );
       if (reason.includes("Resolve section"))
         throw Error(
           t(
@@ -187,7 +180,14 @@ export default function StringsExport({ t, run, api, pick, btn }: Props) {
                 {summary.choices
                   .map(
                     (c) =>
-                      c.first + "–" + c.last + t("마디 ", " bars ") + c.code,
+                      c.first +
+                      "–" +
+                      c.last +
+                      t("마디 ", " bars ") +
+                      c.code +
+                      (c.review
+                        ? t(" ⚠ 접합부 청취 권장", " ⚠ Check joins")
+                        : ""),
                   )
                   .join(" · ")}
               </p>

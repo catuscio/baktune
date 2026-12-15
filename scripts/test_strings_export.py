@@ -99,6 +99,18 @@ class IsolatedTests(unittest.TestCase):
         self.assertTrue((self.dest / "bass-01.wav").is_file())
         self.assertFalse((self.dest / "bass-02.wav").exists())
 
+    def test_approved_join_warning_is_advisory(self):
+        self.spec["sections"][0].update(
+            protect=[],
+            variants=[
+                {"label": "wide", "transitions": [[430, 515, 76], [1100, 1300, 0]]}
+            ],
+        )
+        self.prepare()
+        self.export()
+        choice = json.loads((self.dest / "receipt.json").read_text())["choices"][0]
+        self.assertTrue(choice["reviewJoins"])
+
     def test_reject_unsafe(self):
         self.spec["same_performance"] = False
         with self.assertRaises(ValueError):
