@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "baktune-demo",
+  "version": "0.1.0",
+  "description": "Read the two selections in BakTune’s built-in Paper Lanterns example on an Apple silicon Mac."
+}
