@@ -21,13 +21,17 @@ def configure(home, folder, clients, *, remove=False):
     root = home / "Library/Application Support/BakTune"
     if root.is_symlink():
         raise ValueError("Linked BakTune support directory")
-    if not remove:
+    if not remove and folder is not None:
         folder = folder.resolve(strict=True)
-    if not remove and (
-        not folder.is_dir()
-        or folder in (home, Path("/"))
-        or root.is_relative_to(folder)
-        or folder.is_relative_to(root)
+    if (
+        not remove
+        and folder is not None
+        and (
+            not folder.is_dir()
+            or folder in (home, Path("/"))
+            or root.is_relative_to(folder)
+            or folder.is_relative_to(root)
+        )
     ):
         raise ValueError("Choose a dedicated recording folder")
     entry = {"command": str(root / "launch"), "args": []}
@@ -87,7 +91,8 @@ def configure(home, folder, clients, *, remove=False):
         if (path.read_bytes() if path.exists() else None) != old:
             raise ValueError(f"Configuration changed during setup: {path.name}")
         write(path, new)
-    skills(home, root, clients, remove, write)
+    if remove or folder is not None:
+        skills(home, root, clients, remove, write)
     if remove:
         for name in ("launch", "folder.txt", "active"):
             path = root / name
@@ -95,7 +100,7 @@ def configure(home, folder, clients, *, remove=False):
                 retire(home, path)
         retire_runtimes(home, root)
         return
-    write(root / "folder.txt", os.fsencode(folder))
+    write(root / "folder.txt", b"" if folder is None else os.fsencode(folder))
     if __name__ == "__main__":
         release = Path(__file__).resolve().parents[1]
         write(root / "active", os.fsencode(release))
@@ -109,10 +114,10 @@ if __name__ == "__main__":
 
     home = Path.home().resolve()
     if sys.argv[1] == "--update":
-        folder = Path(
-            (home / "Library/Application Support/BakTune/folder.txt").read_text()
-        )
-        configure(home, folder, [])
+        previous = (home / "Library/Application Support/BakTune/folder.txt").read_text()
+        configure(home, Path(previous) if previous else None, [])
+    elif sys.argv[1] == "--demo":
+        configure(home, None, sys.argv[2:])
     else:
         configure(
             home, Path(sys.argv[1]), sys.argv[2:], remove=sys.argv[1] == "--remove"

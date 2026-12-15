@@ -2,4 +2,7 @@
 set -eu
 root="$HOME/Library/Application Support/BakTune"
 cd "$(cat "$root/active")"
+if [[ ! -s "$root/folder.txt" ]]; then
+  exec .venv/bin/python -Es scripts/desktop_review.py
+fi
 exec .venv/bin/python -Es scripts/mcp_server.py

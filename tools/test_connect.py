@@ -73,3 +73,17 @@ class Setup(unittest.TestCase):
             )
             self.assertFalse((root / "folder.txt").exists())
             configure(home, folder, [], remove=True)
+
+    def test_demo_needs_no_recordings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            root = home / "Library/Application Support/BakTune"
+            configure(home, None, ["codex"])
+            self.assertEqual((root / "folder.txt").read_bytes(), b"")
+            self.assertFalse((home / ".agents/skills/baktune").exists())
+            song = home / "test"
+            song.mkdir()
+            configure(home, song, ["codex"])
+            self.assertEqual((root / "folder.txt").read_text(), str(song))
+            configure(home, None, ["codex"])
+            self.assertEqual((root / "folder.txt").read_bytes(), b"")
