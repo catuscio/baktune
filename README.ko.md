@@ -17,7 +17,11 @@ Apple M 시리즈 Mac용 · Connect는 macOS 13 이상 · Apple 미공증 시험
 3. **BakTune** 폴더를 왼쪽 **응용 프로그램**으로 끌어다 놓으세요.
 4. **응용 프로그램 → BakTune** 폴더를 열면 앱 두 개가 보여요. **BakTune**을 더블클릭하세요. **BakTune Connect**는 나중에 써요.
 
-**‘개발자를 확인할 수 없음’이 뜨나요?** 경고를 닫으세요. 위 링크에서 받은 앱을 신뢰한다면  → **시스템 설정 → 개인정보 보호 및 보안**에서 아래로 내려 **BakTune → 그래도 열기 → 열기**를 누르세요.
+**‘BakTune.app을 열지 않음’이 뜨면 맨 아래 완료를 누르세요.**
+
+<img src="screenshots/install/blocked.png" width="330" alt="첫 경고 아래쪽 완료">
+
+[ → 시스템 설정 → 개인정보 보호 및 보안 · 다음 화면부터 사진으로 따라 하기](docs/free-preview.ko.md#security)
 
 **악성 코드가 감지됐거나 앱이 손상됐다는 경고라면 열지 마세요.**
 

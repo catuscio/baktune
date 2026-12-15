@@ -9,9 +9,44 @@
 
 <a id="security"></a>
 
-**‘개발자를 확인할 수 없음’이 뜨나요?** 경고를 닫으세요. 위 링크에서 받은 앱을 신뢰한다면  → **시스템 설정 → 개인정보 보호 및 보안**에서 아래로 내려 **BakTune → 그래도 열기 → 열기**를 누르세요.
+## ‘BakTune.app을 열지 않음’이 뜨면
 
-**악성 코드가 감지됐거나 앱이 손상됐다는 경고라면 열지 마세요.** [다른 경고가 뜨면 Apple 안내를 확인하세요.](https://support.apple.com/ko-kr/102445)
+바로 열렸다면 [예제 듣기](#demo)로 넘어가세요.
+
+**악성 코드가 감지됐거나 앱이 손상됐다는 경고라면 열지 마세요.**
+
+**1.** 첫 경고에서 맨 아래 **완료**를 누르세요. 파란 버튼을 누르면 앱이 휴지통으로 이동해요.
+
+<img src="../screenshots/install/blocked.png" width="330" alt="첫 경고 아래쪽 완료">
+
+**2.**  → **시스템 설정 → 개인정보 보호 및 보안**을 열고 오른쪽 화면을 아래로 스크롤하세요.
+
+<img src="../screenshots/install/privacy.png" width="680" alt="왼쪽 개인정보 보호 및 보안">
+
+**3.** **보안**에서 차단된 앱이 **BakTune.app**인지 확인하세요. 위 링크에서 받은 앱을 신뢰할 때만 오른쪽 **그래도 열기**를 누르세요.
+
+<img src="../screenshots/install/security.png" width="680" alt="BakTune.app 오른쪽 그래도 열기">
+
+<details>
+<summary>‘그래도 열기’가 안 보여요</summary>
+
+BakTune을 다시 더블클릭하고 **완료**를 누른 뒤 이 화면으로 돌아오세요. 버튼은 실행을 시도한 뒤 약 1시간 동안 표시돼요. 계속 안 보이면 [Apple 안내](https://support.apple.com/ko-kr/102445)를 확인하세요.
+
+<img src="../screenshots/install/no-button.png" width="680" alt="버튼이 없는 보안 화면">
+
+<img src="../screenshots/install/help.png" width="680" alt="Mac 사용 설명서의 버튼 표시 시간">
+
+</details>
+
+**4.** 다시 물어보면 가운데 **그래도 열기**를 누르세요.
+
+<img src="../screenshots/install/confirm.png" width="330" alt="가운데 그래도 열기">
+
+**5.** **Touch ID**로 인증하거나 **암호 사용…**을 눌러 Mac 관리자 암호를 입력하세요.
+
+<img src="../screenshots/install/authenticate.png" width="330" alt="Touch ID 또는 암호 사용">
+
+BakTune Connect를 처음 열 때도 같은 경고가 뜨면 앱 이름을 확인하고 위 순서를 따라 하세요.
 
 <a id="demo"></a>
 

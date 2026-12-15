@@ -9,9 +9,44 @@
 
 <a id="security"></a>
 
-**Can’t verify the developer?** Close the alert. If you trust the download above, go to  → **System Settings → Privacy & Security**. Scroll to **BakTune**, click **Open Anyway**, then **Open**.
+## If macOS says “BakTune.app Not Opened”
 
-**Stop if macOS reports malware or damage.** [See Apple’s guide for other alerts.](https://support.apple.com/en-us/102445)
+Already open? [Play the example](#demo). Screenshots show macOS in Korean.
+
+**Stop if macOS reports malware or damage.**
+
+**1.** Click **Done** at the bottom. The blue button moves the app to the Trash.
+
+<img src="../screenshots/install/blocked.png" width="330" alt="Done below Move to Trash">
+
+**2.** Go to **Apple menu → System Settings → Privacy & Security**. Scroll down on the right.
+
+<img src="../screenshots/install/privacy.png" width="680" alt="Privacy & Security in the sidebar">
+
+**3.** Under **Security**, check the blocked app is **BakTune.app**. Only if you trust the download above, click **Open Anyway** on the right.
+
+<img src="../screenshots/install/security.png" width="680" alt="Open Anyway beside BakTune.app">
+
+<details>
+<summary>I can’t see Open Anyway</summary>
+
+Double-click BakTune again, click **Done** and return here. The button appears for about an hour after you try to open the app. If it is still missing, see [Apple Support](https://support.apple.com/en-us/102445).
+
+<img src="../screenshots/install/no-button.png" width="680" alt="Security without the button">
+
+<img src="../screenshots/install/help.png" width="680" alt="Mac help on the time limit">
+
+</details>
+
+**4.** When asked again, click **Open Anyway** in the middle.
+
+<img src="../screenshots/install/confirm.png" width="330" alt="Open Anyway in the middle">
+
+**5.** Use **Touch ID** or click **Use Password** and enter your Mac administrator password.
+
+<img src="../screenshots/install/authenticate.png" width="330" alt="Touch ID or Use Password">
+
+If Connect shows the same alert on first launch, check the app name and repeat these steps.
 
 <a id="demo"></a>
 

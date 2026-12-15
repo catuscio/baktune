@@ -17,7 +17,11 @@ Apple silicon only · Connect requires macOS 13+ · Not notarized by Apple
 3. Drag the **BakTune** folder to **Applications** in the sidebar.
 4. Open **Applications → BakTune**. You’ll see two apps. Double-click **BakTune**. Leave **BakTune Connect** for later.
 
-**Can’t verify the developer?** Close the alert. If you trust the download above, go to  → **System Settings → Privacy & Security**. Scroll to **BakTune**, click **Open Anyway**, then **Open**.
+**If macOS blocks BakTune, click Done at the bottom.**
+
+<img src="screenshots/install/blocked.png" width="330" alt="Done below Move to Trash">
+
+[Apple menu → System Settings → Privacy & Security · Follow the remaining steps with screenshots](docs/free-preview.md#security)
 
 **Stop if macOS reports malware or damage.**
 
