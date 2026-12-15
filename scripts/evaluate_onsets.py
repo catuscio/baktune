@@ -8,6 +8,7 @@ import resource
 import sys
 import tempfile
 import time
+import unicodedata
 from bisect import bisect_left
 from pathlib import Path
 
@@ -38,8 +39,13 @@ def metrics(rows, tolerance):
     predicted = sum(len(y) for _, y in rows)
     errors = [e for x, y in rows for e in pair(x, y, tolerance)]
     n = len(errors)
+    per_take = [
+        2 * len(pair(x, y, tolerance)) / (len(x) + len(y)) for x, y in rows if x or y
+    ]
     return {
         "matches": n,
+        "take_macro_f1": float(np.mean(per_take)) if per_take else None,
+        "worst_take_f1": min(per_take, default=None),
         "misses": truth - n,
         "false_positives": predicted - n,
         "precision": n / predicted if predicted else None,
@@ -93,8 +99,18 @@ def times(values, duration):
     return sorted(values)
 
 
-def validate(root, rows):
-    known = {}
+def audio_hash(path):
+    """Exclude container metadata. Read bounded blocks, including both channels."""
+    with audio_io.reader(path) as audio:
+        digest = hashlib.sha256(f"{audio.samplerate}:{audio.channels}:".encode())
+        while len(block := audio.read(65536, always_2d=True)):
+            digest.update(block.astype("<f8", copy=False).tobytes())
+        return digest.hexdigest()
+
+
+def validate(root, rows, *, known=None):
+    if known is None:
+        known = {}
     identifiers = set()
     for row in rows:
         if row["split"] not in ("dev", "test") or row["kind"] not in (
@@ -111,14 +127,16 @@ def validate(root, rows):
         if not key or key in identifiers:
             raise ValueError("Duplicate or missing track ID")
         identifiers.add(key)
-        with (root / row["wav"]).open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        digest = audio_hash(root / row["wav"])
         for field in ("song", "performer", "source", "digest"):
             value = digest if field == "digest" else row[field]
             if (
                 not isinstance(value, str)
                 or not value.strip()
-                or known.setdefault((field, value.strip().casefold()), row["split"])
+                or known.setdefault(
+                    (field, unicodedata.normalize("NFC", value.strip().casefold())),
+                    row["split"],
+                )
                 != row["split"]
             ):
                 raise ValueError(f"Missing or overlapping {field} across splits")
@@ -134,7 +152,7 @@ def baseline(path, kind, audio):
     return [t for t, _ in events(path, kind)]
 
 
-def dataset_rows(manifest, idmt):
+def dataset_rows(manifest, idmt, development=None):
     if idmt:
         from evaluate_strings import examples
 
@@ -154,19 +172,33 @@ def dataset_rows(manifest, idmt):
             )
         return
     rows = json.loads(manifest.read_text())["tracks"]
-    validate(manifest.parent, rows)
+    known = {}
+    if development is not None:
+        prior = json.loads(development.read_text())["tracks"]
+        if (
+            not prior
+            or any(r["split"] != "dev" for r in prior)
+            or any(r["split"] != "test" for r in rows)
+        ):
+            raise ValueError("Use separate development and test manifests")
+        validate(development.parent, prior, known=known)
+    validate(manifest.parent, rows, known=known)
     for row in rows:
         yield row, manifest.parent / row["wav"], None
 
 
-def evaluate(manifest, split, method, predictions=None, *, idmt=False):
+def evaluate(
+    manifest, split, method, predictions=None, *, idmt=False, development=None
+):
+    if development is not None and (idmt or split != "test"):
+        raise ValueError("Use --development with --manifest and --split test")
     if idmt and split != "dev":
         raise ValueError("This IDMT subset is development data")
     model = method in ("model", "hybrid")
     supplied = json.loads(predictions.read_text()) if model and predictions else {}
     grouped: dict[tuple, list] = {}
     duration = elapsed = 0.0
-    for row, path, audio in dataset_rows(manifest, idmt):
+    for row, path, audio in dataset_rows(manifest, idmt, development):
         if row["split"] != split:
             continue
         kind = row["kind"]
@@ -220,6 +252,7 @@ def evaluate(manifest, split, method, predictions=None, *, idmt=False):
     return {
         "method": method,
         "split": split,
+        "checked_development_manifest": development is not None,
         "audio_seconds": duration,
         "local_seconds": elapsed,
         "process_peak_bytes": peak if sys.platform == "darwin" else peak * 1024,
@@ -299,6 +332,11 @@ if __name__ == "__main__":
         required=True,
     )
     parser.add_argument("--predictions", type=Path)
+    parser.add_argument(
+        "--development",
+        type=Path,
+        help="Reject test overlaps with a separate local development manifest",
+    )
     args = parser.parse_args()
     if (args.method in {"model", "hybrid"}) != bool(args.predictions):
         parser.error("Supply --predictions only and always for model or hybrid")
@@ -314,6 +352,7 @@ if __name__ == "__main__":
                     args.method,
                     args.predictions,
                     idmt=bool(args.idmt),
+                    development=args.development,
                 ),
                 allow_nan=False,
                 indent=2,

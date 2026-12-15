@@ -33,6 +33,36 @@ class OnsetTests(unittest.TestCase):
                     validate(root, [rows[0], duplicate])
                 duplicate[key] = "other"
 
+    def test_roll_and_weak_take_do_not_disappear_in_aggregate(self):
+        roll = [0.1 + i * 0.06 for i in range(6)]
+        row = metrics([(roll, roll[:-1]), ([1.0], []), ([], [])], 30)
+        self.assertEqual(row["matches"], 5)
+        self.assertEqual(row["misses"], 2)
+        self.assertAlmostEqual(row["take_macro_f1"], 5 / 11)
+        self.assertEqual(row["worst_take_f1"], 0)
+        self.assertIsNone(metrics([([], [])], 30)["take_macro_f1"])
+
+    def test_separate_development_manifest_and_metadata_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = synthetic(root)
+            rows = json.loads(source.read_text())["tracks"]
+            development = root / "dev.json"
+            development.write_text(json.dumps({"tracks": [rows[0]]}))
+            row = {**rows[1], "performer": "second", "split": "test"}
+            case = root / "test.json"
+            case.write_text(json.dumps({"tracks": [row]}))
+            result = evaluate(case, "test", "dsp", development=development)
+            self.assertTrue(result["checked_development_manifest"])
+            self.assertEqual(result["results"][0]["kind"], "bass")
+            (root / row["wav"]).write_bytes(
+                (root / rows[0]["wav"]).read_bytes() + b"extra data"
+            )
+            with self.assertRaisesRegex(ValueError, "digest"):
+                evaluate(case, "test", "dsp", development=development)
+            with self.assertRaisesRegex(ValueError, "separate"):
+                evaluate(case, "test", "dsp", development=case)
+
     def test_methods_and_uncertain_labels(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
