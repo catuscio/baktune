@@ -16,6 +16,8 @@ def run(a, b, rules, dest):
     if fingerprint(a) != info["source"] or fingerprint(b) != info["output"]:
         raise ValueError("File mismatch")
     s, t = [json.loads(p.read_text()) for p in (a, b)]
+    if any(s[key] != t[key] for key in ("start", "rate", "frames")):
+        raise ValueError("Incompatible comparison timeline")
     rate = s["rate"]
 
     def audio(path, h, i):
@@ -25,8 +27,8 @@ def run(a, b, rules, dest):
     for lane, role in rules["lanes"].items():
         i = role["index"]
         args = (role, rate, 0, s["frames"])
-        old, ref = peaks(audio(a, s, i), *args)
-        new, _ = peaks(audio(b, t, i), *args, ref)
+        old, ref = peaks(audio(a, s, i), *args, song_start=s["start"])
+        new, _ = peaks(audio(b, t, i), *args, ref, song_start=s["start"])
         for ms in {v[0] for v in old} ^ {v[0] for v in new}:
             changes.setdefault(ms, []).append(lane)
     undo = []

@@ -1,13 +1,32 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
-from fill_audit import match, sequences
+from fill_audit import match, peaks, sequences
 from patterns import describe
 from seam_audit import runs
 
 
 class Test(unittest.TestCase):
+    def test_excerpt_uses_song_bins(self):
+        role = {"band": [1200, 8000]}
+        for rate in (44100, 48000, 96000):
+            x = np.zeros(rate)
+            x[rate // 2 : rate // 2 + 400] = np.random.default_rng(8).normal(size=400)
+            with patch("fill_audit.audio_io.read", return_value=(x, rate)):
+                full, ref = peaks(None, role, rate, 0, len(x))
+            self.assertTrue(full)
+            for start in (1, 16, 79, rate // 4):
+                with patch("fill_audit.audio_io.read", return_value=(x[start:], rate)):
+                    clip, _ = peaks(
+                        None, role, rate, 0, len(x) - start, ref, song_start=start
+                    )
+                self.assertEqual(len(clip), len(full))
+                for (a, u), (b, v) in zip(full, clip, strict=True):
+                    self.assertAlmostEqual(a, b + start * 1000 / rate, delta=0.0011)
+                    self.assertEqual(u, v)
+
     def test_missing_extra(self):
         p, z = match([(0, 1), (90, 1), (180, 1)], [(0, 1), (181, 1), (190, 1)], [])
         self.assertIsNone(p[1][1])

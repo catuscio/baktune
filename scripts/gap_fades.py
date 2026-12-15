@@ -174,7 +174,9 @@ def run(path, rules, dest, weights=None):
     for role in rules["lanes"].values():
         hits.extend(
             round(t * r / 1000)
-            for t, _ in peaks(files[role["index"]][1], role, r, 0, n)[0]
+            for t, _ in peaks(
+                files[role["index"]][1], role, r, 0, n, song_start=s["start"]
+            )[0]
         )
     rows = []
     patches = []

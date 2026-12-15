@@ -15,13 +15,19 @@ from performance import clarity, review
 from studio import audio_io
 
 
-def peaks(path, role, rate, offset, n, reference=None):
+def peaks(path, role, rate, offset, n, reference=None, *, song_start=0):
     # Keep the same reference for both renders. Distinct high/low mics can
     # nominate the same time without implying that two notes were played.
     raw = audio_io.read(path, start=offset, frames=n, dtype="float32")[0]
     hop = round(rate / 1000)
     lo, hi = role["band"]
     sig = sosfilt(butter(3, [lo, hi], fs=rate, btype="bandpass", output="sos"), raw)
+    # Anchor energy bins to the song, even when the rendered file starts at zero.
+    # Filter the leading partial bin for context but do not count it as a full bin.
+    skip = (-song_start) % hop
+    sig = sig[skip:]
+    if len(sig) < hop:
+        return [], reference or 1e-7
     rms = np.sqrt(np.mean(sig[: len(sig) // hop * hop].reshape(-1, hop) ** 2, axis=1))
     env = uniform_filter1d(rms, 4)
     past = uniform_filter1d(env, 13, origin=6)
@@ -36,7 +42,8 @@ def peaks(path, role, rate, offset, n, reference=None):
         prominence=floor * 0.6,
     )[0]
     return [
-        (round(t * hop * 1000 / rate, 3), round(float(flux[t] / ref), 4)) for t in pk
+        (round((skip + t * hop) * 1000 / rate, 3), round(float(flux[t] / ref), 4))
+        for t in pk
     ], ref
 
 
@@ -148,8 +155,23 @@ def audit(path, config):
     weak = {}
     for name, role in config["lanes"].items():
         src, dst = spec["pairs"][role["index"]]
-        a, ref = peaks(path.parent / src, role, rate, spec["start"], spec["frames"])
-        b, _ = peaks(path.parent / dst, role, rate, 0, spec["frames"], ref)
+        a, ref = peaks(
+            path.parent / src,
+            role,
+            rate,
+            spec["start"],
+            spec["frames"],
+            song_start=spec["start"],
+        )
+        b, _ = peaks(
+            path.parent / dst,
+            role,
+            rate,
+            0,
+            spec["frames"],
+            ref,
+            song_start=spec["start"],
+        )
         detected[name] = [t for t, _ in b]
         if "candidate_floor" in role:
             floor = role["candidate_floor"]
@@ -164,6 +186,7 @@ def audit(path, config):
                     0,
                     spec["frames"],
                     ref,
+                    song_start=spec["start"],
                 )[0]
             ]
         if name in config.get("clarity_ms", {}):
