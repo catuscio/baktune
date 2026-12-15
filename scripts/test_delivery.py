@@ -3,10 +3,12 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -136,6 +138,59 @@ class Delivery(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.build()
         self.assertFalse(self.target.exists())
+
+    def test_revisit_during_last_source_check(self):
+        # Force the interleaving found with GuardPublish disabled.
+        last = (self.root / self.plan["sources"][-1]["file"]).resolve()
+        old_hash = sha(self.snapshot)
+        armed = False
+
+        def hook(path):
+            nonlocal armed
+            digest = sha(path)
+            if armed and Path(path).resolve() == last:
+                self.state["saved"]["1"]["flag"] = True
+                save(self.snapshot, self.state)
+            return digest
+
+        def after_inspect(*args):
+            nonlocal armed
+            result = inspect(*args)
+            armed = True
+            return result
+
+        with (
+            patch("delivery.inspect", side_effect=after_inspect),
+            patch("delivery.sha", side_effect=hook),
+            self.assertRaisesRegex(ValueError, "snapshot changed"),
+        ):
+            self.build()
+        self.assertNotEqual(old_hash, sha(self.snapshot))
+        self.assertFalse(self.target.exists())
+
+    @unittest.skipUnless(os.name == "posix", "Desktop lock requires flock")
+    def test_desktop_holds_writer_lock_through_publication(self):
+        import fcntl
+        import shutil
+
+        folder = self.root / "Song.baktune" / "decisions"
+        folder.mkdir(parents=True)
+        self.snapshot = folder / "snapshot.json"
+        save(self.snapshot, self.state)
+        lock = folder / "write.lock"
+        lock.touch()
+        move = shutil.move
+
+        def check_move(*args):
+            with lock.open("rb") as other, self.assertRaises(BlockingIOError):
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return move(*args)
+
+        with patch("delivery.shutil.move", side_effect=check_move) as intercepted:
+            self.build()
+        self.assertEqual(intercepted.call_count, 3)
+        with lock.open("rb") as other:
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_reject_modified_map_and_mix(self):
         row = self.plan["sections"]["1"]["versions"]["C"][0]

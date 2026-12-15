@@ -1,6 +1,7 @@
 """Assemble approved mono PCM24 edits and audit the dry WAVs and ZIP."""
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -269,6 +270,27 @@ def write_mic(source, target, spec):
         copy_to(spec["frames"])
 
 
+@contextlib.contextmanager
+def publication_lock(snapshot):
+    """Coordinate with the desktop writer only for managed decision files."""
+    path = Path(snapshot).resolve(strict=True)
+    if (
+        os.name == "posix"
+        and path.name == "snapshot.json"
+        and path.parent.name == "decisions"
+        and path.parent.parent.suffix == ".baktune"
+    ):
+        import fcntl
+
+        # Same file and advisory lock as Rust File::lock on macOS. A missing
+        # lock is an incomplete managed project, never a reason to publish unlocked.
+        with (path.parent / "write.lock").open("rb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+    else:
+        yield
+
+
 def build(plan, snapshot, dest):
     dest = Path(dest)
     if dest.exists() or dest.is_symlink():
@@ -303,8 +325,6 @@ def build(plan, snapshot, dest):
             for name in names:
                 z.write(folder / name, name)
         result = inspect(group, archive)
-        if sha(plan) != plan_hash or sha(snapshot) != snapshot_hash:
-            raise ValueError("Plan or snapshot changed during render")
         for path, row in zip(
             paths, json.loads(Path(plan).read_text())["sources"], strict=True
         ):
@@ -314,9 +334,12 @@ def build(plan, snapshot, dest):
             choices=choices, plan_sha256=plan_hash, snapshot_sha256=snapshot_hash
         )
         (root / "receipt.json").write_text(json.dumps(result, indent=2))
-        dest.mkdir()
-        for file in (folder, root / "receipt.json", archive):
-            shutil.move(file, dest / file.name)
+        with publication_lock(snapshot):
+            if sha(plan) != plan_hash or sha(snapshot) != snapshot_hash:
+                raise ValueError("Plan or snapshot changed during render")
+            dest.mkdir()
+            for file in (folder, root / "receipt.json", archive):
+                shutil.move(file, dest / file.name)
     return result
 
 
