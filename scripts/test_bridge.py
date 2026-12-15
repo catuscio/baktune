@@ -40,7 +40,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 ClientSession(*streams) as session,
             ):
                 await session.initialize()
-                self.assertEqual(len((await session.list_tools()).tools), 9)
+                self.assertEqual(len((await session.list_tools()).tools), 10)
 
                 guidance = await session.get_prompt("workflow", {"instrument": "drums"})
                 self.assertIn("BakTune", str(guidance.messages))
@@ -145,7 +145,18 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 result = await call("strings", **args)
                 assert result is not None
                 self.assertIsNone(result["url"])
-                await call("screen_drums", bpm=120, tracks={"kick": [kick_id]})
+                screen = await call("screen_drums", bpm=120, tracks={"kick": [kick_id]})
+                page = await call(
+                    "drum_hits", id=screen["id"], first=1, last=1, limit=1
+                )
+                self.assertLessEqual(len(page["rows"]), 1)
+                self.assertTrue(
+                    (
+                        await session.call_tool(
+                            "drum_hits", {"id": "../outside", "first": 1, "last": 1}
+                        )
+                    ).isError
+                )
                 for result in [
                     await call("strings", **args, variants=[{"ms": 12}]),
                     await call(

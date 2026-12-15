@@ -16,6 +16,7 @@ from analyze import analyze
 from band import rank
 from demo import make_demo
 from desktop_review import register
+from hit_window import hit_window
 from prepare import prepare
 from project_link import player_language, register_project
 from serve_studio import StudioServer
@@ -130,6 +131,17 @@ def bridge(root: Path, output: Path):
         make_demo(job / "example", current["locale"])
         return {"url": host(job / "example/studio"), "id": job.name, **current}
 
+    reports: dict[str, Path] = {}
+
+    @server.tool()
+    def drum_hits(
+        id: str, first: int, last: int, offset: int = 0, limit: int = 24
+    ) -> dict[str, Any]:
+        """Read a bar range from a screen_drums result in this session. Use next as offset. No reanalysis."""
+        if id not in reports:
+            raise ValueError("Use a screen_drums ID from this connection")
+        return hit_window(reports[id], first, last, offset, limit)
+
     @server.tool()
     def screen_drums(
         bpm: float,
@@ -160,6 +172,7 @@ def bridge(root: Path, output: Path):
         with contextlib.redirect_stdout(io.StringIO()):
             analyze(cfg, job / "report")
         result = json.loads((job / "report/summary.json").read_text())
+        reports[job.name] = (job / "report").resolve()
         return {
             "id": job.name,
             **{
