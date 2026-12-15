@@ -2,7 +2,7 @@
 
 2026-12-15 · [제품 명세](product-spec.ko.md) · [Rust 전환 경계](rust-dependency-review.ko.md) · 시작 커밋 `672495a`
 
-**P0의 첫 예제 시나리오를 Apple Silicon Mac에서 통과했다.** 실녹음 가져오기와 앱 안에서의 믹싱용 파일 출력은 아직 제공하지 않는다. 로컬 시험용 앱은 임시 서명 상태이며 공증하지 않았다.
+**P0의 첫 예제 시나리오를 Apple Silicon Mac에서 통과했다.** 이 문서는 P0 당시의 기록이다. 이후 구현한 [실녹음 가져오기와 앱 안에서의 출력](implementation.ko.md)을 참고한다. 로컬 시험용 앱은 임시 서명 상태이며 공증하지 않았다.
 
 ## 직접 들어보기
 
@@ -68,7 +68,7 @@ make check-formats
 ```
 
 - 패키징 명령의 마지막 줄이 앱 위치다. `tools/mac/build.sh`가 만드는 연결 도우미도 기본 파일명이 BakTune.app이므로 구분해서 보관한다. 배포용 공증은 별도다.
-- `check-mac.sh`는 시험용 앱을 세 번 열고 종료한다. 출력에 표시되는 임시 폴더에서 `monitor.wav`, `first.log`, `restart.log`, `language.log`, `verify.log`, `blocked.log`를 확인한다. 48kHz 출력에서 실행한다. probe 기능은 일반 앱에 넣지 않는다.
+- `check-mac.sh`는 현재 시험용 앱을 네 번 열고 종료한다. 마지막 실행은 실녹음용 화면에 합성곡을 넣는다. 출력에 표시되는 임시 폴더에서 `monitor.wav`, `first.log`, `restart.log`, `language.log`, `verify.log`, `blocked.log`를 확인한다. 48kHz 출력에서 실행한다. probe 기능은 일반 앱에 넣지 않는다.
 - 자동 검증은 모델을 호출하지 않는다. 실제 AI 확인은 연결 도우미를 사용하거나 격리한 MCP 클라이언트에서 같은 임시 홈을 HOME으로 지정하고 가상환경 Python으로 `scripts/desktop_review.py`를 실행한다. 실제 대화에는 서비스 이용료가 발생할 수 있다.
 
 ## 남은 작업

@@ -12,7 +12,7 @@
 
 </div>
 
-**Mac 앱 시험판** · [예제 들어보기와 검증 기록](docs/p0-verification.ko.md) · Apple Silicon에서 AI 연결 없이 예제를 듣고 선택할 수 있어요. 아래 터미널 데모는 별도의 브라우저 세션입니다.
+**Mac 앱 시험판** · [예제부터 내 녹음 불러오기와 드럼 출력까지](docs/implementation.ko.md) · [설치와 업데이트](docs/distribution.ko.md). 아래 브라우저 데모의 선택은 앱과 따로 저장됩니다.
 
 > “스네어가 살짝 늦게 들려. 뒤로 기대는 느낌은 살리면서 조금만 당겨볼까?”
 

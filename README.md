@@ -12,7 +12,7 @@
 
 </div>
 
-**Mac app preview** · [Desktop build and validation notes (Korean)](docs/p0-verification.ko.md). Listen and save choices on Apple silicon without an AI connection. The browser demo below has separate decisions.
+**Mac preview** · [Start a desktop session and review Mac results (Korean)](docs/implementation.ko.md). Compare the built-in example, open aligned WAVs, resume approvals and export verified drums. The browser demo stores separate choices.
 
 > “Can you tighten the snare but keep it laid back?”
 

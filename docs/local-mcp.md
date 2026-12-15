@@ -43,3 +43,9 @@ For a manual stdio connection use the absolute path to `./baktune` as command wi
 | strings | Guitar or bass analysis and optional listening variants |
 
 Previews assume 4/4, bar one at sample zero and up to 20 seconds. Use the CLI for delivery. The bridge cannot approve a take or write into the DAW.
+
+## Work with a desktop song
+
+In the player, open a session and use **AI → Share snapshot** with a recording folder connected. This shares names, roles, optional timing candidates and choices across BakTune clients configured for that folder. It also permits cancellation of jobs started from this session while shared. Read `current_project` to acknowledge the snapshot. A snapshot persists locally until replaced or revoked. Share again after editing. **Stop sharing** revokes this exchange. To remove the underlying recording-folder access, disconnect in Connect.
+
+For a user-requested proposal, pass the returned token to `propose_sections` with `sections` such as `[{"first":1,"last":2,"bar":1,"beat":4,"ms":-12}]`. One-based beats may be fractional. Negative values advance the hit. Limit movement to ±50 ms. Optional `layout` accepts static markup such as `<p>Backbeat <move 1></p>`. The player supplies the numeric offset. It discards unsupported layouts. The user chooses **Check for proposals**, reviews the numbers and prepares the takes. No tool can approve a version. Call `request_cancel` only upon a user cancellation request, with both the token and current job ID. Cancellation may take until the next checkpoint.
