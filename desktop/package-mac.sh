@@ -2,6 +2,8 @@
 # Local preview only. Never distribute this ad hoc build as an Apple release.
 set -euo pipefail
 cd "$(dirname "$0")"
+# Keep local account paths out of Rust diagnostics in packaged binaries.
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
 ./build.sh
 out=$(mktemp -d "$PWD/../desktop-preview.XXXXXXXX")
 app="$out/BakTune.app"
