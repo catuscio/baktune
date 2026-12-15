@@ -205,3 +205,32 @@ class SongReview(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 self.prepare()
         self.assertFalse(self.call("open")["versions"])
+
+    def test_cancel_after_render_preserves_previous_release(self):
+        from unittest.mock import patch
+
+        view = self.save(self.save(self.prepare(), 1, "A"), 2, "B")
+        release = self.export(view)
+        dest = Path(release["export"])
+        previous = delivery.sha(dest / "Drums.zip")
+        rendered = False
+
+        def render(*args):
+            nonlocal rendered
+            receipt = delivery.build(*args)
+            rendered = True
+            return receipt
+
+        def cancel(_job):
+            if rendered:
+                raise InterruptedError
+
+        with (
+            patch("song_review.build", side_effect=render),
+            patch("projects.cancel_point", side_effect=cancel),
+            self.assertRaises(InterruptedError),
+        ):
+            self.export(view)
+        self.assertTrue(rendered)
+        self.assertEqual(list(dest.parent.iterdir()), [dest])
+        self.assertEqual(delivery.sha(dest / "Drums.zip"), previous)
