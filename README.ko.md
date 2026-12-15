@@ -6,24 +6,28 @@
 
 [English](README.md) · **한국어**
 
-**Apple 미공증 시험판** · [설치 방법](docs/free-preview.ko.md) · [무료 다운로드 · Apple Silicon Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/BakTune-preview-arm64.zip)
-
 </div>
 
-## 처음이라면 예제곡부터 들어보세요
+## Mac에 박튠 설치하기
 
-**녹음 파일, AI 계정, 터미널 없이** 스네어 한 타가 달라지면 합주가 어떻게 들리는지 비교할 수 있어요.
+Apple M 시리즈 Mac용 · Connect는 macOS 13 이상 · Apple 미공증 시험판
 
-1. 위 ZIP을 Mac에서 받아 더블 클릭하세요. 풀린 **BakTune** 폴더를 응용 프로그램으로 옮기세요. [처음 열 때 경고가 뜨나요?](docs/free-preview.ko.md#security)
-2. 폴더 안에서 **BakTune**을 여세요. **BakTune Connect**는 나중에 내 녹음을 쓰거나 AI를 연결할 때 여는 설정 앱이에요.
-3. 홈에서 **Paper Lanterns** 오른쪽의 큰 **▶**를 누르세요. 파형이 열리면 아래 가운데 **▶**로 재생하세요.
+1. [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/BakTune-preview-arm64.zip)를 누르세요.
+2. Finder → **다운로드**에서 **BakTune-preview-arm64.zip**을 더블클릭하세요. 이미 **BakTune** 폴더가 보이면 다음으로 넘어가세요.
+3. **BakTune** 폴더를 왼쪽 **응용 프로그램**으로 끌어다 놓으세요.
+4. **응용 프로그램 → BakTune** 폴더를 열면 앱 두 개가 보여요. **BakTune**을 더블클릭하세요. **BakTune Connect**는 나중에 써요.
 
-![위쪽 A·B·C로 버전을 바꾸고 아래 중앙에서 재생하는 박튠 예제](screenshots/07-compare-takes.png)
+**‘개발자를 확인할 수 없음’이 뜨나요?** 경고를 닫으세요. 위 링크에서 받은 앱을 신뢰한다면  → **시스템 설정 → 개인정보 보호 및 보안**에서 아래로 내려 **BakTune → 그래도 열기 → 열기**를 누르세요.
 
-4. 위쪽 **A 원본 → B 박에 맞춤 → C 느낌 유지**를 번갈아 눌러 보세요. 첫 마디에 “하나, 둘, 셋, 넷”을 세면서 **넷**에 스네어가 기타와 어떻게 만나는지 들어보세요.
-5. 마음에 드는 버전을 띄우고 오른쪽 아래 **승인**을 누르세요. 색은 지금 듣는 버전, ✓는 저장한 선택이에요. 원본도 승인할 수 있어요.
+**악성 코드가 감지됐거나 앱이 손상됐다는 경고라면 열지 마세요.**
 
-[화면 보며 처음부터 따라 하기](docs/free-preview.ko.md) · [내 드럼](docs/free-preview.ko.md#drums) · [기타·베이스](docs/free-preview.ko.md#strings) · [AI 연결](docs/free-preview.ko.md#ai) · [화면 19장](screenshots/README.md)
+**Paper Lanterns**가 보이면 오른쪽 **▶**를 누르세요. 파형이 뜨면 아래 가운데 **▶**를 눌러 재생하세요.
+
+![예제곡 Paper Lanterns 오른쪽의 큰 흰색 재생 버튼](screenshots/01-home.png)
+
+위쪽 **A 원본**, **B 박에 맞춤**, **C 느낌 유지**를 번갈아 눌러 보세요. 마음에 드는 버전을 고르고 오른쪽 아래 **승인**을 누르세요. **✓**가 붙으면 저장된 거예요.
+
+[사진으로 따라 하기](docs/free-preview.ko.md) · [내 녹음 열기](docs/free-preview.ko.md#setup) · [AI 연결](docs/free-preview.ko.md#ai) · [드럼](docs/free-preview.ko.md#drums) · [기타·베이스](docs/free-preview.ko.md#strings)
 
 ## 어떤 차이가 들리나요?
 

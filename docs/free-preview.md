@@ -1,70 +1,33 @@
-# Install the free Mac preview
+# Install BakTune on Mac
 
-[한국어](free-preview.ko.md) · [GitHub release](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.1)
+[한국어](free-preview.ko.md) · Apple silicon only · Connect requires macOS 13+ · Not notarized by Apple
 
-**This preview has an ad hoc signature and no Apple Developer ID signature or notarization.** Its signature cannot establish the developer’s identity. If you are unsure whether to trust the app, wait for a notarized build. You need no paid developer account to download it.
-
-[Demo](#demo) · [Setup](#setup) · [Drums](#drums) · [Guitar and bass](#strings) · [AI](#ai) · [Uninstall](#manage)
-
-## 1. Download and verify
-
-Check Apple menu → About This Mac for an Apple M-series chip. Connect requires macOS 13 or newer. We have not tested every version. This download does not support Intel Macs or Windows.
-
-1. Under Assets on the release page, download [**BakTune-preview-arm64.zip**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/BakTune-preview-arm64.zip). The Source code links are for developers.
-
-<details>
-<summary>Optional · Check the ZIP against the published checksum</summary>
-
-We recommend downloading [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/SHA256SUMS) from the same release. Keep both files in Downloads with their original names. If your browser expanded the archive, retrieve the original ZIP. Open Terminal and paste this line.
-
-```sh
-cd ~/Downloads && shasum -a 256 -c SHA256SUMS
-```
-
-Look for OK after the filename. Stop on a mismatch. A match confirms the file matches the release checksum. It cannot establish safety.
-
-</details>
-
-2. In Finder, open **Downloads** and double-click the ZIP. Skip this if your browser already expanded it.
-3. Drag the **BakTune** folder onto **Applications** in the Finder sidebar. Open the folder in Applications to see both apps.
-
-| App | When to open it |
-| --- | --- |
-| **BakTune** | **Double-click this one now.** Listen to the example and edit songs here. |
-| BakTune Connect | Use this for first-time recording setup, AI connections and updates. |
-
-If you see **Paper Lanterns**, [start listening](#demo).
+1. Click [**Download BakTune**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/BakTune-preview-arm64.zip).
+2. In Finder → **Downloads**, double-click **BakTune-preview-arm64.zip**. Already see a **BakTune** folder? Skip to step 3.
+3. Drag the **BakTune** folder to **Applications** in the sidebar.
+4. Open **Applications → BakTune**. You’ll see two apps. Double-click **BakTune**. Leave **BakTune Connect** for later.
 
 <a id="security"></a>
 
-## 2. First launch
+**Can’t verify the developer?** Close the alert. If you trust the download above, go to  → **System Settings → Privacy & Security**. Scroll to **BakTune**, click **Open Anyway**, then **Open**.
 
-Open **BakTune**. If macOS cannot verify the developer or check the app for malicious software, close the alert. Confirm the source and file before proceeding. Only if you trust the app, open Apple menu → System Settings → Privacy & Security. Scroll down, check the app name and click **Open Anyway**. Authenticate if prompted and choose **Open**. This saves an exception for that app. **BakTune Connect** may require its own confirmation.
-
-**Stop if macOS reports damage, malware or a risk of harm to your computer.** If the button is absent or an organization blocks installation, leave security protections enabled. See [Apple’s guide to Mac alerts](https://support.apple.com/en-us/102445).
+**Stop if macOS reports malware or damage.** [See Apple’s guide for other alerts.](https://support.apple.com/en-us/102445)
 
 <a id="demo"></a>
 
-## 3. Save your first choice
-
-Open **BakTune**. If you see **Set up BakTune**, close Connect and open the other app in the same folder. Screenshots show Korean controls. Use the language button at the top right to switch languages.
+Click **▶** beside **Paper Lanterns**. When the waveform appears, click **▶** at the bottom center to play.
 
 ![Home with the large white play button beside Paper Lanterns](../screenshots/01-home.png)
 
-1. Click the large **▶** beside **Paper Lanterns**. If you resume in the second section, open the list at top left and choose **1–2 bars · Snare backbeat**.
-2. Turn the volume down and click **▶** below the waveform. Use the repeat button next to it to hear the same passage again.
+Switch between **A Original**, **B Aligned** and **C Relaxed** at the top. Click **Approve** at the bottom right to keep your favorite. Look for the **✓** on your choice.
 
 ![Take C is playing with zero approvals so far](../screenshots/07-compare-takes.png)
 
-3. With **A Original**, count the beats in bar one. Listen for the snare on four. Switch to **B** to hear it 26 milliseconds earlier, then **C** to hear it halfway between. You can switch during playback.
-4. The picture shows C selected and **0 / 2** approved. To keep C, click **Approve C** at bottom right. To keep the original, select A and approve it instead.
-5. Use **›** at the top to hear the kick return. After approving both passages, wait for **Saved on this Mac** and click **‹ Songs**. Check that both choices appear.
-
-You can stop here. Continue to use your own recordings.
+[Open my recordings](#setup) · [Connect AI](#ai) · [Drums](#drums) · [Guitar and bass](#strings)
 
 <a id="setup"></a>
 
-## 4. Prepare your first song
+## Prepare your first song
 
 Make a new folder for one song. Export separate WAVs for kick, snare, left and right overheads, rhythm guitar and bass, for example. Use the same start, end and sample rate for every track. Keep the silence before a late guitar entrance so the tracks line up.
 
@@ -83,7 +46,7 @@ When you see **Done**, close Connect and reopen **BakTune**. You only need setup
 
 <a id="drums"></a>
 
-## 5A. Compare one drum hit and export
+## Compare one drum hit and export
 
 1. Click **Open recording or project** and choose the song folder, or drag the folder onto Home.
 2. Enter the recording tempo in BPM. For a count-in or leading silence, set **Bar one starts at (seconds)** to the first downbeat. The screenshot uses 120 BPM as an example.
@@ -106,7 +69,7 @@ When you see **Done**, close Connect and reopen **BakTune**. You only need setup
 
 <a id="strings"></a>
 
-## 5B. Compare one guitar or bass note
+## Compare one guitar or bass note
 
 This feature is experimental. Start with fixed-tempo 4/4 and beat one at the start of the file.
 
@@ -132,6 +95,19 @@ Once you see your filenames, try “Find a kick that rushes ahead of the rhythm 
 **Only seeing the demo?** Choose the second option in Connect again. The first option, **Share example choices**, changes every existing connection to example-only mode.
 
 **Using ChatGPT or Claude on the web?** Run drum analysis, open **AI**, expand the web option and click **Prepare request**. Review the text, copy it into your chat and paste the JSON portion of the reply back into BakTune. The assistant sees the measurements you send and has no direct access to your WAVs.
+
+<details>
+<summary>Optional · Check the ZIP against the published checksum</summary>
+
+We recommend downloading [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/SHA256SUMS) from the same release. Keep both files in Downloads with their original names. If your browser expanded the archive, retrieve the original ZIP. Open Terminal and paste this line.
+
+```sh
+cd ~/Downloads && shasum -a 256 -c SHA256SUMS
+```
+
+Look for OK after the filename. Stop on a mismatch. A match confirms the file matches the release checksum. It cannot establish safety.
+
+</details>
 
 <a id="manage"></a>
 

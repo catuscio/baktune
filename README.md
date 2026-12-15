@@ -6,24 +6,28 @@
 
 **English** · [한국어](README.ko.md)
 
-**Not notarized by Apple** · [Installation guide](docs/free-preview.md) · [Free download · Apple silicon Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/BakTune-preview-arm64.zip)
-
 </div>
 
-## Hear your first edit
+## Install BakTune on Mac
 
-Try the built-in song **without a recording, an AI account or Terminal**.
+Apple silicon only · Connect requires macOS 13+ · Not notarized by Apple
 
-1. Double-click the ZIP on your Mac. Move the extracted **BakTune** folder into Applications. [Seeing a security alert?](docs/free-preview.md#security)
-2. Open **BakTune** inside that folder. Save **BakTune Connect** for setting up your own tracks or an AI assistant later.
-3. Click the large **▶** next to **Paper Lanterns**. When the waveform appears, click **▶** at the bottom center to play.
+1. Click [**Download BakTune**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/BakTune-preview-arm64.zip).
+2. In Finder → **Downloads**, double-click **BakTune-preview-arm64.zip**. Already see a **BakTune** folder? Skip to step 3.
+3. Drag the **BakTune** folder to **Applications** in the sidebar.
+4. Open **Applications → BakTune**. You’ll see two apps. Double-click **BakTune**. Leave **BakTune Connect** for later.
 
-![The example player with take buttons above the waveforms and playback below](screenshots/07-compare-takes.png)
+**Can’t verify the developer?** Close the alert. If you trust the download above, go to  → **System Settings → Privacy & Security**. Scroll to **BakTune**, click **Open Anyway**, then **Open**.
 
-4. Switch between **A Original**, **B Aligned** and **C Relaxed** at the top. Count the first bar out loud. On **four**, listen for where the snare meets the guitar.
-5. Choose the take you like and click **Approve** at the bottom right. The highlight follows playback. A check marks the saved choice. You can keep the original.
+**Stop if macOS reports malware or damage.**
 
-[Illustrated guide](docs/free-preview.md) · [My drums](docs/free-preview.md#drums) · [Guitar and bass](docs/free-preview.md#strings) · [Connect AI](docs/free-preview.md#ai) · [All 19 screens](screenshots/README.md)
+Click **▶** beside **Paper Lanterns**. When the waveform appears, click **▶** at the bottom center to play.
+
+![Home with the large white play button beside Paper Lanterns](screenshots/01-home.png)
+
+Switch between **A Original**, **B Aligned** and **C Relaxed** at the top. Click **Approve** at the bottom right to keep your favorite. Look for the **✓** on your choice.
+
+[Illustrated guide](docs/free-preview.md) · [Open my recordings](docs/free-preview.md#setup) · [Connect AI](docs/free-preview.md#ai) · [Drums](docs/free-preview.md#drums) · [Guitar and bass](docs/free-preview.md#strings)
 
 ## Hear the difference
 
