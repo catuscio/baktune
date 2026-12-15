@@ -1,4 +1,4 @@
-"""Inspect the left Web Audio monitor captured in a 48 kHz Mac test run."""
+"""Inspect both channels of the Web Audio monitor captured in a 48 kHz Mac test run."""
 
 import base64
 import io
@@ -10,16 +10,17 @@ import numpy as np
 from scipy.io.wavfile import read, write
 
 
-def check(root: Path):
+def check(root: Path, channel: int):
+    prefix = "PROBE PCM " if channel == 0 else "PROBE PCMR "
     lines = (root / "first.log").read_text().splitlines()
     rate = int(next(s.split()[-1] for s in lines if s.startswith("PROBE ctx")))
     raw = b"".join(
-        base64.b64decode(s[10:], validate=True)
+        base64.b64decode(s[len(prefix) :], validate=True)
         for s in lines
-        if s.startswith("PROBE PCM ")
+        if s.startswith(prefix)
     )
     pcm = np.frombuffer(raw, dtype="<i2")
-    write(root / "monitor.wav", rate, pcm)
+    write(root / ("monitor.wav" if channel == 0 else "right.wav"), rate, pcm)
     if rate != 48000:
         raise ValueError("This sample-level fixture requires 48 kHz output")
     y = pcm.astype(float) / 32768
@@ -29,13 +30,38 @@ def check(root: Path):
     ]
     backing = g.ravel() + k.ravel()
     tracks = {
-        key: track[:, 0] + backing for key, track in zip("ABC", [a, b, c], strict=True)
+        key: track[:, channel] + backing
+        for key, track in zip("ABC", [a, b, c], strict=True)
     }
+    # The probe leaves C selected, then isolates drums, folds to mono and
+    # enables the 120 BPM click at -18 dB. Compare the actual mix bus.
+    tracks["solo"] = c[:, channel]
+    tracks["mono"] = c.mean(axis=1)
+    tracks["click"] = tracks["mono"].copy()
+    seconds = np.arange(round(rate * 0.035)) / rate
+    for beat, offset in enumerate(range(0, len(c), rate // 2)):
+        hz = 1560 if beat % 4 == 0 else 1040
+        tone = np.sin(2 * np.pi * hz * seconds) * np.exp(-180 * seconds)
+        tracks["click"][offset : offset + len(tone)] += tone * 0.105 * 10 ** (-18 / 20)
+    tracks["restored"] = tracks["C"]
     times = [(0.02, "A")] + [
         (float(s.split()[3]), s.split()[2])
         for s in lines
-        if s.startswith("PROBE switch ")
+        if s.startswith(("PROBE switch ", "PROBE mix "))
     ]
+    if [key for _, key in times] != [
+        "A",
+        "B",
+        "C",
+        "A",
+        "B",
+        "C",
+        "solo",
+        "mono",
+        "click",
+        "restored",
+    ]:
+        raise ValueError("Incomplete playback trace")
     # Find the scheduled start within the first 100 ms and use ONE offset for the entire take.
     ref = tracks["A"]
     start = np.correlate(y[:9600], ref[:4800], mode="valid").argmax()
@@ -49,6 +75,7 @@ def check(root: Path):
         diff = y[sl] - tracks[key][offsets[sl]]
         errors.append(float(np.sqrt(np.mean(diff**2))))
     print(
+        "LR"[channel],
         "monitor seconds",
         len(y) / rate,
         "offset",
@@ -61,4 +88,5 @@ def check(root: Path):
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]))
+    for ch in range(2):
+        check(Path(sys.argv[1]), ch)

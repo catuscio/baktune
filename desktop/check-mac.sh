@@ -19,7 +19,12 @@ run_probe(){
     done
     grep -v '^PROBE PCM' "$log"
     grep -qx "PROBE DONE $2" "$log"
-    kill -TERM "$pid"
+    # Interrupt only our disposable first-run process after the save was acknowledged.
+    if [[ "$1" == first ]]; then
+        kill -KILL "$pid"
+    else
+        kill -TERM "$pid"
+    fi
     wait "$pid" || true
     trap - EXIT
 }

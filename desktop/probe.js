@@ -321,8 +321,11 @@
       hit("#play");
       const tap = ctx.createScriptProcessor(2048, 2, 1);
       const samples = [];
-      tap.onaudioprocess = (e) =>
+      const right = [];
+      tap.onaudioprocess = (e) => {
         samples.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+        right.push(new Float32Array(e.inputBuffer.getChannelData(1)));
+      };
       master.disconnect();
       master.connect(tap);
       tap.connect(ctx.destination);
@@ -344,6 +347,15 @@
         );
         await wait(870);
       }
+      for (const [selector, mode] of [
+        ["#solo", "solo"],
+        ["#mono", "mono"],
+        ["#clickToggle", "click"],
+      ]) {
+        hit(selector);
+        await log("mix " + mode + " " + ctx.currentTime);
+        await wait(900);
+      }
       await log(
         "audio " +
           starts +
@@ -354,6 +366,9 @@
           " " +
           el("#loop").getAttribute("aria-pressed"),
       );
+      for (const selector of ["#clickToggle", "#mono", "#solo"]) hit(selector);
+      await log("mix restored " + ctx.currentTime);
+      await wait(650);
       hit("#play");
       if (
         starts !== initial ||
@@ -363,14 +378,16 @@
         el("#loop").getAttribute("aria-pressed") !== "true"
       )
         throw Error("audio continuity");
-      if (samples.length) {
-        const pcm = new Int16Array(samples.length * 2048);
-        samples.forEach((a, j) =>
+      tap.onaudioprocess = null;
+      tap.disconnect();
+      for (const [tag, blocks] of [["PCM", samples], ["PCMR", right]]) {
+        const pcm = new Int16Array(blocks.length * 2048);
+        blocks.forEach((a, j) =>
           a.forEach((x, k) => (pcm[2048 * j + k] = Math.round(x * 32767))),
         );
         for (let i = 0; i < pcm.length; i += 8000)
           await log(
-            "PCM " +
+            tag + " " +
               btoa(
                 String.fromCharCode(
                   ...new Uint8Array(

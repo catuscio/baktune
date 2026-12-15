@@ -423,7 +423,9 @@ async function init() {
     pos = 0,
     playing = false,
     repeat = true,
-    master;
+    master,
+    stereoBus,
+    monoBus;
   let lastComparison = version === "A" ? "B" : version;
   $("#kit").onclick = () => {
     mode = "kit";
@@ -709,7 +711,12 @@ async function init() {
     clickVolume.setAttribute("aria-valuetext", clickDb + " dB");
     if (ctx && !clicks.length)
       gain[tracks.length].gain.setTargetAtTime(clickGain, ctx.currentTime, 0.004);
-    if (ctx) master.channelCount = mono.classList.contains("on") ? 1 : 2;
+    if (ctx) {
+      const fold = mono.classList.contains("on");
+      const now = ctx.currentTime;
+      stereoBus.gain.setTargetAtTime(fold ? 0 : 1, now, 0.004);
+      monoBus.gain.setTargetAtTime(fold ? 0.5 : 0, now, 0.004);
+    }
     tracks.forEach((t, i) => {
       const on = t.version ? t.key === selected : t.on && !focus;
       if (t.el) {
@@ -754,6 +761,23 @@ async function init() {
       master = ctx.createGain();
       master.channelCountMode = "explicit";
       master.connect(ctx.destination);
+      // Keep the output stereo. Changing its channel count mid-playback
+      // can silence the WebKit monitor. Sum L and R at half gain instead.
+      const input = ctx.createGain();
+      input.channelCountMode = "explicit";
+      input.channelCount = 2;
+      stereoBus = ctx.createGain();
+      monoBus = ctx.createGain();
+      const fold = mono.classList.contains("on");
+      stereoBus.gain.value = fold ? 0 : 1;
+      monoBus.gain.value = fold ? 0.5 : 0;
+      input.connect(stereoBus);
+      stereoBus.connect(master);
+      const split = ctx.createChannelSplitter(2);
+      input.connect(split);
+      split.connect(monoBus, 0);
+      split.connect(monoBus, 1);
+      monoBus.connect(master);
       buf = audio.map((v) => {
         const pcm = scope.pcm(v),
           channels = pcm.length / frames;
@@ -764,7 +788,7 @@ async function init() {
         }
         const g = ctx.createGain();
         g.gain.value = 0;
-        g.connect(master);
+        g.connect(input);
         gain.push(g);
         return x;
       });
@@ -784,7 +808,7 @@ async function init() {
         }
         const node = ctx.createGain();
         node.gain.value = 0;
-        node.connect(master);
+        node.connect(input);
         gain.push(node);
         buf.push(tick);
       }
