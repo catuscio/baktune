@@ -2,6 +2,41 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Local regression checks after Preview 4
+
+December 16, 2026. Apple silicon, source through `80d5414`. Run `make check`,
+`make check-formats` and `make check-tla`. The default run passed 195 tests and
+skipped three optional cases. All 23 player tests passed with optional formats.
+Ruff, formatting, lockfile consistency and ty passed. TLC explored 5,833 review,
+102 project, 19 release, 17 relay and 81 export states. Disabling each of
+20 guards individually produced its expected counterexample. Bounded models
+assume reliable change detection and atomic publication. They cannot certify
+audio quality or behavior on untested filesystems.
+
+- [Publication tests](../scripts/test_publication.py) exercise grouped PCM,
+  changed inputs and competing destinations. [Strings tests](../scripts/test_strings_export.py)
+  check staged mutation, managed locks and destination races. Linux and Windows
+  publication paths still need native verification.
+- [Drum tests](../scripts/test_drum_audit.py) compare arbitrary excerpt offsets
+  at 44.1, 48 and 96 kHz. Anchor analysis bins to the song. Share the same
+  detection reference between renders. Preserve filter context and recheck
+  the full song near excerpt boundaries. A changed detector count warrants
+  listening and does not establish a new note or audible defect.
+- For private evaluations, freeze source hashes and historical choices on the
+  evaluator side. Give offline workers read-only excerpts, then send only
+  de-identified questions and numeric observations to fresh tool-disabled
+  sessions. Alternate condition order, compare identical input hashes, count
+  extra timestamps alongside matches, and record cached input, output and elapsed
+  time separately. Keep calibration and retests separate from held-out results.
+  Never commit recordings, prompts, account data or answer keys.
+
+A single-song exploratory run covered 23 sections, 14 diagnoses and 11 tail
+comparisons. They overlap. Adding the compact drum instructions to the same
+measurements showed no clear overall advantage. Weak onset candidates helped
+both conditions recover missing strokes in a targeted retest. Keep these checks
+available on demand. No automatic preference, model ranking or cross-song
+quality claim follows from this run.
+
 ## Preview 4 checks
 
 On Apple silicon, a Codex model using synthetic drums chose inventory, drum screening and one bar of hits. It estimated a 26 ms late snare at about 24 ms and left the recordings unchanged. Claude Code connected over stdio. The Codex client probe also staged drum, guitar and bass comparisons.
