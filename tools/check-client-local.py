@@ -1,0 +1,194 @@
+"""Optional installed-client test. Uses a temporary HOME, no model turn or user config."""
+
+import asyncio
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+async def codex_check(binary, home, env):
+    process = await asyncio.create_subprocess_exec(
+        binary,
+        "app-server",
+        "--stdio",
+        cwd=home,
+        env=env,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+        limit=8 * 1024 * 1024,
+    )
+    assert process.stdin is not None and process.stdout is not None
+    writer, reader = process.stdin, process.stdout
+    seq = 0
+
+    async def request(method, **params):
+        nonlocal seq
+        seq += 1
+        writer.write(
+            json.dumps({"id": seq, "method": method, "params": params}).encode() + b"\n"
+        )
+        await writer.drain()
+        while line := await reader.readline():
+            msg = json.loads(line)
+            if msg.get("id") == seq and "method" not in msg:
+                if "error" in msg:
+                    raise RuntimeError(f"{method}: {msg['error']['code']}")
+                return msg["result"]
+        raise RuntimeError(f"Client stopped at {method}")
+
+    try:
+        await request(
+            "initialize",
+            clientInfo={"name": "baktune_test", "version": "1"},
+            capabilities={"experimentalApi": True},
+        )
+        writer.write(b'{"method":"initialized"}\n')
+        started = await request(
+            "thread/start",
+            ephemeral=True,
+            cwd=str(home),
+            sandbox="read-only",
+            approvalPolicy="never",
+        )
+        thread = started["thread"]["id"]
+        params = {"server": "baktune", "threadId": thread}
+        for _ in range(20):
+            listing = await request("mcpServerStatus/list", threadId=thread)
+            if any(
+                row["name"] == "baktune" and "inventory" in row["tools"]
+                for row in listing["data"]
+            ):
+                break
+            await asyncio.sleep(0.25)
+        else:
+            raise RuntimeError("BakTune inventory not found")
+
+        async def call(name, **args):
+            response = await request(
+                "mcpServer/tool/call", **params, tool=name, arguments=args
+            )
+            if response.get("isError"):
+                raise RuntimeError(
+                    f"{name} failed. Check the local MCP server and loopback permissions."
+                )
+            return response["structuredContent"]
+
+        files = (await call("inventory"))["result"]
+        assert len(files) == 4
+        names = sorted(f["file"] for f in files)
+        assert all(f["rate"] == 48000 for f in files)
+        report = await call(
+            "screen_drums",
+            bpm=120,
+            tracks={"kick": names[:1], "snare": names[1:2], "oh": names[2:]},
+        )
+        assert "candidates" in report
+        hint = await call("current_project")
+        assert hint["token"] == "synthetic"
+        rows = [{"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": -26}]
+        result = await call("propose_sections", token=hint["token"], sections=rows)
+        assert result["pending_user_review"]
+        reply = home / "Library/Application Support/BakTune/DesktopLink/reply.json"
+        assert json.loads(reply.read_text())["sections"] == rows
+        preview = await call(
+            "review_drums",
+            bpm=120,
+            microphones=names,
+            first=1,
+            last=2,
+            edits=[[66720, -1248, 1920, "half"], [77280, 0, 1920, "half"]],
+        )
+        assert preview["url"].startswith("http://127.0.0.1:")
+        studio = (
+            home
+            / "Library/Application Support/BakTune/Reviews"
+            / preview["id"]
+            / "review/studio"
+        )
+        assert (studio / "index.html").is_file()
+        assert (studio / "01/data.js").read_text().startswith("const info=")
+        print(
+            "PASS Codex app-server inventory, analysis, pending proposal and A/B preview"
+        )
+
+    finally:
+        writer.close()
+        if process.returncode is None:
+            process.terminate()
+        await process.wait()
+
+
+async def main():
+    codex = shutil.which("codex")
+    claude = shutil.which("claude")
+    if not __debug__:
+        raise SystemExit("Enable Python assertions for this check")
+    if not (codex or claude):
+        raise SystemExit("Install Codex or Claude Code for this optional check")
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp).resolve()
+        env = {
+            "HOME": str(home),
+            "CFFIXED_USER_HOME": str(home),
+            "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
+            "CODEX_HOME": str(home / ".codex"),
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+            "DISABLE_TELEMETRY": "1",
+        }
+
+        async def run(*cmd):
+            child = await asyncio.create_subprocess_exec(
+                *cmd,
+                cwd=home,
+                env=env,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+            )
+            try:
+                out, _ = await child.communicate()
+                if child.returncode:
+                    raise RuntimeError(f"Failed: {Path(cmd[0]).name}")
+                return out
+            finally:
+                if child.returncode is None:
+                    child.terminate()
+                    await child.wait()
+
+        async with asyncio.timeout(60):
+            await run(sys.executable, "-Es", ROOT / "scripts/demo.py", home / "demo")
+            raw = home / "demo/raw"
+            await run(
+                sys.executable, "-Es", ROOT / "tools/connect.py", raw, "codex", "claude"
+            )
+            app = home / "Library/Application Support/BakTune"
+            runtime = home / "runtime"
+            runtime.mkdir()
+            (runtime / ".venv").symlink_to(sys.prefix)
+            (runtime / "scripts").symlink_to(ROOT / "scripts")
+            (app / "active").write_text(str(runtime))
+            link = app / "DesktopLink"
+            link.mkdir()
+            (link / "shared.json").write_text(
+                json.dumps(
+                    {"scope": str(raw), "data": {"token": "synthetic", "id": "paper"}}
+                )
+            )
+            if claude:
+                info = await run(claude, "mcp", "get", "baktune")
+                assert b"Connected" in info
+                print("PASS Claude Code stdio connection")
+            else:
+                print("SKIP Claude Code not installed")
+            if codex:
+                await codex_check(codex, home, env)
+            else:
+                print("SKIP Codex not installed")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
