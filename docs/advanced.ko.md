@@ -1,6 +1,6 @@
 # 박튠 편집과 복원 · 고급 안내
 
-[Preview 3 설치](free-preview.ko.md) · [드럼](#drums) · [변박](#tempo) · [기타·베이스](#strings) · [예전 편집 가져오기](#legacy) · [PCM 검증](#pcm)
+[Preview 4 설치](free-preview.ko.md) · [드럼](#drums) · [변박](#tempo) · [기타·베이스](#strings) · [예전 편집 가져오기](#legacy) · [PCM 검증](#pcm)
 
 <a id="drums"></a>
 

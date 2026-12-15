@@ -15,7 +15,7 @@
 ### ChatGPT
 
 - **웹이나 스마트폰** · 지금 대화에서 설치를 도와달라고 할 수 있어요. 일반 웹 채팅에는 Mac의 박튠이 자동으로 연결되지 않아요. [ChatGPT 공식 안내](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
-- **Mac 앱** · **설정 → MCP 서버**에서 내 Mac의 Codex 도구를 쓸 수 있다면 박튠에서 **ChatGPT (Codex)**를 선택해 보세요. [OpenAI는 로컬 설정을 공유한다고 안내해요](https://learn.chatgpt.com/docs/extend/mcp?surface=cli). Preview 3에서 이 경로는 아직 실사용 검증 전이에요. 메뉴가 없다면 사용 가능한 Codex 앱이나 Claude Desktop을 선택하세요.
+- **Mac 앱** · **설정 → MCP 서버**에서 내 Mac의 Codex 도구를 쓸 수 있다면 박튠에서 **ChatGPT (Codex)**를 선택해 보세요. [OpenAI는 로컬 설정을 공유한다고 안내해요](https://learn.chatgpt.com/docs/extend/mcp?surface=cli). Preview 4에서 이 경로는 아직 실사용 검증 전이에요. 메뉴가 없다면 사용 가능한 Codex 앱이나 Claude Desktop을 선택하세요.
 - **이미 Codex를 사용 중** · **ChatGPT (Codex)**를 선택하세요. 터미널 사용자라면 Codex를 다시 열고 `/mcp` 목록에 `baktune`이 있는지 확인하세요. 일반 웹 대화는 Mac의 설정을 읽지 않아요.
 
 <a id="claude"></a>
@@ -32,7 +32,7 @@
 
 ## 맥에 설치하기
 
-1. [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.3/BakTune-preview-arm64.zip)를 누르세요.
+1. [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.4/BakTune-preview-arm64.zip)를 누르세요.
 2. Finder → **다운로드**에서 **BakTune-preview-arm64.zip**을 더블클릭하세요. 이미 **BakTune** 폴더가 보이면 다음으로 넘어가세요.
 3. **BakTune** 폴더를 왼쪽 **응용 프로그램**으로 끌어다 놓으세요.
 4. 연결할 AI 앱을 **⌘Q**로 종료하세요. **응용 프로그램 → BakTune** 폴더에서 **BakTune**을 더블클릭하면 플러그인 설정이 열려요.
@@ -132,7 +132,7 @@ BakTune을 다시 더블클릭하고 **완료**를 누른 뒤 이 화면으로 �
 <details>
 <summary>선택 사항 · 다운로드한 ZIP이 배포본과 같은지 확인하기</summary>
 
-파일 확인을 권장합니다. 같은 곳의 [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.3/SHA256SUMS)도 다운로드 폴더에 저장하세요. 두 파일의 이름에 중복 번호가 없는지 확인한 다음 터미널에 아래 한 줄을 붙여 넣으세요. ZIP이 자동으로 풀렸다면 원래 ZIP을 먼저 확보하세요.
+파일 확인을 권장합니다. 같은 곳의 [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.4/SHA256SUMS)도 다운로드 폴더에 저장하세요. 두 파일의 이름에 중복 번호가 없는지 확인한 다음 터미널에 아래 한 줄을 붙여 넣으세요. ZIP이 자동으로 풀렸다면 원래 ZIP을 먼저 확보하세요.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -151,6 +151,12 @@ cd ~/Downloads && shasum -a 256 -c SHA256SUMS
 3. AI 앱을 다시 열어 예제 또는 녹음이 열리는지 확인하세요. 확인 후 이전 버전만 휴지통으로 옮기세요. 이전 설치 도우미에서 연결 제거를 누르면 새 연결도 해제됩니다.
 
 완전히 삭제하려면 새 BakTune에서 **관리 → 박튠 연결 및 설치 파일 제거 → 제거 확인**를 실행한 뒤 BakTune을 휴지통으로 옮기세요. 프로젝트와 설정 백업은 남아요. 백업에는 인증 정보가 있을 수 있으니 공유하지 마세요.
+
+### 다음에도 기억할 연주 의도
+
+AI에게 “아웃트로는 리드 기타를 따라간다고 이 곡에 메모해 줘”라고 해 보세요.
+**AI → 연결 확인과 제안 받기 → 곡 메모**에서 **맞아요** 또는 **메모 삭제**를 누르세요.
+같은 곡을 다시 공유하면 AI도 메모를 읽을 수 있어요. 편집 승인은 따로 해요.
 
 <a id="help"></a>
 

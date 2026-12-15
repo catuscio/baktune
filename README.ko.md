@@ -6,11 +6,11 @@
 
 **드럼·기타·베이스 타이밍을 합주로 비교하는 AI 에이전트 플러그인**
 
-[![Preview 3](https://img.shields.io/badge/preview-0.1.0%20p3-blue?style=flat-square)](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.3)
+[![Preview 4](https://img.shields.io/badge/preview-0.1.0%20p4-blue?style=flat-square)](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.4)
 ![Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-22262B?style=flat-square&logo=apple)
 [![MCP](https://img.shields.io/badge/AI-MCP-52659B?style=flat-square)](docs/local-mcp.md)
 
-[**Mac 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.3/BakTune-preview-arm64.zip) · [**설치 가이드**](docs/free-preview.ko.md) · [화면 둘러보기](screenshots/README.md) · [English](README.md)
+[**Mac 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.4/BakTune-preview-arm64.zip) · [**설치 가이드**](docs/free-preview.ko.md) · [화면 둘러보기](screenshots/README.md) · [English](README.md)
 
 호환되는 Mac용 AI 앱이 필요해요. Apple 공증 전인 무료 시험판입니다.
 

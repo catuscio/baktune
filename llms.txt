@@ -1,6 +1,6 @@
 # BakTune
 
-> AI-assisted timing review for drums, guitar and bass. Use the musician’s language. Preview 3 runs on Apple silicon Macs with macOS 13 or later.
+> AI-assisted timing review for drums, guitar and bass. Use the musician’s language. Preview 4 runs on Apple silicon Macs with macOS 13 or later.
 
 ## Start here
 

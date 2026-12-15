@@ -2,6 +2,15 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Preview 4 checks
+
+On Apple silicon, a Codex model using synthetic drums chose inventory, drum screening and one bar of hits. It estimated a 26 ms late snare at about 24 ms and left the recordings unchanged. Claude Code connected over stdio. The Codex client probe also staged drum, guitar and bass comparisons.
+
+- The default Python run passed 182 cases and skipped three. All 23 player cases passed with optional formats. Four bounded TLC models and 13 negative controls ran, including archived relay checks. These models do not establish audio quality.
+- The Mac WebView probe confirmed a song note, stopped sharing, restored it on reconnection and forgot it without changing approvals. The [first listen script](../tools/musician/first-listen.ko.md) still needs five independent musicians.
+- The delivery verifier compared eight mono PCM24 tracks sample by sample after DAW import. File metadata differed, audio matched. See [independent guitar measurements](onset-research.ko.md). Independent bass and drum evaluation remains open.
+- [Chrome for Testing probe](../research/check_browser_local.py) passed with a disposable extension and a synthetic demo. It tests native messaging only. It has no page access and ships outside the installer. Regular ChatGPT and Claude web sessions remain unverified. No hosted relay is included.
+
 ## Preview 3 development checks
 
 December 2026, Apple silicon. The local client probe used isolated profiles.

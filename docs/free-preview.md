@@ -15,7 +15,7 @@ Use the Mac that holds your recordings. Open your AI app and sign in first. Setu
 ### ChatGPT
 
 - **In a browser or on a phone** · You can ask for installation help here. A standard web chat does not automatically inherit local BakTune tools. [ChatGPT connection options](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
-- **In the Mac app** · Check whether you have local Codex tools under **Settings → MCP servers**. If so, try **ChatGPT (Codex)** in BakTune. [OpenAI describes a shared local configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli). This is an unverified path in Preview 3. If the option is missing, use an available Codex client or Claude Desktop.
+- **In the Mac app** · Check whether you have local Codex tools under **Settings → MCP servers**. If so, try **ChatGPT (Codex)** in BakTune. [OpenAI describes a shared local configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli). This is an unverified path in Preview 4. If the option is missing, use an available Codex client or Claude Desktop.
 - **Already using Codex** · Choose **ChatGPT (Codex)**. In a local terminal session, restart Codex and check `/mcp` for `baktune`. A standard web chat does not read your local configuration.
 
 <a id="claude"></a>
@@ -32,7 +32,7 @@ Use the Mac that holds your recordings. Open your AI app and sign in first. Setu
 
 ## Download and install
 
-1. Click [**Download BakTune**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.3/BakTune-preview-arm64.zip).
+1. Click [**Download BakTune**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.4/BakTune-preview-arm64.zip).
 2. In Finder → **Downloads**, double-click **BakTune-preview-arm64.zip**. Already see a **BakTune** folder? Skip to step 3.
 3. Drag the **BakTune** folder to **Applications** in the sidebar.
 4. Quit the AI client with **⌘Q**. Open **Applications → BakTune** and double-click **BakTune** to configure the plugin.
@@ -132,7 +132,7 @@ Check the detected notes by ear. Start with fixed-tempo 4/4 and beat one at the 
 <details>
 <summary>Optional · Check the ZIP against the published checksum</summary>
 
-We recommend downloading [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.3/SHA256SUMS) from the same release. Keep both files in Downloads with their original names. If your browser expanded the archive, retrieve the original ZIP. Open Terminal and paste this line.
+We recommend downloading [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.4/SHA256SUMS) from the same release. Keep both files in Downloads with their original names. If your browser expanded the archive, retrieve the original ZIP. Open Terminal and paste this line.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -151,6 +151,12 @@ Look for OK after the filename. Stop on a mismatch. A match confirms the file ma
 3. Restart your AI client and check that it can open the player. Then trash only the previous version. Running the old uninstaller also disconnects the new plugin.
 
 To uninstall completely, choose **Manage → Disconnect and uninstall → Review removal** in the new BakTune and move it to the Trash. Projects and settings backups remain. Keep backups private because they can include credentials.
+
+### Remember a musical choice
+
+Tell your AI “For this song, remember to follow the lead guitar in the outro.”
+In **AI → Check for proposals → Song notes**, choose **Confirm** or **Forget**.
+The AI can read saved notes when you share this project again. You approve edits separately.
 
 <a id="help"></a>
 

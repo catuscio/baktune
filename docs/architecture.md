@@ -6,7 +6,7 @@ The musician works in an AI conversation. BakTune has two user-facing jobs, conn
 
 ## From a conversation to a take
 
-1. In Preview 3 a single Mac app hosts setup in Swift and WKWebView. It registers a local stdio server for each selected client. An example connection has no recording-folder scope. Folder mode grants all connected clients the same song folder.
+1. In Preview 4 a single Mac app hosts setup in Swift and WKWebView. It registers a local stdio server for each selected client. An example connection has no recording-folder scope. Folder mode grants all connected clients the same song folder.
 2. A local agent can open the bundled player. The launcher validates the installed executable and passes its scope. Packaging and launch routing are separate from filesystem authorization. A local preview link and a native project keep separate decisions.
 3. The agent requests measurements, gets role confirmation and proposes ranges, moves and explanations in the musician’s language. The renderer validates proposal data and supplies the controls. No agent-generated script runs in the player. See the [proposal protocol](local-mcp.md#work-with-a-desktop-song).
 4. The musician listens with the band, may keep the original and explicitly approves each passage. The engine checks source identity, approvals and edit boundaries before publishing output. Monitoring changes stay in the player.
