@@ -61,3 +61,9 @@ the exact approval snapshot, and leave the previous export intact.
 Three negative controls remove these requirements independently. This
 finite model assumes atomic renames and abstracts file validation as a
 boolean. It does not simulate hardware failure or clean up orphaned files.
+
+Relay models one device with two pairing epochs, an owner and a second account.
+TLC checks account isolation, rejection of stale work after reconnecting, and
+at-most-once dispatch per request. Three negative controls remove these guards
+individually. Cryptography, network availability and client retries with new
+request IDs are outside this finite model.
