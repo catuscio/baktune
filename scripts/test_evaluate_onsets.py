@@ -1,0 +1,61 @@
+"""Verify isolated onset research on generated audio."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from evaluate_onsets import evaluate, metrics, refine, synthetic, times, validate
+
+
+class OnsetTests(unittest.TestCase):
+    def test_chronology_precision_and_bias(self):
+        row = metrics([([0.2, 0.21], [0.205, 0.3])], 5)
+        self.assertEqual(row["misses"], 1)
+        self.assertEqual(row["false_positives"], 1)
+        self.assertAlmostEqual(row["bias_ms"], 5)
+        self.assertEqual(row["f1"], 0.5)
+        self.assertIsNone(metrics([([], [])], 10)["f1"])
+        self.assertIsNone(metrics([([1], [])], 30)["p95_abs_ms"])
+        with self.assertRaises(ValueError):
+            times([float("nan")], 2)
+        self.assertEqual(refine([0.2, 0.3, 0.31], [0.199, 0.299]), [0.199, 0.3, 0.31])
+        self.assertEqual(refine([0.2], [0.199, 0.202]), [0.2])
+
+    def test_split_leakage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = json.loads(synthetic(root).read_text())["tracks"]
+            duplicate = {**rows[0], "id": "other", "split": "test"}
+            for key in ("song", "performer", "source", "digest"):
+                with self.assertRaisesRegex(ValueError, key):
+                    validate(root, [rows[0], duplicate])
+                duplicate[key] = "other"
+
+    def test_methods_and_uncertain_labels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            manifest = synthetic(folder)
+            data = json.loads(manifest.read_text())
+            data["tracks"][0].pop("precision_ms")
+            manifest.write_text(json.dumps(data))
+            predictions = folder / "model.json"
+            predictions.write_text(
+                json.dumps(
+                    {
+                        "model_bytes": 1024,
+                        "onsets": {r["id"]: r["onsets"] for r in data["tracks"]},
+                    }
+                )
+            )
+            for method in ("dsp", "maxflux", "maxflux-dsp", "model", "hybrid"):
+                report = evaluate(manifest, "dev", method, predictions)
+                self.assertEqual(report["audio_seconds"], 18)
+                for row in report["results"]:
+                    self.assertEqual(
+                        "2" in row["tolerance_ms"], row["kind"] != "guitar"
+                    )
+                    if method == "model":
+                        self.assertEqual(row["tolerance_ms"]["5"]["f1"], 1)
+            with self.assertRaises(ValueError):
+                evaluate(manifest, "test", "dsp")

@@ -1,0 +1,282 @@
+"""Research-only local, split-aware onset evaluation. No model downloads or uploads."""
+
+import argparse
+import hashlib
+import json
+import math
+import resource
+import sys
+import tempfile
+import time
+from bisect import bisect_left
+from pathlib import Path
+
+import numpy as np
+from scipy.ndimage import maximum_filter1d, median_filter
+from scipy.signal import find_peaks
+
+from analyze import events
+from core.events import detect
+from studio import audio_io
+
+
+def pair(truth, found, tolerance_ms):
+    """Chronological one-to-one pairing as in evaluate_strings, with signed errors."""
+    errors = []
+    i = 0
+    for onset in sorted(truth):
+        while i < len(found) and (onset - found[i]) * 1000 > tolerance_ms + 1e-8:
+            i += 1
+        if i < len(found) and abs(found[i] - onset) * 1000 <= tolerance_ms + 1e-8:
+            errors.append((found[i] - onset) * 1000)
+            i += 1
+    return errors
+
+
+def metrics(rows, tolerance):
+    truth = sum(len(x) for x, _ in rows)
+    predicted = sum(len(y) for _, y in rows)
+    errors = [e for x, y in rows for e in pair(x, y, tolerance)]
+    n = len(errors)
+    return {
+        "matches": n,
+        "misses": truth - n,
+        "false_positives": predicted - n,
+        "precision": n / predicted if predicted else None,
+        "recall": n / truth if truth else None,
+        "f1": 2 * n / (truth + predicted) if truth + predicted else None,
+        "bias_ms": float(np.mean(errors)) if n else None,
+        "median_abs_ms": float(np.median(np.abs(errors))) if n else None,
+        "p95_abs_ms": float(np.percentile(np.abs(errors), 95)) if n else None,
+    }
+
+
+def max_flux(x, rate):
+    """Experimental SuperFlux-style local maximum on log-magnitude spectra."""
+    hop = round(rate * 0.002)
+    size = hop * 16
+    if len(x) < size + 4 * hop:
+        return []
+    windows = np.lib.stride_tricks.sliding_window_view(x, size, axis=0)[::hop]
+    taper = np.hanning(size)
+    flux = []
+    for start in range(0, len(windows) - 3, 256):
+        block = windows[start : start + 259] * taper
+        spectrum = np.log1p(10 * abs(np.fft.rfft(block, axis=-1))).mean(axis=1)
+        previous = maximum_filter1d(spectrum[:-3], 3, axis=1)
+        flux.extend(np.maximum(spectrum[3:] - previous, 0).sum(axis=1))
+    local = median_filter(flux, size=101, mode="nearest")
+    peaks, _ = find_peaks(
+        flux, distance=12, prominence=np.maximum(2 * local, 0.09 * max(flux))
+    )
+    return [float(((i + 3) * hop + size // 2) / rate) for i in peaks]
+
+
+def refine(anchors, dsp):
+    """Snap only isolated predictions with one unambiguous local DSP attack."""
+    result = []
+    for i, t in enumerate(anchors):
+        lo = bisect_left(dsp, t - 0.025)
+        hi = bisect_left(dsp, t + 0.025)
+        isolated = (not i or t - anchors[i - 1] > 0.05) and (
+            i + 1 == len(anchors) or anchors[i + 1] - t > 0.05
+        )
+        result.append(dsp[lo] if isolated and hi == lo + 1 else t)
+    return result
+
+
+def times(values, duration):
+    if not isinstance(values, list) or any(
+        type(v) not in (int, float) or not 0 <= v < duration for v in values
+    ):
+        raise ValueError("Expected onset times in seconds inside the recording")
+    return sorted(values)
+
+
+def validate(root, rows):
+    known = {}
+    identifiers = set()
+    for row in rows:
+        if row["split"] not in ("dev", "test") or row["kind"] not in (
+            "guitar",
+            "bass",
+            "kick",
+            "snare",
+            "tom",
+            "hat",
+            "oh",
+        ):
+            raise ValueError("Unknown split or instrument")
+        key = row["id"]
+        if not key or key in identifiers:
+            raise ValueError("Duplicate or missing track ID")
+        identifiers.add(key)
+        with (root / row["wav"]).open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        for field in ("song", "performer", "source", "digest"):
+            value = digest if field == "digest" else row[field]
+            if (
+                not isinstance(value, str)
+                or not value.strip()
+                or known.setdefault((field, value.strip().casefold()), row["split"])
+                != row["split"]
+            ):
+                raise ValueError(f"Missing or overlapping {field} across splits")
+
+
+def baseline(path, kind):
+    if kind in {"guitar", "bass"}:
+        x, rate = audio_io.read(path, always_2d=True)
+        return [
+            s / rate
+            for s in detect(x, rate, 100, 16, "strum" if kind == "guitar" else "finger")
+        ]
+    return [t for t, _ in events(path, kind)]
+
+
+def evaluate(manifest, split, method, predictions=None):
+    rows = json.loads(manifest.read_text())["tracks"]
+    validate(manifest.parent, rows)
+    model = method in ("model", "hybrid")
+    supplied = json.loads(predictions.read_text()) if model and predictions else {}
+    grouped: dict[tuple, list] = {}
+    duration = elapsed = 0.0
+    for row in rows:
+        if row["split"] != split:
+            continue
+        path = manifest.parent / row["wav"]
+        kind = row["kind"]
+        info = audio_io.info(path)
+        if info.samplerate < 22050 or info.channels not in (1, 2):
+            raise ValueError("Expected mono or stereo WAV at 22050 Hz or above")
+        duration += info.duration
+        truth = times(row["onsets"], info.duration)
+        precision = float(row.get("precision_ms", math.inf))
+        start = time.perf_counter()
+        if method == "dsp":
+            detected = baseline(path, kind)
+        elif method in ("maxflux", "maxflux-dsp"):
+            detected = max_flux(*audio_io.read(path, always_2d=True))
+            if method == "maxflux-dsp":
+                detected = refine(detected, baseline(path, kind))
+        elif model:
+            detected = times(supplied["onsets"][row["id"]], info.duration)
+            if method == "hybrid":
+                detected = refine(detected, baseline(path, kind))
+        else:
+            raise ValueError("Unknown method")
+        elapsed += time.perf_counter() - start
+        for technique in {row["technique"], "all"}:
+            grouped.setdefault((kind, technique), []).append(
+                (truth, detected, precision)
+            )
+    if not grouped:
+        raise ValueError("No tracks in selected split")
+    report = []
+    for (kind, technique), values in sorted(grouped.items()):
+        pairs = [(x, y) for x, y, _ in values]
+        tolerances = [5, 10, 30]
+        if all(0 < p <= 1 for _, _, p in values):
+            tolerances.insert(0, 2)
+        report.append(
+            {
+                "kind": kind,
+                "technique": technique,
+                "files": len(values),
+                "tolerance_ms": {str(t): metrics(pairs, t) for t in tolerances},
+            }
+        )
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return {
+        "method": method,
+        "split": split,
+        "audio_seconds": duration,
+        "local_seconds": elapsed,
+        "process_peak_bytes": peak if sys.platform == "darwin" else peak * 1024,
+        "model_bytes": supplied.get("model_bytes"),
+        "inference_seconds": supplied.get("inference_seconds"),
+        "results": report,
+    }
+
+
+def synthetic(root):
+    rows = []
+    rate = 48000
+    rng = np.random.default_rng(7)
+    for kind, technique in (
+        ("guitar", "vibrato"),
+        ("bass", "legato"),
+        ("snare", "roll"),
+        ("snare", "flam"),
+        ("snare", "ghost"),
+        ("snare", "bleed"),
+    ):
+        x = np.zeros(3 * rate)
+        starts = list(range(12000, rate * 2, 3000 if technique == "roll" else 12000))
+        if technique == "flam":
+            starts = sorted([s + offset for s in starts for offset in (0, 1200)])
+        for i, s in enumerate(starts):
+            t = np.arange(18000) / rate
+            if kind == "snare":
+                y = rng.normal(size=len(t)) * np.exp(-42 * t)
+                if technique == "ghost" and i % 2:
+                    y *= 0.1
+                if technique == "bleed":
+                    y[6000:] += (
+                        0.3
+                        * np.sin(2 * np.pi * 65 * t[:-6000])
+                        * np.exp(-20 * t[:-6000])
+                    )
+            else:
+                freq = (110 if kind == "bass" else 330) * (1 + (i % 3) * 0.12)
+                y = np.sin(
+                    2 * np.pi * freq * t + 1.2 * np.sin(2 * np.pi * 6 * t)
+                ) * np.exp(-8 * t)
+                if technique == "legato":
+                    y *= np.minimum(1, t * 40)
+            x[s : s + len(t)] += y
+        wav = technique + ".wav"
+        audio_io.write(root / wav, x / (2 * abs(x).max()), rate, subtype="PCM_24")
+        rows.append(
+            {
+                "id": technique,
+                "kind": kind,
+                "technique": technique,
+                "song": technique,
+                "performer": "generated",
+                "source": technique,
+                "split": "dev",
+                "wav": wav,
+                "onsets": [s / rate for s in starts],
+                "precision_ms": 1000 / rate,
+            }
+        )
+    path = root / "manifest.json"
+    path.write_text(json.dumps({"tracks": rows}))
+    return path
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--manifest", type=Path)
+    source.add_argument("--synthetic", action="store_true")
+    parser.add_argument("--split", choices=["dev", "test"], default="dev")
+    parser.add_argument(
+        "--method",
+        choices=["dsp", "maxflux", "maxflux-dsp", "model", "hybrid"],
+        required=True,
+    )
+    parser.add_argument("--predictions", type=Path)
+    args = parser.parse_args()
+    if (args.method in {"model", "hybrid"}) != bool(args.predictions):
+        parser.error("Supply --predictions only and always for model or hybrid")
+    with tempfile.TemporaryDirectory() as tmp:
+        dataset = synthetic(Path(tmp)) if args.synthetic else args.manifest
+        print(
+            json.dumps(
+                evaluate(dataset, args.split, args.method, args.predictions),
+                allow_nan=False,
+                indent=2,
+            )
+        )
