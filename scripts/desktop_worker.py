@@ -4,10 +4,15 @@ import contextlib
 import json
 import sys
 
+from desktop_errors import message
 from project_link import exchange, running
 
 
 def execute(req):
+    if req["action"] in ("web_local_prompt", "web_local_propose"):
+        from web_handoff import handoff
+
+        return handoff(req)
     if req["action"] in (
         "take_analyze",
         "take_prepare",
@@ -52,10 +57,13 @@ def execute(req):
 
 if __name__ == "__main__":
     for line in sys.stdin:
+        locale = None
         try:
             with contextlib.redirect_stdout(sys.stderr):
-                result = execute(json.loads(line))
+                req = json.loads(line)
+                locale = req.get("locale")
+                result = execute(req)
                 encoded = json.dumps(result, allow_nan=False, separators=(",", ":"))
         except Exception as exc:
-            encoded = json.dumps({"error": str(exc) or type(exc).__name__})
+            encoded = json.dumps({"error": message(exc, locale) or type(exc).__name__})
         print(encoded, flush=True)

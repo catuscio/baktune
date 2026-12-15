@@ -161,3 +161,30 @@
 .take-view .setting > div {
   min-width: 0;
 }
+.web-exchange {
+  border-block-start: 1px solid var(--rule);
+  margin-top: 16px;
+  padding-block: 16px;
+}
+.web-exchange summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.web-exchange p,
+.web-exchange label {
+  display: block;
+  margin: 12px 0;
+  color: var(--muted);
+}
+.web-exchange textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  margin-block: 8px;
+  background: var(--base);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  resize: vertical;
+}

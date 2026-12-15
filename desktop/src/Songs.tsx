@@ -119,6 +119,8 @@ export function Songs({ active, show, locale, t }: Props) {
   const [chart, setChart] = useState("");
   const [cleaning, confirmClean] = useState(false);
   const [confirmed, acknowledge] = useState(false);
+  const [web, setWeb] = useState<{ summary: Obj; prompt: string }>();
+  const [answer, setAnswer] = useState("");
   const [shared, share] = useState("");
   const [tab, select] = useState("compare");
   const job = useRef("");
@@ -144,6 +146,8 @@ export function Songs({ active, show, locale, t }: Props) {
   function clear() {
     setChanges([]);
     setDownbeat(0);
+    setWeb(undefined);
+    setAnswer("");
     setFolder("");
     setTracks([]);
     setMics([]);
@@ -367,6 +371,44 @@ export function Songs({ active, show, locale, t }: Props) {
       setStorage(await api("storage", { project: path }));
       select("storage");
     });
+  async function prepareWeb() {
+    const summary = {
+      token: uid(),
+      locale,
+      language,
+      bpm: project!.bpm,
+      tempoChanges: project!.tempoChanges,
+      downbeatFrame: project!.downbeatFrame,
+      rate: analysis?.sample_rate,
+      frames: analysis?.frames,
+      analysis: analysis?.candidates,
+    };
+    const result = await api("web_local_prompt", { summary });
+    setWeb({ summary, prompt: result.prompt });
+    setAnswer("");
+  }
+  async function importWeb() {
+    if (!web) return;
+    const result = await api("web_local_propose", {
+      summary: web.summary,
+      text: answer,
+    });
+    if (!result.count) {
+      note(t("제안된 구간이 없어요.", "No passages were proposed."));
+      return;
+    }
+    setRows(result.sections);
+    setChart("");
+    select("compare");
+    setAnswer("");
+    setWeb(undefined);
+    note(
+      t(
+        "제안을 확인한 뒤 비교본을 만드세요.",
+        "Check the proposed moves before creating previews.",
+      ),
+    );
+  }
   async function connect() {
     const token = uid();
     await api("share", {
@@ -375,6 +417,8 @@ export function Songs({ active, show, locale, t }: Props) {
         token,
         name: project!.name,
         bpm: project!.bpm,
+        rate: project!.tracks[0]?.rate,
+        frames: project!.tracks[0]?.frames,
         locale,
         language,
         tempoChanges: project!.tempoChanges,
@@ -810,6 +854,73 @@ export function Songs({ active, show, locale, t }: Props) {
                     />
                   }
                 >
+                  <details className="web-exchange">
+                    <summary>
+                      {t(
+                        "ChatGPT · Claude 웹으로 제안 받기",
+                        "Use ChatGPT or Claude on the web",
+                      )}
+                    </summary>
+                    <p>
+                      {t(
+                        "분석 후 요청문을 복사해 대화창에 붙여 넣으세요. 곡명, 파일명, 오디오, 승인 기록은 제외해요. 앱은 인터넷에 전송하지 않아요.",
+                        "After analysis, copy the request into your chat. It excludes names, audio and decisions. The app sends nothing online.",
+                      )}
+                    </p>
+                    {analysis?.candidates?.length
+                      ? btn(t("요청문 만들기", "Prepare request"), () =>
+                          run(t("준비 중", "Preparing"), prepareWeb),
+                        )
+                      : btn(t("분석으로 이동", "Go to analysis"), () =>
+                          navigate("analysis"),
+                        )}
+                    {web && (
+                      <>
+                        <label>
+                          {t("웹 AI에 보낼 측정값", "Measurements for web AI")}
+                          <textarea
+                            rows={5}
+                            readOnly
+                            value={web.prompt}
+                            onFocus={(e) => e.target.select()}
+                          />
+                        </label>
+                        {btn(t("복사", "Copy"), async () => {
+                          try {
+                            await navigator.clipboard.writeText(web.prompt);
+                            note(t("복사했어요.", "Copied."));
+                          } catch {
+                            document
+                              .querySelector<HTMLTextAreaElement>(
+                                ".web-exchange textarea",
+                              )
+                              ?.select();
+                            note(
+                              t(
+                                "선택한 텍스트를 직접 복사하세요.",
+                                "Copy the selected text.",
+                              ),
+                            );
+                          }
+                        })}
+                        <label>
+                          {t("AI 응답 붙여넣기", "Paste the reply")}
+                          <textarea
+                            rows={4}
+                            maxLength={32768}
+                            value={answer}
+                            onChange={(e) => setAnswer(e.target.value)}
+                          />
+                        </label>
+                        {btn(
+                          t("제안 검토", "Review proposal"),
+                          () => run(t("검사 중", "Checking"), importWeb),
+                          true,
+                          !answer.trim(),
+                        )}
+                      </>
+                    )}
+                  </details>
                   <div className="setting">
                     <div>
                       <b>
@@ -857,13 +968,17 @@ export function Songs({ active, show, locale, t }: Props) {
                                 "Share first and ask your AI for current_project.",
                               ),
                             );
-                          acknowledge(true);
+                          acknowledge(reply.source !== "web");
                           if (reply.sections) {
                             setRows(reply.sections);
                             setChart(reply.view || "");
                             select("compare");
                           }
-                          note(t("✓ 도구 호출 확인", "✓ Tool call confirmed"));
+                          note(
+                            reply.source === "web"
+                              ? t("웹 제안 가져옴", "Web proposal imported")
+                              : t("✓ 도구 호출 확인", "✓ Tool call confirmed"),
+                          );
                         }),
                       !!shared,
                       !shared,

@@ -252,6 +252,38 @@
         )
           throw Error("Tab " + key);
       }
+      document.querySelector("[data-tab-value=ai]").click();
+      const web = await until(() => document.querySelector(".web-exchange"));
+      web.open = true;
+      await clickLabel("Prepare request");
+      const text = await until(() => web.querySelector("textarea")?.value);
+      const payload = JSON.parse(text.split("\n").at(-1));
+      if (
+        text.includes("Band.baktune") ||
+        text.includes(".wav") ||
+        text.includes(home)
+      )
+        throw Error("Web request disclosed sources");
+      const proposal = {
+        token: payload.token,
+        sections: [{ first: 1, last: 2, bar: 1, beat: 4, ms: -76 }],
+      };
+      const answer = web.querySelector("textarea:not([readonly])");
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      ).set.call(answer, JSON.stringify(proposal));
+      answer.dispatchEvent(new Event("input", { bubbles: true }));
+      await clickLabel("Review proposal");
+      await until(() =>
+        document.querySelector("[data-tab-value=compare][aria-selected=true]"),
+      );
+      if (
+        JSON.stringify((await call("song_open")).saved) !==
+        JSON.stringify(view.saved)
+      )
+        throw Error("Web proposal changed decisions");
+      await log("Web timing proposal preserved approvals");
       await clickLabel("‹ Sessions");
       await until(() => document.querySelector(".library-title"));
       window.acceptFolder(project);
