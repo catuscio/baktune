@@ -1,5 +1,7 @@
 # 박튠 Mac 미리보기 검증 기록
 
+최신 [호환성 검증](compatibility.ko.md)에서 Astryx 개편 이후의 추가 검사와 미확인 범위를 확인할 수 있다. 아래는 개편 시점 기록이다.
+
 2026-12-15 · 시작점 `origin/main`의 `672495a` · Apple Silicon Mac16,7 · 48GiB · macOS 27.2.1
 
 ## 내 녹음으로 시작하기
