@@ -6,6 +6,8 @@
 
 **English** · [한국어](README.ko.md)
 
+**Not notarized by Apple** · [Installation guide](docs/free-preview.md) · [Free download · Apple silicon Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.1/BakTune-preview-arm64.zip)
+
 ![BakTune comparing snare placement with guitar and bass](docs/review.jpg)
 
 [Try the demo](#try-the-demo) · [Connect your AI](docs/local-mcp.md) · [Bring your tracks](#bring-your-own-recordings) · [Player controls](assets/player/STUDIO.md)
@@ -35,11 +37,17 @@ In the [interactive demo](#try-the-demo), listen for the snare on beat four of t
 | Skill | Ask your assistant | Output |
 | --- | --- | --- |
 | [Drums](skills/baktune-drums/SKILL.md) | “Does the last hit of this roll disappear into the crash?” | Grouped mic previews and verified dry delivery |
-| [Guitar](skills/baktune-guitar/SKILL.md) | “Compare the doubles and keep the bend intact.” | Experimental previews and edit maps |
-| [Bass](skills/baktune-bass/SKILL.md) | “Check the kick against the bass. Keep the pickups.” | Experimental previews and edit maps |
+| [Guitar](skills/baktune-guitar/SKILL.md) | “Compare the doubles and keep the bend intact.” | Experimental A/B/C reviews and verified PCM24 or float32 WAVs |
+| [Bass](skills/baktune-bass/SKILL.md) | “Check the kick against the bass. Keep the pickups.” | Experimental A/B/C reviews and verified PCM24 or float32 WAVs |
 | [Band](SKILL.md) | “Follow the rhythm guitar until the outro, then follow the lead.” | A shared reference for each passage |
 
-**Mac preview** · [Set up local MCP](docs/local-mcp.md) for Codex, Claude Code or Claude Desktop. The Apple silicon installer currently builds from source. It has no Apple notarization yet. Your assistant may receive filenames and analysis results.
+**Mac preview** · [Set up local MCP](docs/local-mcp.md) for Codex, Claude Code or Claude Desktop. Your assistant may receive filenames and analysis results.
+
+**Mac workflows** · [Free preview and installation](docs/free-preview.md) · [Guitar and bass](docs/strings-export.ko.md) · [Drum tempo maps](docs/timing-map.ko.md) · [Import earlier edits](docs/legacy-import.ko.md) · [Web AI](docs/web-handoff.ko.md)
+
+Choose **Guitar / bass** and open one performance. Add a timing reference and any backing tracks, then select **Analyze notes**. Pick a note or move a whole phrase with quiet ends. Compare the original with the full and half moves. Approve each passage and choose **Export WAVs**. Link DI and amp recordings only when they capture the same take.
+
+BakTune follows your preferred language and remembers a manual selection. Controls support English and Korean. For web assistants, the drum AI panel can prepare a request with timing measurements only. You choose what to send and paste back. A proposal never approves a take.
 
 **Using an agent that supports skills?** [Install a skill directly](#use-as-an-agent-skill). For the standalone player, follow the demo steps below.
 
@@ -93,7 +101,7 @@ Keep the plan, decisions, sources, working directories and receipts together. Sh
 
 [Player screenshot](docs/review.jpg) · [Guitar and bass guide](references/strings.md) · [Research](references/guitar-bass-research.md) · [Onset evaluation](docs/strings-evaluation.md)
 
-Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. Dry delivery requires mono PCM24 WAVs. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](docs/dependencies.md#optional-audio-formats).
+Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. Drum delivery requires mono PCM24 WAVs. Guitar and bass support mono or stereo PCM24 and float32 WAVs. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](docs/dependencies.md#optional-audio-formats).
 
 | What you have | Where to start |
 | --- | --- |
@@ -115,7 +123,7 @@ A dry-map check can catch an unintended channel move. It cannot decide whether a
 
 ### Scope and privacy
 
-- The player uses a fixed 4/4 grid. The fill auditor can use measured time slots or a stepped tempo map. The offline delivery path requires aligned mono PCM24 WAV microphones. Some high-band screens need at least 32 kHz and explicit mic groups.
+- Drums support changes of tempo and meter at bar boundaries and a first downbeat offset. Guitar and bass use a fixed 4/4 grid. The fill auditor can use measured time slots or a stepped tempo map. The offline delivery path requires aligned mono PCM24 WAV microphones. Some high-band screens need at least 32 kHz and explicit mic groups.
 - The player uses PCM16 listening copies and shared monitoring gain. Pre-mixed A/B exports support listening and decision tracking. Dry delivery requires the original microphones and their edit maps.
 - The scripts never operate Logic Pro directly. Perform any DAW import, grouping and bounce checks separately.
 - Generated `data.js` files contain recoverable audio. Reports and plans can contain private paths. Keep sessions outside the source tree. Only open studios built from trusted inputs.
