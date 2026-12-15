@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/brand/app-dark.png" width="128" height="128" alt="BakTune · 박튠">
+<img src="assets/brand/app-light.png" width="128" height="128" alt="BakTune · 박튠">
 
 **밴드의 연주 타이밍을 AI와 함께 다듬는 도구**
 
