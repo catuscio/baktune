@@ -1,4 +1,4 @@
-"""Check web-only setup in an empty HOME without contacting an AI or relay."""
+"""Reject new remote installs and allow removal of legacy markers."""
 
 import json
 import os
@@ -34,26 +34,22 @@ class WebSetup(unittest.TestCase):
         )
         self.assertEqual(result.returncode == 0, success, result.stderr)
 
-    def test_fresh_web_update_and_uninstall_leave_profiles_untouched(self):
+    def test_preserve_existing_profiles_when_removing_legacy_mode(self):
         profile = self.home / ".claude.json"
-        profile.write_bytes(b'{"mcpServers": {"existing": {}}}')
-        before = profile.read_bytes()
-        self.run_setup("--web", self.song)
-        self.assertTrue(os.access(self.root / "launch", os.X_OK))
-        self.assertEqual((self.root / "active").read_text(), str(REPO))
+        before = b'{"mcpServers":{"existing":{}}}'
+        profile.write_bytes(before)
+        self.root.mkdir(parents=True)
+        marker = self.root / "web-only"
+        marker.write_text("1")
+        (self.root / "folder.txt").write_text(str(self.song))
+        self.run_setup("--update", success=False)
         self.run_setup("--demo", "codex", success=False)
-        self.run_setup("--update")
-        self.assertTrue((self.root / "web-only").is_file())
-        self.assertEqual((self.root / "folder.txt").read_text(), str(self.song))
-        self.assertEqual(profile.read_bytes(), before)
-        for name in (".agents", ".codex", "Library/Application Support/Claude"):
-            self.assertFalse((self.home / name).exists())
         self.run_setup("--remove")
+        self.assertFalse(marker.exists())
         self.assertEqual(profile.read_bytes(), before)
-        for name in ("web-only", "active", "launch", "folder.txt"):
-            self.assertFalse((self.root / name).exists())
 
     def test_ambiguous_scope_fails_before_activation(self):
+        self.run_setup("--web", self.song, success=False)
         self.run_setup("--web", self.home, success=False)
         self.run_setup("--web", ".", success=False)
         self.run_setup("--web", self.song, "codex", success=False)

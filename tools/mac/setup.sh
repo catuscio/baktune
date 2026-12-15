@@ -4,8 +4,8 @@ umask 077
 resources="$(cd "$(dirname "$0")" && pwd)"
 root="$HOME/Library/Application Support/BakTune"
 if [[ -L "$root" ]]; then echo "Linked BakTune directory" >&2; exit 1; fi
-if [[ "${1:-}" = --web && ( "$#" -ne 2 || "${2:-}" != /* || ! -d "${2:-}" ) ]]; then
-  echo "Use --web with one absolute recording folder." >&2
+if [[ "${1:-}" = --web ]]; then
+  echo "Choose a local AI client." >&2
   exit 1
 fi
 if [[ "$1" = --remove ]]; then

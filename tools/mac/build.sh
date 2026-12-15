@@ -29,8 +29,8 @@ mkdir -p "$res/source"
 cp assets/brand/app-light.icns "$res/AppIcon.icns"
 plutil -replace CFBundleIconFile -string AppIcon "$info"
 cp "$uvroot"/{bin/uv,LICENSE-MIT,LICENSE-APACHE} tools/mac/setup.sh "$res/"
-git ls-files -z -- .python-version README.md README.ko.md SKILL.md pyproject.toml requirements.txt uv.lock scripts assets references docs agents skills tools relay | tar --null -T - -cf - | tar -xf - -C "$res/source"
-test -f "$res/source/relay/device.py"
+git ls-files -z -- .python-version README.md README.ko.md SKILL.md pyproject.toml requirements.txt uv.lock scripts assets references docs agents skills tools | tar --null -T - -cf - | tar -xf - -C "$res/source"
+test ! -e "$res/source/relay"
 for script in desktop_worker projects project_link song_review agent_player track_index mcp_server ui_language platform_io group_edits string_sessions; do
   test -f "$res/source/scripts/$script.py" || { echo "Stage scripts/$script.py before packaging" >&2; exit 1; }
 done

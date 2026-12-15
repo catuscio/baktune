@@ -107,3 +107,23 @@ class Setup(unittest.TestCase):
             self.assertEqual(first.read_bytes(), b"existing")
             self.assertFalse(second.exists())
             self.assertEqual(third.read_bytes(), b"changed")
+
+    def test_interrupted_skill_install_can_retry(self):
+        from unittest.mock import patch
+
+        from install_skill import install
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with (
+                patch("install_skill.shutil.copy2", side_effect=OSError),
+                self.assertRaises(OSError),
+            ):
+                install("baktune", root)
+            self.assertFalse((root / "baktune").exists())
+            skill = install("baktune", root)
+            self.assertTrue((skill / "tools/check_player.js").is_file())
+            self.assertTrue((skill / "docs/developer.md").is_file())
+            with self.assertRaises(FileExistsError):
+                install("baktune", root)
+            self.assertTrue((skill / "SKILL.md").is_file())

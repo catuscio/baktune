@@ -62,19 +62,6 @@ test "$(cat "$root/Reviews/check")" = keep
 for config in "$home/.codex/config.toml" "$home/.claude.json" "$home/Library/Application Support/Claude/claude_desktop_config.json"; do
   if grep -q baktune "$config"; then exit 1; fi
 done
-setup --web "$song"
-test -f "$root/web-only"
-test -x "$root/launch"
-test "$(cat "$root/folder.txt")" = "$song"
-runtime="$(cat "$root/active")"
-(cd "$runtime" && HOME="$home" .venv/bin/python -EsB -c 'import relay.device')
-if setup --demo codex; then exit 1; fi
-test "$(cat "$root/active")" = "$runtime"
-setup --update
-test -f "$root/web-only"
-test "$(cat "$root/folder.txt")" = "$song"
-setup --remove
-test ! -e "$root/web-only"
-test ! -e "$root/active"
+test ! -e "$res/source/relay"
 codesign --verify --deep --strict "$1"
-echo "PASS: offline failure, retry, agent-only demo, three profiles, update, removal, retention, web-only scope, bundle integrity"
+echo "PASS: offline failure, retry, agent-only demo, three profiles, update, removal, retention, local-only packaging, bundle integrity"

@@ -1,4 +1,4 @@
-"""Activate a local client installation or a separate web connector installation."""
+"""Configure local clients and preserve separately installed skills."""
 
 import json
 import os
@@ -45,31 +45,7 @@ def apply_settings(pending):
         raise
 
 
-def check_web_scope(root, configs, entry, installed):
-    if not installed:
-        for name in ("active", "folder.txt", "launch", "installed-skills.json"):
-            path = root / name
-            if path.is_symlink() or path.exists():
-                raise ValueError("Disconnect the local installation before web setup")
-    for client, path in configs.items():
-        if path.is_symlink():
-            raise ValueError(f"Linked configuration: {path.name}")
-        if not path.exists():
-            continue
-        text = path.read_text()
-        table = (
-            tomllib.loads(text).get("mcp_servers", {})
-            if client == "codex"
-            else json.loads(text).get("mcpServers", {})
-        )
-        if "baktune" in table or any(
-            isinstance(server, dict) and server.get("command") == entry["command"]
-            for server in table.values()
-        ):
-            raise ValueError(f"Disconnect BakTune first: {path.name}")
-
-
-def configure(home, folder, clients, *, remove=False, web=False):
+def configure(home, folder, clients, *, remove=False):
     root = home / "Library/Application Support/BakTune"
     if root.is_symlink():
         raise ValueError("Linked BakTune support directory")
@@ -97,12 +73,10 @@ def configure(home, folder, clients, *, remove=False, web=False):
     if marker.is_symlink():
         raise ValueError("Linked installation mode")
     installed = marker.exists()
-    if installed and not web and not remove:
-        raise ValueError("Disconnect the web installation before adding local clients")
-    if web:
-        if clients or remove or folder is None:
-            raise ValueError("Web setup requires a folder without local clients")
-        check_web_scope(root, configs, entry, installed)
+    if installed and not remove:
+        raise ValueError("Disconnect the legacy web installation before adding clients")
+    if any(client not in configs for client in clients):
+        raise ValueError("Unknown AI app")
     pending = {}
     for client in configs if remove and not installed else clients:
         path = configs[client]
@@ -143,7 +117,7 @@ def configure(home, folder, clients, *, remove=False, web=False):
     for path, (old, _) in pending.items():
         if old is not None:
             write(backups / path.name, old)
-    if not web and not installed and (remove or folder is not None):
+    if not installed and (remove or folder is not None):
         skills(home, root, clients, remove, write)
     if remove:
         apply_settings(pending)
@@ -154,8 +128,6 @@ def configure(home, folder, clients, *, remove=False, web=False):
         retire_runtimes(home, root)
         return
     state = {"folder.txt": b"" if folder is None else os.fsencode(folder)}
-    if web:
-        state["web-only"] = b"1"
     release = Path(__file__).resolve().parents[1]
     if __name__ == "__main__":
         state["launch"] = (release / "tools/mac/launch").read_bytes()
@@ -189,16 +161,9 @@ if __name__ == "__main__":
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     if sys.argv[1] == "--update":
         previous = (home / "Library/Application Support/BakTune/folder.txt").read_text()
-        configure(
-            home,
-            Path(previous) if previous else None,
-            [],
-            web=(root / "web-only").exists(),
-        )
+        configure(home, Path(previous) if previous else None, [])
     elif sys.argv[1] == "--web":
-        if len(sys.argv) != 3 or not Path(sys.argv[2]).is_absolute():
-            raise ValueError("Use --web with one absolute recording folder")
-        configure(home, Path(sys.argv[2]), [], web=True)
+        raise ValueError("Use a local AI client")
     elif sys.argv[1] == "--demo":
         configure(home, None, sys.argv[2:])
     else:

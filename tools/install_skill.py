@@ -7,12 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def install(name, location):
+def _materialize(name, dest):
     entry = ROOT if name == "baktune" else ROOT / "skills" / name
-    dest = location.expanduser().resolve() / name
-    if ROOT in dest.parents:
-        raise ValueError("Select a location outside this checkout")
-    dest.mkdir(parents=True, exist_ok=False)
     for file in (
         "pyproject.toml",
         "uv.lock",
@@ -34,9 +30,23 @@ def install(name, location):
     (dest / "SKILL.md").write_text(text.replace("](../../", "]("), encoding="utf8")
     shutil.copytree(entry / "agents", dest / "agents")
     (dest / "tools").mkdir()
-    for file in ("README.md", "check_player.js"):
-        shutil.copy2(ROOT / "tools" / file, dest / "tools" / file)
+    shutil.copy2(ROOT / "tools/check_player.js", dest / "tools/check_player.js")
     return dest
+
+
+def install(name, location):
+    if name not in {"baktune", "baktune-guitar", "baktune-drums", "baktune-bass"}:
+        raise ValueError("Unknown instrument skill")
+    dest = location.expanduser().resolve() / name
+    if ROOT in dest.parents:
+        raise ValueError("Select a location outside this checkout")
+    dest.mkdir(parents=True, exist_ok=False)
+    try:
+        return _materialize(name, dest)
+    except BaseException:
+        # Never leave an incomplete skill that later looks like a user override.
+        shutil.rmtree(dest)
+        raise
 
 
 if __name__ == "__main__":

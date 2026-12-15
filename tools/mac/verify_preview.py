@@ -137,7 +137,6 @@ def verify(folder):
                 "agents",
                 "skills",
                 "tools",
-                "relay",
             ).split("\0")[:-1]
         )
         files = {

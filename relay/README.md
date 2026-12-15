@@ -1,3 +1,5 @@
+> Archived research only. The current local-only build excludes this directory and rejects `--web`. These historical steps describe the [Preview 3 prototype](https://github.com/catuscio/baktune/tree/v0.1.0-preview.3/relay). They are not installation instructions for musicians.
+
 # Web connector development
 
 The release has **no public relay**. These steps are for an isolated integration
