@@ -194,13 +194,20 @@ def analyze(config, out, *, cache=None):
     sr = meta[drums[0]].samplerate
     check(origin < meta[drums[0]].duration, "Downbeat outside recording")
     grid = song_grid(c, sr, meta[drums[0]].frames)
+    first_frame = 0
     if grid:
         check(origin == 0, "Use downbeatFrame only for a mapped recording.")
         origin = grid.offset / sr
+        if grid.offset:
+            # Include early attacks nearest to beat one, up to half of the
+            # first subdivision. A cut at frame zero has no pre-attack audio.
+            first_beat = grid.measure(1)[1]
+            first_frame = max(1, grid.offset - int(first_beat / 8))
 
     def nearest(t):
         if grid:
-            return grid.nearby(t)
+            # Clamp only the lookup. Keep the recorded time for every delta.
+            return grid.nearby(max(t, origin))
         step = 60 / bpm / 4
         j = round((t - origin) / step)
         return j, origin + j * step, step
@@ -220,7 +227,9 @@ def analyze(config, out, *, cache=None):
             if not found:
                 warnings.append(tag + " no clear attacks")
             for t, v in found:
-                if grid and (t < origin or t >= meta[drums[0]].duration):
+                if grid and (
+                    round(t * sr) < first_frame or t >= meta[drums[0]].duration
+                ):
                     continue
                 j, position, step = nearest(t)
                 if role in ("rhythm", "lead", "bass"):

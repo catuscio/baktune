@@ -2,6 +2,24 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Counting an early first attack
+
+December 17, 2026. Mac, Apple silicon. Against `04291bd`, the mapped first
+bar lost an attack just ahead of the downbeat even with 500 ms of pre-roll.
+With the change, the second kick fell within 15 ms of the known synthetic
+target in 36/36 cases, up from 0/36. All 24 late controls still agreed with
+the fixed grid. The [test](../tools/test_onset_context.py) crosses 44.1, 48
+and 96 kHz with 60, 72, 90 and 120 BPM. The earlier pickup stays outside
+bar one. A cut that removes the attack still loses the first kick.
+
+[Boundary cases](../scripts/test_tempo_review.py) cover fractional radii,
+meter changes, a reference track and an event one sample too early.
+[The stdio test](../scripts/test_bridge.py) queries the same audio twice
+with different grid settings. In a separate private check on one recording,
+agreement with three historical time estimates within 15 ms rose from
+one bar to three. The internal bar stayed unchanged. This measures indexing
+of already detected attacks. It says nothing about listening preference.
+
 ## Compact inventory pagination
 
 December 17, 2026. Local source based on `15a08ae`, Apple silicon. The MCP

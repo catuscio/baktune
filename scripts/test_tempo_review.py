@@ -117,6 +117,61 @@ class TempoReview(unittest.TestCase):
             [("2", "6", "&", "4.0"), ("3", "2", "1", "0.0")],
         )
 
+    def test_first_slot_uses_the_local_meter_without_moving_the_downbeat(self):
+        offset = 24000
+        for bpm, meter, radius in [
+            (120, "4/4", 3000),
+            (120, "7/8", 1500),
+            (400, "3/4", 900),
+            (133, "5/8", 1353),
+        ]:
+            with self.subTest(meter=meter, bpm=bpm):
+                changes = [f"1:{bpm}:{meter}", "2:80:4/4"]
+                grid = SongGrid(changes, RATE, offset, FRAMES)
+                config = self.root / "screen.json"
+                config.write_text(
+                    json.dumps(
+                        {
+                            **grid.fields,
+                            "tracks": {"kick": ["raw/0.wav"], "lead": ["raw/1.wav"]},
+                            "downbeat_sec": 0,
+                        }
+                    )
+                )
+                with self.assertRaises(ValueError):
+                    grid.locate(offset - 1)
+                with self.assertRaises(ValueError):
+                    grid.window(offset - 1, grid.sample(2))
+                # The nearer strike belongs to beat one. The preceding pickup
+                # is just one sample beyond the midpoint for this meter.
+                near = (offset - radius) / RATE
+                pickup = (offset - radius - 1) / RATE
+                at = grid.sample(2) / RATE
+                ref = (offset - radius // 2) / RATE
+                out = self.root / f"report-{bpm}-{radius}"
+                with (
+                    patch(
+                        "analyze.events",
+                        side_effect=[[(pickup, 1), (near, 1), (at, 1)], [(ref, 1)]],
+                    ),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    analyze(config, out)
+                with (out / "hits.csv").open(encoding="utf-8-sig") as stream:
+                    first, changed = csv.DictReader(stream)
+                self.assertEqual(
+                    [first[k] for k in ("bar", "beat", "sub", "lead")],
+                    ["1", "1", "1", "lead1"],
+                )
+                self.assertEqual(float(first["seconds"]), round(near, 4))
+                self.assertAlmostEqual(
+                    float(first["vs_grid_ms"]), -radius / 48, delta=0.051
+                )
+                self.assertAlmostEqual(
+                    float(first["vs_lead_ms"]), (near - ref) * 1000, delta=0.051
+                )
+                self.assertEqual((changed["bar"], changed["beat"]), ("2", "1"))
+
     def test_different_map_restarts_decisions(self):
         state = dispatch(self.request)
         req = {

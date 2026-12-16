@@ -211,6 +211,19 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                     "drum_hits", id=screen["id"], first=1, last=1, limit=1
                 )
                 self.assertLessEqual(len(page["rows"]), 1)
+                # A pickup close to the downbeat must survive a cached regrid.
+                rows = []
+                for grid in (
+                    {"downbeat_sec": 0.48},
+                    {"downbeat_frame": 21168, "tempo_changes": ["1:120:4/4"]},
+                ):
+                    report = await call(
+                        "screen_drums", bpm=120, tracks={"kick": [kick_id]}, **grid
+                    )
+                    result = await call("drum_hits", id=report["id"], first=1, last=1)
+                    rows.append(result["rows"])
+                self.assertEqual(rows[0], rows[1])
+                self.assertLess(float(rows[0][0][0]), 0.48)
                 self.assertTrue(
                     (
                         await session.call_tool(

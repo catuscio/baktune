@@ -79,6 +79,7 @@ A dry-map check can catch an unintended channel move. It cannot decide whether a
 ### Scope and privacy
 
 - Drums support changes of tempo and meter at bar boundaries and a first downbeat offset. Guitar and bass use a fixed 4/4 grid. The fill auditor can use measured time slots or a stepped tempo map. The offline delivery path requires aligned mono PCM24 WAV microphones. Some high-band screens need at least 32 kHz and explicit mic groups.
+- Keep some audio before the first downbeat when counting attacks. Mapped screening includes an early attack if it is at most half a subdivision before the downbeat. Each beat has four subdivisions. The report keeps the measured timestamp and signed offset. Listening and edit boundaries stay on the original map. Run `uv run --locked --extra mcp python tools/check_onset_context.py` to compare a hard cut with two views of the same synthetic recording.
 - The player uses PCM16 listening copies and shared monitoring gain. Pre-mixed A/B exports support listening and decision tracking. Dry delivery requires the original microphones and their edit maps.
 - The scripts never operate Logic Pro directly. Perform any DAW import, grouping and bounce checks separately.
 - Generated `data.js` files contain recoverable audio. Reports and plans can contain private paths. Keep sessions outside the source tree. Only open studios built from trusted inputs.
