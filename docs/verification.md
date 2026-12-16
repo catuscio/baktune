@@ -2,6 +2,42 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Agent evidence gate
+
+December 17, 2026. Apple silicon, macOS 27.2.1, Python 3.12.13. Local source
+following `9f75e80`. The [paired evidence check](developer.md#agent-evidence)
+is a developer command. CI uses synthetic fixtures. No recording, account
+or model access is needed to test the decision rules.
+
+The owner-side audit checked 111 earlier responses and 80 fresh responses
+from one recording. The new trials used the pre-fix engine at `04291bd`,
+the same eight development questions, Codex CLI 0.177.4, one model at low
+effort and read-only MCP calls. All 80 included measured hits. Each
+study ran its own control. We kept invalid answers and scored them
+as zero. F1 below is the mean over questions at 15 ms, on a 0–100 scale.
+
+| Change | Pairs | Whole-loop errors | F1 | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| Hit lookup bounds | 8 | 3 → 2 | 91.7 → 57.5 | Hold. Three invalid replies. |
+| Final response schema | 8 | 3 → 4 | 91.7 → 79.2 | Hold. No gain in completed replies. |
+| Add bounds within the schema condition | 8 | 4 → 2 | 79.2 → 91.7 | Local to that condition. No reduction in hit lookup errors. |
+| Add role guidance to both changes | 8 | 2 → 0 | 91.7 → 90.8 | Hold. One roll regressed. |
+| Role guidance alone, order reversed on repeat | 16 | 8 → 3 | 80.8 → 70.8 | Hold. Usable answers fell from 15 to 12. |
+
+The middle three comparisons share the same 32 responses. No new agent
+default qualified. Results concern this harness and recording. They do not
+measure the subsequent downbeat fix, an independent recording or perceived
+sound quality. Of eight overlapping historical comparisons, four lacked
+complete execution traces and four remained on hold.
+
+The real Make targets accepted the local result only in development and
+rejected a stale candidate. `make check` passed 210 tests and skipped three
+optional tests. All 23 player tests passed with `make check-formats`. Ruff,
+ty, lockfile and export checks passed. `make check-tla` checked the five
+existing models plus 257 [evidence states](../formal/README.md#agent-development-evidence).
+Disabling each of 26 guards, including six for evidence, produced the
+expected counterexample. Neither a pass nor a model check approves a take.
+
 ## Counting an early first attack
 
 December 17, 2026. Mac, Apple silicon. Against `04291bd`, the mapped first

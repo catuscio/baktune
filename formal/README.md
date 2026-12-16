@@ -84,3 +84,17 @@ assumes reliable change detection and an atomic final check and publish.
 It does not verify file hashes, authenticate the caller or establish that
 an implementation meets the contract. Review covers decision revisions
 and Release covers recovery of earlier deliveries.
+
+## Agent development evidence
+
+[Evidence.tla](Evidence.tla) models one evaluation with two submitted
+conditions and a terminal decision. Promotion requires both sides, safe
+execution, no protected regression, a benefit, independent held-out
+support and unchanged evidence. Disabling any one of six guards must
+produce a counterexample. A developer's local finding does not grant
+promotion or musician approval.
+
+The model abstracts the statistical test and checks one decision at a
+time. It cannot verify a trust boundary, recording independence or the
+scorer. [Python cases](../tools/test_agent_gate.py) exercise counting,
+weighting, stale files, CLI status and sign probabilities separately.

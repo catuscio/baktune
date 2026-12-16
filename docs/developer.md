@@ -133,6 +133,65 @@ Use `make audit` to look for newer versions and known advisories. Run `make upda
 
 The test suite generates temporary audio locally. [Browser checks](../docs/verification.md#browser-checks) exercise playback routing, layout, waveform navigation and decisions. [Design notes](../assets/player/DESIGN.md) explain the review and final modes. English is the default UI. Add `--locale ko` when generating a demo or `"locale":"ko"` in a session config for Korean controls.
 
+### Agent evidence
+
+Use a paired comparison when deciding whether a skill, tool or description earns
+a place in the default workflow. Start with the simplest working baseline.
+Change one thing. A reproducible software defect gets a regression test.
+No model calls are needed for ordinary development or CI.
+
+1. Freeze the exact candidate files, tool definitions, model, effort, task
+   inputs, answer key, scorer, order and minimum useful gain. Keep the
+   SHA-256 of the private `plan.json` separately **before** running trials.
+2. Run both conditions from fresh sessions against identical read-only
+   inputs. Alternate the first condition on each repetition. Keep rejected
+   calls, invalid answers and every attempt. Compare source hashes before
+   and after. Hide the key and other results from each session.
+3. An independent owner-side scorer matches each timestamp at most once
+   within a declared tolerance. Save `results.json` and independently pin
+   its SHA-256. Recompute each receipt against the raw log on the owner side.
+   Keep the logs, inputs, private paths and credentials outside this repository.
+4. Export `EVIDENCE` (the directory with both files), `PLAN_SHA256` and
+   `RESULTS_SHA256` (the two trusted digests). Run `make check-evidence`.
+   For a new default, evaluate once on untouched independent recordings with
+   `make check-promotion`. A pass also runs `make check` and `make check-tla`.
+
+The [executable example](../tools/test_agent_gate.py) builds synthetic records.
+Run `uv run --locked --extra mcp python -m unittest discover -s tools -p test_agent_gate.py`
+to exercise the decisions without a model or recordings.
+
+| Field in the private evidence | Meaning |
+| --- | --- |
+| Plan | Version 1. Set `scope`, one `primary`, a positive `min_gain`, `replicates`, hashes for `environment`, both `conditions` and candidate `files` relative to the checkout. |
+| Cases | Each ID names a recording `unit`, unique prompt and input digest, positive reference count and first arm. Use `base` and `candidate`. Repeated questions use repetitions, never new recording IDs. |
+| Results | One row per case, zero-based repetition and arm. Bind the condition, environment, plan, input and unique raw receipt. Include safety, usage and measurement flags, matches, responses, calls, errors, input, cached input, output and elapsed milliseconds. |
+
+Choose `quality` in F1 points (0–100), `complete` as a fraction (0–1),
+`errors` or `calls` saved per attempt, or `new_tokens` or `wall_ms` saved
+as a percentage of the baseline within each recording. New tokens equal
+uncached input plus output. Average within each recording, then weight
+recordings equally. An invalid or unmeasured reply earns zero F1.
+
+- **BLOCK** means missing, inconsistent or unsafe evidence. **HOLD** means
+  the decision criteria failed. Check the reasons and individual regressions.
+  A lost perfect or usable answer blocks adoption. On objectives other than
+  F1, any paired F1 loss also blocks it. No recording may lose average F1 or
+  see more tool errors. A gain must include an improving, measured, nonzero
+  answer with observed candidate use on that recording.
+- **LOCAL** allows a development finding only. **PASS** requires a fresh
+  `heldout` set with an even number of repetitions, the planned gain and a
+  [one-sided sign test](https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/signtest.htm)
+  across independent recording effects at p ≤ 0.05. Omit ties. This checks
+  direction. The minimum useful effect is a separate requirement. A hundred
+  excerpts of one song still yield one unit. Archive and example packets
+  cannot pass.
+
+[The gate](../tools/agent_gate.py) verifies supplied records and source hashes.
+It trusts the owner to select independent units, prevent leakage, verify raw
+receipts and declare every relevant file. It cannot establish those facts
+from counts. Keep exploratory comparisons separate. Do not reuse a held-out
+set for tuning. Neither command changes the product or approves an edit.
+
 ## Dependency maintenance
 
 Run these commands from the repository root. Keep recordings and generated studios outside the checkout. The Python floor is 3.12. The default runtime uses NumPy and SciPy. Ruff and ty are in the dev group.

@@ -12,7 +12,7 @@ jar="${TLA2TOOLS_JAR:-$HOME/.local/share/mise/installs/http-tla2tools/1.7.4/tla2
 if [[ ! -f "$jar" ]]; then echo "Set TLA2TOOLS_JAR to the absolute path of tla2tools.jar" >&2; exit 1; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp Authorization.* Review.* Projects.* Release.* Relay.* "$tmp/"
+cp Evidence.* Authorization.* Review.* Projects.* Release.* Relay.* "$tmp/"
 cd "$tmp"
 run(){
     "$java_bin" -Xmx512m -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -metadir "$1" -config "$1.cfg" "${2:-Review}"
@@ -80,6 +80,23 @@ for guard in UserOnly CheckInputs RejectFailed RejectUnknown BindOutput HonorCan
     esac
     sed "s/$guard = TRUE/$guard = FALSE/" Authorization.cfg >"$guard.cfg"
     if run "$guard" Authorization >"$guard.log" 2>&1 || ! grep -Fq "Invariant $expected is violated" "$guard.log"; then
+        cat "$guard.log"
+        exit 1
+    fi
+    echo "$guard disabled: expected counterexample ($expected)"
+done
+run Evidence Evidence
+for guard in CheckPair CheckSafe CheckLoss CheckGain CheckScope CheckHashes; do
+    case "$guard" in
+        CheckPair) expected=CompletePair ;;
+        CheckSafe) expected=Safety ;;
+        CheckLoss) expected=NoLoss ;;
+        CheckGain) expected=Benefit ;;
+        CheckScope) expected=Independent ;;
+        CheckHashes) expected=Bound ;;
+    esac
+    sed "s/$guard = TRUE/$guard = FALSE/" Evidence.cfg >"$guard.cfg"
+    if run "$guard" Evidence >"$guard.log" 2>&1 || ! grep -Fq "Invariant $expected is violated" "$guard.log"; then
         cat "$guard.log"
         exit 1
     fi

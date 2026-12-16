@@ -6,6 +6,16 @@ EXPORT = $(UV) export --locked --no-dev --no-emit-project --no-header --no-annot
 
 check: lint test
 
+# Private, owner-scored comparisons. Tests of this gate also run in normal CI.
+# Pass the audited directory and two digests via the environment, never a shell command.
+.PHONY: check-evidence check-promotion
+check-evidence:
+	$(RUN) python tools/agent_gate.py
+
+check-promotion:
+	$(RUN) python tools/agent_gate.py --promote
+	$(MAKE) check check-tla
+
 lint:
 	$(UV) lock --check
 	$(EXPORT) | diff -u requirements.txt -
