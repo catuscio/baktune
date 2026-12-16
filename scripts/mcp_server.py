@@ -94,7 +94,7 @@ def bridge(root: Path, output: Path):
         limit: int = 32,
         check: list[str] | None = None,
     ) -> list[dict]:
-        """Compact mode returns one page of [@ID, WAV, format index] and formats [Hz, frames, channels, encoding]. Pass next as offset. check resolves IDs without rendering."""
+        """Compact mode returns one page of [@ID, WAV, format index] and formats [Hz, frames, channels, encoding]. Pass next as offset. check resolves IDs without rendering. Pagination requires compact=true, offset >= 0 and limit 1-128 (default 32)."""
         if check is not None:
             return [{"files": index.check(check)}]
         if compact:

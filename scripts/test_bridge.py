@@ -3,6 +3,7 @@
 import sys
 import tempfile
 import unittest
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -14,7 +15,65 @@ from project_link import exchange, running
 from studio import audio_io
 
 
+@asynccontextmanager
+async def connect(root: Path):
+    params = StdioServerParameters(
+        command=sys.executable,
+        env={"HOME": str(root.parent)},
+        args=[
+            str(Path(__file__).with_name("mcp_server.py").resolve()),
+            "--root",
+            str(root),
+            "--output",
+            str(root.parent / "output"),
+        ],
+    )
+    async with stdio_client(params) as streams, ClientSession(*streams) as session:
+        await session.initialize()
+        yield session
+
+
 class SessionTest(unittest.IsolatedAsyncioTestCase):
+    async def test_inventory_pagination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "input"
+            root.mkdir()
+            names = [f"track-{i:03}.wav" for i in range(129)]
+            for name in names:
+                audio_io.write(root / name, np.zeros(48), 48000, subtype="PCM_24")
+            async with connect(root) as session:
+                tools = (await session.list_tools()).tools
+                inventory = next(t for t in tools if t.name == "inventory")
+                help_text = inventory.description or ""
+                self.assertIn("compact=true", help_text)
+                self.assertIn("offset >= 0", help_text)
+                self.assertRegex(help_text, r"1[-–]128\b")
+                self.assertIn("default 32", help_text)
+
+                async def page(**args):
+                    response = await session.call_tool(
+                        "inventory", {"compact": True, **args}
+                    )
+                    self.assertFalse(response.isError)
+                    assert response.structuredContent
+                    return response.structuredContent["result"][0]
+
+                self.assertEqual(len((await page())["tracks"]), 32)
+                self.assertEqual(len((await page(limit=1))["tracks"]), 1)
+                first = await page(limit=128)
+                self.assertEqual((first["total"], first["next"]), (129, 128))
+                last = await page(offset=first["next"], limit=128)
+                self.assertIsNone(last["next"])
+                self.assertEqual(
+                    [t[1] for t in first["tracks"] + last["tracks"]], names
+                )
+                for args in ({"limit": 0}, {"limit": 129}, {"offset": -1}):
+                    with self.subTest(args=args):
+                        response = await session.call_tool(
+                            "inventory", {"compact": True, **args}
+                        )
+                        self.assertTrue(response.isError)
+
     async def test_session(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "input"
@@ -24,22 +83,7 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
             for p in [root / "kick.wav", root / "bass.wav", Path(tmp) / "outside.wav"]:
                 audio_io.write(p, x, 44100, subtype="PCM_24")
             (root / "link.wav").symlink_to(Path(tmp) / "outside.wav")
-            params = StdioServerParameters(
-                command=sys.executable,
-                env={"HOME": tmp},
-                args=[
-                    str(Path(__file__).with_name("mcp_server.py").resolve()),
-                    "--root",
-                    str(root),
-                    "--output",
-                    str(Path(tmp) / "output"),
-                ],
-            )
-            async with (
-                stdio_client(params) as streams,
-                ClientSession(*streams) as session,
-            ):
-                await session.initialize()
+            async with connect(root) as session:
                 names = {tool.name for tool in (await session.list_tools()).tools}
                 self.assertTrue(
                     {"current_project", "suggest_song_note", "propose_sections"}

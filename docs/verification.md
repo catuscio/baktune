@@ -2,6 +2,25 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Compact inventory pagination
+
+December 17, 2026. Local source based on `15a08ae`, Apple silicon. The MCP
+`inventory` description now states the page size, default and offset bounds.
+The schema, validation and audio processing are unchanged.
+
+In six paired file queries on one private recording, both descriptions led to
+six correct answers. Stating the bounds raised one-call successes from one to
+six and reduced total calls from eleven to six. Each condition ran once per
+query with only MCP available. These exploratory results cover file lookup.
+They do not establish a general improvement in musical judgment or speed.
+
+[The stdio test](../scripts/test_bridge.py) checks the advertised limits,
+reads 129 synthetic files in pages of 128 and one, checks the default and
+minimum page sizes and rejects three invalid requests. `make check` passed
+196 tests and skipped three optional cases. `make check-formats` passed all
+23 player tests. `make check-tla` reproduced the five state counts and 20
+expected counterexamples below. TLC covers the modeled workflows only.
+
 ## Local regression checks after Preview 4
 
 December 16, 2026. Apple silicon, source through `80d5414`. Run `make check`,
