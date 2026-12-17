@@ -8,13 +8,13 @@ BakTune is a local AI plugin for drum, guitar and bass timing. Tell your assista
 
 ## Quick start
 
-Use the Mac that holds your recordings. [Preview 4](docs/free-preview.md#clients) requires Apple silicon, macOS 13 or later, and Codex, Claude Desktop or Claude Code. A regular browser chat can guide setup. It has no direct connection to your files.
+Use the Mac that holds your recordings. [Preview 5](docs/free-preview.md#clients) requires Apple silicon, macOS 13 or later, and Codex, Claude Desktop or Claude Code. A regular browser chat can guide setup. It has no direct connection to your files.
 
-1. [Download the Mac ZIP](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.4/BakTune-preview-arm64.zip). Unzip it and open **BakTune.app**. This preview has no Apple notarization. [See the first launch screens](docs/free-preview.md#install).
+1. [Download the Mac ZIP](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.5/BakTune-preview-arm64.zip). Unzip it and open **BakTune.app**. This preview has no Apple notarization. [See the first launch screens](docs/free-preview.md#install).
 2. Choose your AI app, then **Example song → Connect example → Continue**.
 3. Restart the AI app and ask “Open the BakTune example.”
 
-[Connect your own WAV folder](docs/free-preview.md#ai) · [Instructions for builds from source](docs/free-preview.md#source)
+[Connect your own WAV folder](docs/free-preview.md#ai) · [Compare and export](docs/free-preview.md#source) · [Update from an older preview](docs/free-preview.md#manage)
 
 ## How it works
 
@@ -29,7 +29,7 @@ BakTune processes audio locally and preserves the original WAVs. Your AI provide
 
 ## Inside BakTune
 
-The current source uses one project workflow for **drums, guitar and bass**. The published [Preview 4](docs/free-preview.md) still has separate controls.
+**Drums, guitar and bass** share the same player, approval steps and export checks.
 
 ```mermaid
 flowchart TD
@@ -66,9 +66,9 @@ The example connection exposes only `open_player` and `demo_decisions`. Temporar
 
 | Component | Responsibility |
 | --- | --- |
-| [Setup](tools/mac) · [Connection](tools/connect.py) | BakTune.app connects a local AI client to one song folder. |
+| [Tauri setup](desktop/src-tauri/src/setup.rs) · [Connection](tools/connect.py) | BakTune.app connects a local AI client to one song folder. |
 | [MCP server](scripts/mcp_server.py) · [Shared project](scripts/project_link.py) | Check the active folder, original files, track order and proposal token. |
-| [Player](desktop) · [Waveforms](assets/player) | Loop, switch versions, adjust the monitoring mix and metronome, approve or revisit a take. |
+| [Tauri player](desktop/src-tauri/src/main.rs) · [Waveforms](assets/player) | Loop, switch versions, adjust the monitoring mix and metronome, approve or revisit a take. |
 | [Projects](scripts/projects.py) · [Timing](scripts/timing_map.py) | Keep references, tempo changes, analysis cache and versions. |
 | [Audio engine](scripts/prepare.py) · [Fades](scripts/adaptive_joins.py) · [Integrity](scripts/performance_quality.py) | Check every linked channel against the same moves and fades. A changed source, missing handle or wrong movement stops the edit. |
 | [Listening checks](scripts/core/join_review.py) · [Phase](scripts/phase_windows.py) · [Decay](scripts/decay_context.py) | Flag possible repeats, lost attacks, mono sum changes and drops in sustain. Weak signals or incomplete measurements need a listen. Check mono in your DAW. |

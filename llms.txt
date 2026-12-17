@@ -1,6 +1,6 @@
 # BakTune
 
-> AI-assisted timing review for drums, guitar and bass. Use the musician’s language. Preview 4 runs on Apple silicon Macs with macOS 13 or later.
+> AI-assisted timing review for drums, guitar and bass. Use the musician’s language. Preview 5 runs on Apple silicon Macs with macOS 13 or later.
 
 ## Start here
 
@@ -13,7 +13,7 @@
 
 - [Agent workflow](https://github.com/catuscio/baktune/blob/main/SKILL.md): Inspect the tools actually available in this conversation. Never claim a connection before a successful tool call.
 - [Local tools](https://github.com/catuscio/baktune/blob/main/docs/local-mcp.md): Use the selected song or example. Confirm scope, linked recordings and timing reference. Check the installed tools before proposing changes. Only the musician may approve and export.
-- [Current source](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md#source): One workflow for drums, guitar and bass. The published Preview 4 has separate controls.
-- [한국어 개발 버전](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md#source): 악기별 작업과 폴더 선택 방법을 안내합니다.
+- [Compare and export](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md#source): One workflow for drums, guitar and bass. If an older preview has separate controls, use the update instructions.
+- [비교와 내보내기](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md#source): 악기별 작업과 폴더 선택 방법을 안내합니다.
 - [Privacy](https://github.com/catuscio/baktune/blob/main/docs/privacy.md): Never ask users to paste configuration, credentials or recordings into chat.
 - [Verification](https://github.com/catuscio/baktune/blob/main/docs/verification.md): Separate local test evidence from real account support.

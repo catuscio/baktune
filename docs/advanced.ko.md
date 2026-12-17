@@ -1,10 +1,8 @@
 # 박튠 편집과 복원 · 고급 안내
 
-[Preview 4 설치](free-preview.ko.md) · [공통 작업](#drums) · [AI 도구](#mcp) · [변박](#tempo) · [이전 기타·베이스 비교](#strings) · [예전 드럼 편집](#legacy) · [PCM 검증](#pcm)
+[Preview 5 설치](free-preview.ko.md) · [공통 작업](#drums) · [AI 도구](#mcp) · [변박](#tempo) · [이전 기타·베이스 비교](#strings) · [예전 드럼 편집](#legacy) · [PCM 검증](#pcm)
 
-**GitHub에서 Preview 4를 받았다면** [드럼](free-preview.ko.md#drums) 또는 [기타·베이스](free-preview.ko.md#strings) 안내를 따른다. Preview 4는 드럼에 모노 24비트 PCM WAV 2~32개를 받고 기타·베이스는 별도 화면에서 작업한다.
-
-아래는 [소스에서 빌드한 개발 버전](free-preview.ko.md#source) 기준이다. 뮤지션은 AI와 대화하고 플레이어에서 듣고 고르면 된다. 코드와 JSON 예시는 개발자용이다.
+[드럼·기타·베이스를 비교하고 내보내는 순서](free-preview.ko.md#source)는 세 악기 모두 같다. 아래 코드와 JSON 예시는 개발자용이다. 이전 화면이 보이면 [플러그인을 업데이트](free-preview.ko.md#manage)한다.
 
 <a id="drums"></a>
 <a id="드럼-비교와-출력"></a>
@@ -27,7 +25,7 @@
 
 `workflow` 프롬프트에서 `instrument`를 `drums`, `guitar`, `bass` 중 하나로 지정하면 공통 규칙과 해당 악기의 청취 기준만 받는다. 생략하거나 `band`를 지정하면 세 악기의 기준을 모두 받는다.
 
-개발 버전을 설치하고 녹음을 연결하면 도구 11개가 보인다. 예제 곡에 연결하면 `open_player`와 선택을 읽는 `demo_decisions`만 보인다. [연결 방식별 안내](free-preview.ko.md#clients) · [영문 도구 명세](local-mcp.md)
+Preview 5를 설치하고 녹음을 연결하면 도구 11개가 보인다. 예제 곡에 연결하면 `open_player`와 선택을 읽는 `demo_decisions`만 보인다. [연결 방식별 안내](free-preview.ko.md#clients) · [영문 도구 명세](local-mcp.md)
 
 | 목적 | 도구 |
 | --- | --- |

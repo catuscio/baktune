@@ -8,13 +8,13 @@
 
 ## 빠른 시작
 
-녹음 파일이 있는 Mac에서 시작하세요. [Preview 4](docs/free-preview.ko.md#clients)는 Apple M 시리즈 Mac, macOS 13 이상, Codex·Claude Desktop·Claude Code 중 하나가 필요합니다. 일반 웹 채팅에서는 설치 안내를 받을 수 있지만 녹음 폴더에 직접 연결할 수 없습니다.
+녹음 파일이 있는 Mac에서 시작하세요. [Preview 5](docs/free-preview.ko.md#clients)는 Apple M 시리즈 Mac, macOS 13 이상, Codex·Claude Desktop·Claude Code 중 하나가 필요합니다. 일반 웹 채팅에서는 설치 안내를 받을 수 있지만 녹음 폴더에 직접 연결할 수 없습니다.
 
-1. [Mac용 ZIP을 다운로드](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.4/BakTune-preview-arm64.zip)하고 압축을 푼 뒤 **BakTune.app**을 엽니다. Apple 공증 전인 시험판입니다. [처음 열 때 나오는 경고 화면 보기](docs/free-preview.ko.md#install)
+1. [Mac용 ZIP을 다운로드](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.5/BakTune-preview-arm64.zip)하고 압축을 푼 뒤 **BakTune.app**을 엽니다. Apple 공증 전인 시험판입니다. [처음 열 때 나오는 경고 화면 보기](docs/free-preview.ko.md#install)
 2. 사용할 AI 앱을 선택하고 **예제 곡 → 예제로 연결 → 계속**을 누릅니다.
 3. AI 앱을 다시 열고 “박튠 예제 곡을 열어 줘”라고 입력합니다.
 
-[내 WAV 폴더 연결하기](docs/free-preview.ko.md#ai) · [소스에서 빌드한 경우](docs/free-preview.ko.md#source)
+[내 WAV 폴더 연결하기](docs/free-preview.ko.md#ai) · [비교하고 내보내기](docs/free-preview.ko.md#source) · [이전 버전에서 업데이트](docs/free-preview.ko.md#manage)
 
 ## 작동 방식
 
@@ -29,7 +29,7 @@
 
 ## 박튠의 구성
 
-현재 소스에서는 **드럼·기타·베이스** 모두 같은 화면과 순서로 작업합니다. 배포 중인 [Preview 4](docs/free-preview.ko.md)에는 악기별 메뉴가 따로 있습니다.
+**드럼·기타·베이스** 모두 같은 플레이어에서 비교하고 승인합니다. 내보낼 때도 같은 기준으로 파일을 검증합니다.
 
 ```mermaid
 flowchart TD
@@ -66,9 +66,9 @@ flowchart TD
 
 | 구성 요소 | 역할 |
 | --- | --- |
-| [설치 앱](tools/mac) · [연결](tools/connect.py) | BakTune.app에서 로컬 AI 앱과 한 곡의 폴더를 연결합니다. |
+| [Tauri 설정](desktop/src-tauri/src/setup.rs) · [연결](tools/connect.py) | BakTune.app에서 로컬 AI 앱과 한 곡의 폴더를 연결합니다. |
 | [MCP 서버](scripts/mcp_server.py) · [프로젝트 공유](scripts/project_link.py) | 연결한 폴더, 원본 파일, 트랙 순서와 제안 대상 버전을 확인합니다. |
-| [플레이어](desktop) · [파형](assets/player) | 반복 재생, 버전 전환, 모니터 믹스와 메트로놈 조절, 승인과 다시 듣기를 담당합니다. |
+| [Tauri 플레이어](desktop/src-tauri/src/main.rs) · [파형](assets/player) | 반복 재생, 버전 전환, 모니터 믹스와 메트로놈 조절, 승인과 다시 듣기를 담당합니다. |
 | [프로젝트](scripts/projects.py) · [박자](scripts/timing_map.py) | 기준 악기, 템포 변화, 분석 캐시와 버전 기록을 관리합니다. |
 | [오디오 엔진](scripts/prepare.py) · [페이드](scripts/adaptive_joins.py) · [무결성](scripts/performance_quality.py) | 연결한 모든 채널에 같은 이동과 페이드를 적용했는지 검사합니다. 원본 변경, 편집 여유 부족, 이동량 불일치가 있으면 편집을 중단합니다. |
 | [청취 검사](scripts/core/join_review.py) · [위상](scripts/phase_windows.py) · [잔향](scripts/decay_context.py) | 음의 중복·누락 가능성, 모노 합산 변화와 울림 감소를 표시합니다. 신호가 약하거나 측정이 불완전한 구간은 직접 듣고 실제 믹스에서도 모노로 확인하세요. |

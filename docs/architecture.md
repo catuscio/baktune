@@ -6,8 +6,8 @@ The musician works in an AI conversation. BakTune has two user-facing jobs, conn
 
 ## From a conversation to a take
 
-1. In Preview 4 a single Mac app hosts setup in Swift and WKWebView. It registers a local stdio server for each selected client. An example connection has no recording-folder scope. Folder mode grants all connected clients the same song folder.
-2. A local agent can open the bundled player. The launcher validates the installed executable and passes its scope. Packaging and launch routing are separate from filesystem authorization. A local preview link and a native project keep separate decisions.
+1. [One Tauri 2 executable](../desktop/src-tauri/src/main.rs) embeds both React and Astryx views. A direct launch opens [setup](../desktop/src-tauri/src/setup.rs) with only the setup commands. It registers a local stdio server for each selected client. An example connection has no recording-folder scope. Folder mode grants all connected clients the same song folder.
+2. A local agent opens the same executable in player mode. The [launcher](../scripts/agent_player.py) checks its digest and passes the active runtime and song scope. The Tauri host checks both before registering the player commands. The launcher rechecks both under the setup lock before signaling readiness. The player cannot invoke setup commands. Packaging and launch routing are separate from filesystem authorization. A local preview link and a native project keep separate decisions.
 3. The agent requests measurements, gets role confirmation and proposes ranges, moves and explanations in the musician’s language. The renderer validates proposal data and supplies the controls. No agent-generated script runs in the player. See the [proposal protocol](local-mcp.md#work-with-a-desktop-song).
 4. The musician listens with the band, may keep the original and explicitly approves each passage. The engine checks source identity, approvals and edit boundaries before publishing output. Monitoring changes stay in the player.
 
@@ -15,7 +15,7 @@ BakTune processing, playback and approval stay on the recording Mac. A supported
 
 ## One performance per project
 
-The current source uses the same folder picker, role confirmation, tempo map, proposal schema, preview, decision history and delivery for drums, guitar and bass. [Preview 4](free-preview.md) uses the earlier paths. An existing project without an instrument keeps its original drum interpretation. Legacy guitar and bass studios retain their own saved choices.
+[Preview 5](free-preview.md) uses the same folder picker, role confirmation, tempo map, proposal schema, preview, decision history and delivery for drums, guitar and bass. An existing project without an instrument keeps its original drum interpretation. Legacy guitar and bass studios retain their own saved choices.
 
 The agent uses [one operating skill](../SKILL.md) and [11 scoped tools](local-mcp.md). The player receives data, validates the proposed bars and optional source frame against the project and prepares A plus the requested movement and a half movement when distinct. Use the main guitar or bass capture for note evidence. Measure all linked channels for edit integrity. The [listening guide](../references/listening.md) describes instrument-specific checks.
 

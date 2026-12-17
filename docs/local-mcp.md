@@ -1,10 +1,10 @@
 # BakTune agent plugin
 
-[Install Preview 4](free-preview.md) · [Player built from source](free-preview.md#source) · [한국어 편집 안내](advanced.ko.md)
+[Install Preview 5](free-preview.md) · [Compare and export](free-preview.md#source) · [한국어 편집 안내](advanced.ko.md)
 
 Start in the musician’s local AI conversation. Ask BakTune to list the recordings and open the player. The musician chooses the performance, listens, approves and exports. They never have to copy JSON.
 
-**Which build is connected?** Check the advertised tools. [Preview 4](free-preview.md#drums) accepts 2–32 mono PCM24 drum files and has a separate [guitar and bass flow](free-preview.md#strings). The rest of this guide describes the **development build**. Installing the published ZIP does not add these changes.
+**Which build is connected?** Check the advertised tools. If the recording connection still lists `screen_drums` instead of `screen_performance`, [update the plugin](free-preview.md#manage) and restart the client. The [Preview 4 guide](https://github.com/catuscio/baktune/blob/v0.1.0-preview.4/docs/free-preview.md) covers the previous controls.
 
 The installed recording connection exposes **11 tools**. The example exposes only `open_player` and read-only `demo_decisions`. All paired clients share one selected folder or example. Changing that selection expires older connections. Restart the clients after a change. See [client setup](free-preview.md#clients) for Codex, Claude Code, Claude Desktop and browser access.
 

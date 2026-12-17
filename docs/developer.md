@@ -56,7 +56,7 @@ Keep the plan, decisions, sources, working directories and receipts together. Sh
 
 [Agent tools](local-mcp.md) · [Listening checks for all three instruments](../references/listening.md) · [Earlier guitar and bass CLI](../references/strings.md) · [Research](../references/guitar-bass-research.md) · [Onset evaluation](verification.md#onset-evaluation)
 
-Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. The development build accepts one or more aligned mono or stereo PCM24 or float32 WAVs for any of the three instruments. Match sample rates and lengths within the performance. Backing can end earlier or later. [Preview 4](free-preview.md) still requires 2–32 mono PCM24 files for drum delivery. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](#optional-audio-formats).
+Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. [Preview 5](free-preview.md#source) accepts one or more aligned mono or stereo PCM24 or float32 WAVs for any of the three instruments. Match sample rates and lengths within the performance. Backing can end earlier or later. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](#optional-audio-formats).
 
 | What you have | Where to start |
 | --- | --- |

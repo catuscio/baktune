@@ -2,12 +2,30 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Preview 5 on Mac
+
+December 18, 2026. Apple silicon, macOS 27.2.1, app code at `6c8a407`.
+Both views use Tauri 2.13.1. The tests used temporary profiles and generated audio.
+
+| Check | Result |
+| --- | --- |
+| Setup and player | The Korean and English setup probes tested an empty folder, retry, the WAV count, request copy UI and management. The probe used a simulated clipboard and folder picker. The player restored choices after restart and verified exports for all three instruments. |
+| Installation | The packaged app rejected an unpaired player launch. After an offline failure the installer retried, set up three temporary client profiles, launched the example and a recording folder through MCP, updated and uninstalled. The song and saved review survived. |
+| Clients | Claude Code stdio and the Codex app server worked locally. No live Claude Desktop account, web chat or paid model call was used. |
+| Regression | 72 tool tests, 251 script tests and 23 player tests. Three optional player cases ran in the separate format suite. All 14 Rust tests and Clippy passed. The older project fixture recovered decisions and reproduced four WAVs. |
+| [TLA+](../formal/README.md) | All 12 bounded models passed. All 69 negative controls produced the expected counterexamples, including four checks of the new launch sequence. |
+| [Project benchmark](../desktop/benchmark.py) | One run with 16 generated tracks and 100 preparations took 11.021 s for the edit loop, with 239,173,632 bytes peak process RSS. The analysis took 4.695 s cold and 0.003 s cached. |
+
+The release is an ad hoc signed preview without Apple notarization. These
+tests do not establish installation on an unfamiliar Mac, native Windows
+support, an account connection for every client or musical preference.
+
 <a id="placement"></a>
 
 ## Drums, guitar and bass in one workflow
 
 December 18, 2026. Runtime through `de32385` on Apple silicon,
-macOS 27.2.1, Python 3.12.13, NumPy 2.5.5 and SciPy 1.18.1. [Preview 4](free-preview.md)
+macOS 27.2.1, Python 3.12.13, NumPy 2.5.5 and SciPy 1.18.1. [Preview 4](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.4)
 uses the earlier workflow. All examples below use generated signals.
 
 ### Does moving the fades protect the notes?
@@ -119,7 +137,7 @@ The sections below retain earlier results and the tool names of their builds.
 ## Recording layouts and listening checks
 
 December 18, 2026. Local source through `3de9feb`, Apple silicon, macOS 27.2.1,
-Python 3.12.13. [Preview 4](free-preview.md) predates these changes. No
+Python 3.12.13. [Preview 4](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.4) predates these changes. No
 musician approvals, model defaults or released packages changed.
 
 Ten synthetic layouts ran twice with different filenames, folders and
