@@ -14,13 +14,21 @@ from pathlib import Path
 import numpy as np
 
 from analyze import phase_rows, revision
-from core.events import detect_interval, envelope_landmarks, rms_blocks
+from core.events import (
+    DIVISIONS,
+    contour,
+    detect,
+    detect_interval,
+    envelope_landmarks,
+    landmarks,
+    rms_blocks,
+)
 from core.tracks import STYLES, playing_style
 from studio import audio_io
 from timing_map import song_grid
 
 
-def markers(x, rate, bpm, instrument, style=None, *, grid=None, start=0):
+def markers(x, rate, bpm, instrument, style=None, *, grid=None, start=0, division=16):
     """Estimate relative note samples in a mono/stereo window at song frame start."""
     if instrument == "reference":
         style = style or "reference"
@@ -31,6 +39,8 @@ def markers(x, rate, bpm, instrument, style=None, *, grid=None, start=0):
     if not (
         8000 <= rate <= 384000
         and 20 <= bpm <= 400
+        and type(division) is int
+        and division in DIVISIONS
         and x.ndim == 2
         and x.shape[1] in (1, 2)
         and np.isfinite(x).all()
@@ -49,10 +59,10 @@ def markers(x, rate, bpm, instrument, style=None, *, grid=None, start=0):
     hop = round(rate * 0.002)
     pad = round(rate * 0.25)
     for left, right in pairwise(points):
-        interval = 15 / bpm
+        interval = 240 / bpm / division
         if grid:
             bar = grid.locate(max(grid.offset, left))
-            interval = float(grid.measure(bar)[1]) / rate / 4
+            interval = float(grid.measure(bar)[1]) / rate / (division // 4)
         # Keep the analysis lattice anchored to song frame zero. Overlap for
         # context, then let exactly one interval own each estimated attack.
         base = max(start, left - pad)
@@ -100,16 +110,146 @@ def _measure(path, bpm, grid, instrument, style=None, *, stop=None):
     return positions, envelope, levels
 
 
-def _position(t, rate, bpm, grid):
+def _position(t, rate, bpm, grid, division=16):
     if grid:
-        (bar, slot), seconds, interval = grid.nearby(max(t, grid.offset) / rate)
+        return grid.nearby(max(t, grid.offset) / rate, division // 4)
+    interval = 240 / bpm / division
+    index = round(t / rate / interval)
+    bar, slot = divmod(index, division)
+    return (bar + 1, slot), index * interval, interval
+
+
+def positions(values, length):
+    if (
+        not isinstance(values, list)
+        or any(type(t) is not int or not 0 <= t < length for t in values)
+        or values != sorted(set(values))
+    ):
+        raise ValueError("Expected increasing section-relative sample positions")
+    return values
+
+
+def _notes(envelope, frames, rate, samples, refs, slots, ref_frames):
+    return envelope_landmarks(
+        envelope,
+        frames,
+        rate,
+        samples,
+        refs,
+        [
+            rate * min(0.075, 0.44 * slot[2]) if t < ref_frames else 0
+            for t, slot in zip(samples, slots, strict=True)
+        ],
+    )
+
+
+def window_evidence(
+    x,
+    rate,
+    bpm,
+    instrument,
+    style=None,
+    *,
+    grid=None,
+    start=0,
+    reference=None,
+    label=None,
+    annotations=None,
+    legacy_first=None,
+):
+    """Return note evidence and waveform rows for the same listening window.
+
+    Samples in the returned evidence are relative to the window. Its position
+    on the song grid comes from start. Older fixed-tempo CLI manifests use a
+    local grid and reference profile, which must reproduce existing decisions.
+    """
+    row = annotations or {}
+    division = row.get("division", 16)
+    if style is None:
+        style = playing_style({"instrument": instrument})
+    bass = instrument == "bass"
+    if legacy_first is not None:
+        events = detect(x, rate, bpm, division, style)
+        refs = (
+            detect(reference, rate, bpm, division, "reference")
+            if reference is not None
+            else []
+        )
     else:
-        interval = 15 / bpm
-        index = round(t / rate / interval)
-        bar, slot = divmod(index, 16)
-        bar += 1
-        seconds = index * interval
-    return (bar, slot), round(1000 * (t / rate - seconds), 1), interval
+
+        def locate(audio):
+            return markers(
+                audio,
+                rate,
+                bpm,
+                instrument,
+                style,
+                grid=grid,
+                start=start,
+                division=division,
+            )
+
+        events = locate(x)
+        refs = locate(reference) if reference is not None else []
+    samples = positions(row.get("marker_samples", events), len(x))
+    refs = positions(row.get("reference_samples", refs), len(x))
+    if legacy_first is not None:
+        bar = rate * 240 / bpm
+        notes = landmarks(
+            x, rate, samples, refs, min(0.075 * rate, 0.44 * bar / division)
+        )
+        centers = []
+        for t in samples:
+            slot = round(t * division / bar)
+            centers.append(
+                (
+                    legacy_first + slot // division,
+                    slot % division,
+                    slot * bar / division,
+                )
+            )
+    else:
+        slots = [_position(start + t, rate, bpm, grid, division) for t in samples]
+        notes = _notes(
+            rms_blocks(x, rate),
+            len(x),
+            rate,
+            samples,
+            refs,
+            slots,
+            len(reference) if reference is not None else len(x),
+        )
+        centers = [(b, slot, seconds * rate - start) for (b, slot), seconds, _ in slots]
+    evidence = {
+        "notes": notes,
+        "pitch": [] if style in ("strum", "chord") else contour(x, rate, bass),
+        "candidates": events,
+        "style": style,
+        "reference": label,
+        "reviewed": "marker_samples" in row,
+        "expected": row.get("expected_notes"),
+        "accents": row.get("expected_accents"),
+        "phrase": row.get("phrase", ""),
+        "division": division,
+    }
+    rows = []
+    for note, (b, slot, center) in zip(notes, centers, strict=True):
+        delta = (note["sample"] - center) * 1000 / rate
+        if legacy_first is None:
+            note["grid_ms"] = round(delta, 1)
+        rows.append(
+            [
+                b,
+                slot * 16 / division,
+                "BASS" if bass else "G",
+                round(delta, 3),
+                0,
+                (note["ref"] - center) * 1000 / rate
+                if note["ref"] is not None
+                else None,
+            ]
+        )
+    return evidence, rows
 
 
 def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames):
@@ -117,17 +257,7 @@ def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames):
     # Keep an early attack nearest to beat one, but omit earlier pickup material.
     first = max(0, grid.offset - int(grid.measure(1)[1] / 8)) if grid else 0
     slots = [_position(t, rate, bpm, grid) for t in positions]
-    notes = envelope_landmarks(
-        envelope,
-        frames,
-        rate,
-        positions,
-        refs,
-        [
-            rate * min(0.075, 0.44 * slot[2]) if t < ref_frames else 0
-            for t, slot in zip(positions, slots, strict=True)
-        ],
-    )
+    notes = _notes(envelope, frames, rate, positions, refs, slots, ref_frames)
     counts = Counter(
         key for (key, _, _), t in zip(slots, positions, strict=True) if t >= first
     )
@@ -151,11 +281,12 @@ def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames):
             "attack_db_rel",
         ]
     )
-    for note, level, (key, off, step) in zip(notes, levels, slots, strict=True):
+    for note, level, (key, seconds, step) in zip(notes, levels, slots, strict=True):
         t = note["sample"]
         if t < first:
             continue
         bar, slot = key
+        off = round(1000 * (t / rate - seconds), 1)
         flags = []
         if abs(off) >= 400 * step:
             flags.append("edge")

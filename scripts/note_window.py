@@ -42,7 +42,9 @@ def note_window(report: dict, offset=0, limit=24):
         rows.append(
             [
                 t,
-                round((t - round(t / step) * step) * 1000 / rate, 1),
+                item["grid_ms"]
+                if "grid_ms" in item
+                else round((t - round(t / step) * step) * 1000 / rate, 1),
                 item["delta"],
                 round((release - t) * 1000 / rate, 1)
                 if release is not None and release >= t

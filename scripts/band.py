@@ -22,7 +22,9 @@ def rank(reports):
                     "reference": evidence["reference"],
                     "sample": note["sample"],
                     "song_seconds": round(
-                        (report["first"] - 1) * 240 / report["bpm"]
+                        (report["start"] + note["sample"]) / report["rate"]
+                        if "tempoChanges" in report
+                        else (report["first"] - 1) * 240 / report["bpm"]
                         + note["sample"] / report["rate"],
                         4,
                     ),

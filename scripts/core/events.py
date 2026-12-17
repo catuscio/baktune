@@ -7,9 +7,11 @@ import numpy as np
 from scipy.ndimage import median_filter
 from scipy.signal import find_peaks
 
+DIVISIONS = {4, 8, 12, 16, 24, 32, 48, 64}
+
 
 def detect(x, rate, bpm, division, style):
-    if not 30 <= bpm <= 300 or division not in {4, 8, 12, 16, 24, 32, 48, 64}:
+    if not 30 <= bpm <= 300 or division not in DIVISIONS:
         raise ValueError("Check tempo and subdivisions per bar")
     return detect_interval(x, rate, 240 / bpm / division, style)
 

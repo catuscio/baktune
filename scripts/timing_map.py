@@ -100,20 +100,22 @@ class SongGrid:
             raise ValueError("Tempo map exceeds 10,000 bars.")
         return bar
 
-    def nearby(self, seconds):
-        """Return bar, quarter-of-beat, grid time and local step length."""
+    def nearby(self, seconds, subdivisions=4):
+        """Return bar, subdivision, grid time and local step length."""
+        if type(subdivisions) is not int or subdivisions < 1:
+            raise ValueError("Use a positive number of subdivisions per beat")
         frame = round(seconds * self.rate)
         bar = self.locate(frame)
         base, step, top, _, _ = self.measure(bar)
-        k = round((frame - base) * 4 / step)
-        if k == top * 4:
+        k = round((frame - base) * subdivisions / step)
+        if k == top * subdivisions:
             bar += 1
             k = 0
             base, step, _, _, _ = self.measure(bar)
         return (
             (bar, k),
-            float((base + k * step / 4) / self.rate),
-            float(step / (4 * self.rate)),
+            float((base + k * step / subdivisions) / self.rate),
+            float(step / (subdivisions * self.rate)),
         )
 
     def window(self, start, end):

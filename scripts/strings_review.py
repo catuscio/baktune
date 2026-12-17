@@ -7,32 +7,39 @@ from pathlib import Path
 import numpy as np
 
 from core.audio import working_divisor
-from core.events import contour, detect, landmarks
 from core.join_review import reuses_audio
 from core.phrase import phrase
 from core.splice import edit
+from performance_analysis import positions, window_evidence
 from studio import audio_io, write_section
 from studio import render as page
+from timing_map import song_grid
 
 
-def positions(values, length):
-    if (
-        not isinstance(values, list)
-        or any(type(t) is not int or not 0 <= t < length for t in values)
-        or values != sorted(set(values))
-    ):
-        raise ValueError("Expected increasing section-relative sample positions")
-    return values
-
-
-def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
+def section(
+    s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None, grid=None
+):
     first, last = s["first"], s["last"]
     path = Path(s["target"])
     rate = audio_io.info(path).samplerate
-    bar = rate * 240 / bpm
     origin = s.get("source_first", 1)
-    start = round((first - origin) * bar)
-    length = round((last - origin + 1) * bar) - start
+    if grid:
+        if (
+            origin != 1
+            or rate != grid.rate
+            or type(first) is not int
+            or type(last) is not int
+            or not 1 <= first <= last <= 10000
+        ):
+            raise ValueError(
+                "Start mapped sections at a common bar 1 with one sample rate"
+            )
+        start = grid.sample(first)
+        length = grid.sample(last + 1) - start
+    else:
+        bar = rate * 240 / bpm
+        start = round((first - origin) * bar)
+        length = round((last - origin + 1) * bar) - start
     if (
         not 1 <= origin <= first <= last
         or length > rate * 20
@@ -77,34 +84,23 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
             read(name)
         else:
             backing[label] = read(name)
-    division = s.get("division", 16)
     bass = instrument == "bass"
     style = s.get("style", "finger" if bass else "picked")
-    events = detect(target, rate, bpm, division, style)
-    markers = positions(s.get("marker_samples", events), length)
+    evidence, locations = window_evidence(
+        target,
+        rate,
+        bpm,
+        instrument,
+        style,
+        start=start,
+        grid=grid,
+        reference=backing[reference] if reference else None,
+        label=reference,
+        annotations=s,
+        legacy_first=None if grid else first,
+    )
+    markers = [note["sample"] for note in evidence["notes"]]
     protected = positions(s.get("protect", markers), length)
-    refs = (
-        detect(backing[reference], rate, bpm, division, "reference")
-        if reference
-        else []
-    )
-    refs = positions(s.get("reference_samples", refs), length)
-    notes = landmarks(
-        target, rate, markers, refs, min(0.075 * rate, 0.44 * bar / division)
-    )
-    pitch = [] if style in ("strum", "chord") else contour(target, rate, bass)
-    evidence = {
-        "notes": notes,
-        "pitch": pitch,
-        "candidates": events,
-        "style": style,
-        "reference": reference,
-        "reviewed": "marker_samples" in s,
-        "expected": s.get("expected_notes"),
-        "accents": s.get("expected_accents"),
-        "phrase": s.get("phrase", ""),
-        "division": division,
-    }
     report = {
         "first": first,
         "instrument": instrument,
@@ -112,12 +108,14 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
         "start": start,
         "rate": rate,
         "frames": length,
-        "estimated_picks": events,
+        "estimated_picks": evidence["candidates"],
         "marker_samples": markers,
         "evidence": evidence,
         "channels": widths,
         "variants": {},
     }
+    if grid:
+        report.update(grid.fields)
     if analyze:
         # Compare the leading 40 ms of each marked attack without allowing
         # a strong subsequent hit or opposing stereo polarities to bias it.
@@ -178,28 +176,10 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
             hashes[key] = fingerprint(y)
         versions.append((key, label, listen(y)))
     report["edits"] = report["variants"]["B"]["edits"]
-    rows = []
-    for note in notes:
-        sample = note["sample"]
-        slot = round(sample * division / bar)
-        grid = slot * bar / division
-        delta = round((sample - grid) * 1000 / rate, 3)
-        offsets = [
-            (note["ref"] - grid) * 1000 / rate
-            if name == reference and note["ref"] is not None
-            else None
-            for name in backing
-        ]
-        rows.append(
-            [
-                first + slot // division,
-                (slot % division) * 16 / division,
-                "BASS" if bass else "G",
-                delta,
-                0,
-                *offsets,
-            ]
-        )
+    rows = [
+        [*row, *(delta if name == reference else None for name in backing)]
+        for *row, delta in locations
+    ]
     info = {
         "first": first,
         "lo": first,
@@ -214,6 +194,12 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
     }
     if fingerprint:
         info["dryHashes"] = hashes
+    if grid:
+        info.update(
+            beatMap=grid.window(start, start + length)[2],
+            sourceStart=start,
+            originSec=start / rate,
+        )
     return report, write_section(dest, number, rate, info, versions, layers)
 
 
@@ -221,12 +207,20 @@ def review(spec, dest, instrument="guitar", analyze=False, *, fingerprint=None):
     bpm = spec["bpm"]
     locale = spec.get("locale", "en")
     if (
-        not 30 <= bpm <= 300
+        not 20 <= bpm <= 400
         or not spec["sections"]
         or not spec["storage"]
         or instrument not in ("guitar", "bass")
     ):
         raise ValueError("Check tempo, instrument, sections and storage")
+    grid = None
+    if "tempoChanges" in spec or "downbeatFrame" in spec:
+        anchor = audio_io.info(spec["sections"][0]["target"])
+        grid = song_grid(spec, anchor.samplerate, anchor.frames)
+    if grid:
+        bpm = grid.fields["bpm"]
+    elif not 30 <= bpm <= 300:
+        raise ValueError("Check tempo (30–300 BPM for a fixed 4/4 session)")
     dest.mkdir(parents=True, exist_ok=False)
     projects = {
         "song": spec["song"],
@@ -251,6 +245,7 @@ def review(spec, dest, instrument="guitar", analyze=False, *, fingerprint=None):
             number,
             analyze,
             fingerprint=fingerprint,
+            grid=grid,
         )
         projects["hashes"][str(number)] = hashes
         projects["ranges"].append(f"{s['first']}–{s['last']}")

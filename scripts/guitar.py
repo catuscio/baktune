@@ -1,4 +1,4 @@
-"""Build a listening-only A/B for an isolated guitar phrase in fixed 4/4."""
+"""Build a listening-only A/B for one guitar performance."""
 
 from core.events import detect
 from core.phrase import phrase as phrase
