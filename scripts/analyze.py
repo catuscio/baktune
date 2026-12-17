@@ -28,8 +28,12 @@ def events(path, role, *, window=None):
         step = round(0.002 * sr)
         w = step * 8
         first, stop = window or (0, len(f))
+        stop = min(stop, len(f))
+        if first >= stop:
+            # A listening reference can end before this passage.
+            return []
         block = 12 * sr
-        for start in range(first // block * block, min(stop, len(f)), block):
+        for start in range(first // block * block, stop, block):
             # Keep the original detector's hop lattice even after a seek.
             # Read only the requested interval and bounded transient context.
             a = max(0, start - sr)

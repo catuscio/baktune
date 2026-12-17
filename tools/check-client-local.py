@@ -78,16 +78,23 @@ async def codex_check(binary, home, env):
                 )
             return response["structuredContent"]
 
-        files = (await call("inventory"))["result"]
+        async def inventory():
+            page = (await call("inventory", compact=True))["result"][0]
+            assert all(f[0] == 48000 for f in page["formats"])
+            return {name: key for key, name, _ in page["tracks"]}
+
+        files = await inventory()
         assert len(files) == 4
-        names = sorted(f["file"] for f in files)
-        assert all(f["rate"] == 48000 for f in files)
-        report = await call(
-            "screen_drums",
-            bpm=120,
-            tracks={"kick": names[:1], "snare": names[1:2], "oh": names[2:]},
-        )
-        assert "candidates" in report
+        drums = {
+            "instrument": "drums",
+            "bpm": 120,
+            "recordings": list(files.values()),
+            "roles": ["kick", "snare", "oh", "oh"],
+            "confirmed": True,
+        }
+        report = await call("screen_performance", **drums)
+        hits = await call("performance_events", id=report["id"], first=1, last=2)
+        assert hits["rows"] and "sample" in hits["columns"]
         hint = await call("current_project")
         assert hint["token"] == "synthetic"
         rows = [{"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": -26}]
@@ -95,21 +102,10 @@ async def codex_check(binary, home, env):
         assert result["pending_user_review"]
         reply = home / "Library/Application Support/BakTune/DesktopLink/reply.json"
         assert json.loads(reply.read_text())["sections"] == rows
-        preview = await call(
-            "review_drums",
-            bpm=120,
-            microphones=names,
-            first=1,
-            last=2,
-            edits=[[66720, -1248, 1920, "half"], [77280, 0, 1920, "half"]],
-        )
+        preview = await call("preview_performance", **drums, **rows[0])
         assert preview["url"].startswith("http://127.0.0.1:")
-        studio = (
-            home
-            / "Library/Application Support/BakTune/Reviews"
-            / preview["id"]
-            / "review/studio"
-        )
+        reviews = home / "Library/Application Support/BakTune/Reviews"
+        (studio,) = reviews.glob(f"session-*/{preview['id']}/review/studio")
         assert (studio / "index.html").is_file()
         assert (studio / "01/data.js").read_text().startswith("const info=")
         print(
@@ -117,39 +113,46 @@ async def codex_check(binary, home, env):
         )
         # Add two isolated, synthetic performances only after checking the original kit.
         import wave
-        from array import array
         from math import pi, sin
 
         for instrument, frequency in (("guitar", 220), ("bass", 55)):
             filename = f"{instrument}.wav"
-            samples = array("h", [0]) * 96000
+            samples = bytearray(96000 * 3)
             for start in (12000, 36000, 60000):
                 for index in range(9000):
-                    samples[start + index] = round(
-                        7000 * sin(2 * pi * frequency * index / 48000)
-                    )
-            if sys.byteorder != "little":
-                samples.byteswap()
+                    pos = 3 * (start + index)
+                    sample = round(1_800_000 * sin(2 * pi * frequency * index / 48000))
+                    samples[pos : pos + 3] = sample.to_bytes(3, "little", signed=True)
             with wave.open(str(home / "demo/raw" / filename), "wb") as output:
-                output.setparams((1, 2, 48000, len(samples), "NONE", "not compressed"))
-                output.writeframes(samples.tobytes())
+                output.setparams(
+                    (1, 3, 48000, len(samples) // 3, "NONE", "not compressed")
+                )
+                output.writeframes(bytes(samples))
+            track = (await inventory())[filename]
             fields = {
                 "instrument": instrument,
-                "target": filename,
+                "recordings": [track],
                 "bpm": 120,
                 "first": 1,
                 "last": 1,
-                "reference": "Kick",
-                "backing": {"Kick": names[0]},
-                "locale": "ko",
+                "reference": drums["recordings"][0],
             }
-            analysis = await call("strings", **fields)
-            assert analysis["url"] is None and analysis["rate"] == 48000
-            assert analysis["notes"] and analysis["locale"] == "ko"
-            play = await call("strings", **fields, variants=[{"ms": -76}, {"ms": -38}])
-            assert set(play["variants"]) == {"B", "C"}
+            analysis = await call("measure_window", **fields, limit=1)
+            assert analysis["sample_rate"] == 48000 and analysis["rows"]
+            more = await call(
+                "window_events", id=analysis["id"], offset=analysis["next"]
+            )
+            assert more["rows"]
+            play = await call(
+                "preview_performance", **fields, bar=1, beat=2.5, ms=-76, locale="ko"
+            )
+            assert set(play["labels"]) == {"A", "B", "C"} and play["locale"] == "ko"
             assert play["url"].startswith("http://127.0.0.1:")
-            assert play["variants"]["B"]["edits"][0][1] == -3648
+            (plan,) = reviews.glob(f"session-*/{play['id']}/review/plan.json")
+            assert (
+                json.loads(plan.read_bytes())["sections"]["1"]["versions"]["B"][0][1]
+                == -3648
+            )
             print(f"PASS Codex {instrument} analysis, kick reference and A/B/C preview")
 
     finally:
