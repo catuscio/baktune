@@ -10,7 +10,7 @@ tauri-build="2"
 [dependencies]
 tauri="2"
 serde_json="1"
-rfd={version="0.15.4",default-features=false}
+rfd={version="0.18.0",default-features=false}
 
 [profile.release]
 opt-level="s"
