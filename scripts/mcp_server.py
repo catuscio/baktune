@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from agent_player import register_player
 from analyze import analyze, attack_cache, revision
-from core.tracks import monitor_matrix
+from core.tracks import TARGETS, monitor_matrix
 from hit_window import hit_window
 from local_agent import PairedMCP
 from performance_bridge import register_performance
@@ -47,13 +47,23 @@ def bridge(root: Path, output: Path, *, development=False):
         """Load BakTune musical review guidance for the requested instrument."""
         base = Path(__file__).resolve().parents[1]
         current = languages()
+        guide = (base / "references" / "listening.md").read_text()
+        if instrument in TARGETS:
+            # Keep the shared introduction, result interpretation and any
+            # future common sections alongside the requested instrument.
+            guide = "\n## ".join(
+                part
+                for part in guide.split("\n## ")
+                if part.partition("\n")[0].casefold()
+                not in TARGETS.keys() - {instrument}
+            )
         return (
             GUIDE
             + f"\nPreferred prose language {current['language']}. Player controls {current['locale']}."
             + "\nUse the available MCP tools for local actions.\n"
             + (base / "SKILL.md").read_text()
             + "\n"
-            + (base / "references" / "listening.md").read_text()
+            + guide
         )
 
     def wav(name: str):

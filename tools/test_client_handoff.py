@@ -81,9 +81,21 @@ class Handoff(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(result.isError, str(result.content)[:250])
             return result.structuredContent or {}
 
+        full = (await client.get_prompt("workflow")).messages
         for instrument in ("band", "drums", "guitar", "bass"):
             prompt = await client.get_prompt("workflow", {"instrument": instrument})
-            self.assertIn("Never infer approval", str(prompt.messages))
+            if instrument == "band":
+                self.assertEqual(prompt.messages, full)
+            text = prompt.messages[0].content
+            self.assertEqual(text.type, "text")
+            if text.type == "text":
+                self.assertIn("Never infer approval", text.text)
+                self.assertIn("## Reading the result", text.text)
+                for title in ("Drums", "Guitar", "Bass"):
+                    self.assertEqual(
+                        f"## {title}\n" in text.text,
+                        instrument in ("band", title.lower()),
+                    )
 
         def fingerprints():
             return {
