@@ -8,7 +8,13 @@ import { Selector } from "@astryxdesign/core/Selector";
 import "./forms.css";
 
 type Obj = Record<string, any>;
-import { referenceRoles, type Track, type Section } from "./sessionTypes";
+import {
+  referenceRoles,
+  roleLabel,
+  roleNames,
+  type Track,
+  type Section,
+} from "./sessionTypes";
 type Common = {
   t: (ko: string, en: string) => string;
   btn: (
@@ -38,29 +44,10 @@ type ImportProps = Common & {
   setTracks: (v: Track[]) => void;
   mics: string[];
   setMics: (v: string[]) => void;
-  roles: Record<string, string>;
   create: () => unknown;
 };
 const isReference = (role: string) => referenceRoles.includes(role);
 const isMic = (role: string) => !isReference(role) && role !== "skip";
-const english: Record<string, string> = {
-  kick: "Kick",
-  snare: "Snare",
-  bottom: "Snare bottom",
-  hat: "Hi-hat",
-  tom: "Tom",
-  oh: "Overhead",
-  room: "Room",
-  drum: "Other drum mic",
-  guitar: "Guitar",
-  backing: "Other backing",
-  bass: "Bass",
-  rhythm: "Rhythm guitar",
-  lead: "Lead guitar",
-  vocal: "Vocals",
-  other: "Unassigned",
-  skip: "Exclude",
-};
 
 export function ImportTracks({
   t,
@@ -78,13 +65,12 @@ export function ImportTracks({
   setTracks,
   mics,
   setMics,
-  roles,
   btn,
   create,
 }: ImportProps) {
-  const roleOptions = Object.entries(roles).map(([value, name]) => ({
+  const roleOptions = Object.keys(roleNames).map((value) => ({
     value,
-    label: t(name, english[value] || value),
+    label: roleLabel(value, t),
   }));
   const references = tracks
     .filter((x) => isReference(x.role))
@@ -106,7 +92,9 @@ export function ImportTracks({
     );
   const count = t(
     `드럼 마이크 ${mics.length}개 선택`,
-    `${mics.length} drum mics selected`,
+    mics.length === 1
+      ? "1 drum mic selected"
+      : `${mics.length} drum mics selected`,
   );
   return (
     <div className="session-form">

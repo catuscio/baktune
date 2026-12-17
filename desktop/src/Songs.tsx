@@ -1,6 +1,6 @@
 import { language, locale as uiLocale, choiceLabel } from "./locale";
 import { ListenButton } from "./ListenButton";
-import { referenceRoles } from "./sessionTypes";
+import { referenceRoles, roleLabel } from "./sessionTypes";
 import {
   useEffect,
   useEffectEvent,
@@ -73,24 +73,6 @@ const units = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const size = (n: number) =>
   units.format(n < 1048576 ? n / 1024 : n / 1048576) +
   (n < 1048576 ? " KiB" : " MiB");
-const roles: Record<string, string> = {
-  kick: "킥",
-  snare: "스네어",
-  bottom: "스네어 하단",
-  hat: "하이햇",
-  tom: "탐",
-  oh: "오버헤드",
-  room: "룸",
-  drum: "그 외 드럼 마이크",
-  guitar: "기타",
-  backing: "그 외 반주",
-  bass: "베이스",
-  rhythm: "리듬 기타",
-  lead: "리드 기타",
-  vocal: "보컬",
-  other: "미지정",
-  skip: "제외",
-};
 const defaults = { first: 1, last: 2, bar: 1, beat: 4, ms: -20 };
 const key = "bak.recent.v1";
 type SongNote = {
@@ -743,7 +725,7 @@ export function Songs({
                         label={
                           track.error
                             ? t("다시 내보내기", "Re-export")
-                            : t(roles[track.role], track.role)
+                            : roleLabel(track.role, t)
                         }
                       />
                     </div>
@@ -821,7 +803,6 @@ export function Songs({
                     setTracks,
                     mics,
                     setMics,
-                    roles,
                     btn,
                     create,
                   }}
@@ -897,8 +878,7 @@ export function Songs({
                             {c.sub === "1" ? "" : c.sub}
                           </b>
                           <span title={analysis.sources?.[c.source]}>
-                            {t(roles[role] ?? role, role)}{" "}
-                            {c.source.replace(role, "")}
+                            {roleLabel(role, t)} {c.source.replace(role, "")}
                           </span>
                           <div className="deviation" aria-hidden>
                             <i
@@ -926,7 +906,7 @@ export function Songs({
                                 c[r] !== "" &&
                                 c[r] != null && (
                                   <small key={r}>
-                                    {t(roles[r], r)} {c[r]} ms
+                                    {roleLabel(r, t)} {c[r]} ms
                                   </small>
                                 ),
                             )}
