@@ -27,7 +27,7 @@ class Delivery(SongOperations, unittest.TestCase):
         x[1] = -0.0
         self.target = self.folder / "a.wav"
         self.capture = self.folder / "b.wav"
-        self.reference = self.folder / "c.wav"
+        self.reference = self.folder / "c,audio=백킹.wav"
         audio_io.write(
             self.target, np.column_stack([x, -x * 0.8]), rate, subtype="FLOAT"
         )
@@ -36,7 +36,7 @@ class Delivery(SongOperations, unittest.TestCase):
         self.before = [sha(p) for p in (self.target, self.capture, self.reference)]
 
     def make(self, instrument):
-        self.project = str(self.home / (instrument + ".baktune"))
+        self.project = str(self.home / (instrument + ",timing=song.baktune"))
         tracks = projects.scan(self.folder)["tracks"]
         ids = [t["id"] for t in tracks]
         return self.call(
@@ -121,7 +121,9 @@ class Delivery(SongOperations, unittest.TestCase):
                         "action": "create",
                         "instrument": instrument,
                         "folder": str(self.folder),
-                        "project": str(self.home / (instrument + ".baktune")),
+                        "project": str(
+                            self.home / (instrument + ",timing=song.baktune")
+                        ),
                         "bpm": 120,
                         "microphones": ids[:2],
                         "confirmed": True,

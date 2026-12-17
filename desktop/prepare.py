@@ -54,15 +54,9 @@ def prepare():
                     '(spec.label === "타격" ? "Focus" : spec.label) + " · "',
                 )
             (dest / f"{lang}.html").write_text(html)
-            head, body = html.split("const project=", 1)
-            _, engine = body.split(",localeStrings=", 1)
-            live = (
-                head.replace("parent.bakHost", "parent.songHost")
-                + "const project=window.bakHost.player,timing=window.bakHost.timing,localeStrings="
-                + engine
-            )
-            (dest / f"live-{lang}.html").write_text(live)
-            for instrument in ("guitar", "bass"):
+            # Same player and trusted controls for all performances. The three
+            # files differ only in localized labels known at build time.
+            for instrument in ("drums", "guitar", "bass"):
                 template = render(
                     {
                         "instrument": instrument,

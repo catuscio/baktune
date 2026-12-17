@@ -104,6 +104,37 @@ def prepare(manifest, dest):
         publish_directory(root, dest)
 
 
+# Previous player shells from 10d102e, excluding only the per-song project JSON.
+# Never execute a saved shell or accept different project bytes or audio.
+_PREVIOUS = {
+    (
+        "guitar",
+        "en",
+    ): "0b936f647ca68068db394f6607344ee15bb890764a987896c898be063110b954",
+    (
+        "guitar",
+        "ko",
+    ): "3628ecdb1deb269a9a09fc48f43f7c4d3bc6d0ae94340e849a175eb4e8cff980",
+    ("bass", "en"): "7273df8b2bad83374111a2f270711a78d336af43c707173853784b89ae1ae4c2",
+    ("bass", "ko"): "0e9fd64e414e7d4fa68a725239368c804061635b8c1f85b949a7cc82ca372436",
+}
+
+
+def _same_player(spec, studio, fresh):
+    original = studio / "index.html"
+    rebuilt = fresh / "index.html"
+    if sha(original) == sha(rebuilt):
+        return True
+    marker = "const project="
+    head, _, tail = original.read_bytes().decode().partition(marker)
+    _, end = json.JSONDecoder().raw_decode(tail)
+    fresh_json = rebuilt.read_bytes().decode().partition(marker)[2]
+    _, fresh_end = json.JSONDecoder().raw_decode(fresh_json)
+    shell = hashlib.sha256((head + marker + tail[end:]).encode()).hexdigest()
+    key = (spec["instrument"], spec.get("locale", "en"))
+    return tail[:end] == fresh_json[:fresh_end] and _PREVIOUS.get(key) == shell
+
+
 def _choices(spec, studio, fresh, state):
     keys = {str(i + 1) for i in range(len(spec["sections"]))}
     if (
@@ -113,8 +144,10 @@ def _choices(spec, studio, fresh, state):
         or set(state["saved"]) != keys
     ):
         raise ValueError("Wrong project, source, or approval snapshot")
-    names = ["index.html", "analysis.json", *(f"{int(i):02}/data.js" for i in keys)]
-    if any(sha(studio / name) != sha(fresh / name) for name in names):
+    names = ["analysis.json", *(f"{int(i):02}/data.js" for i in keys)]
+    if not _same_player(spec, studio, fresh) or any(
+        sha(studio / name) != sha(fresh / name) for name in names
+    ):
         raise ValueError("Cannot reproduce the original comparison. Review again.")
     choices = []
     edits = []

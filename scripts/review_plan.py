@@ -52,7 +52,7 @@ def ownership(claims):
 
 
 def decode(path, version):
-    m, a = path.read_text().split(",audio=", 1)
+    m, a = path.read_text().rsplit(",audio=", 1)
     meta = json.loads(m.removeprefix("const info="))
     audio = json.loads(a)
     tracks = meta["tracks"]

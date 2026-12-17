@@ -25,7 +25,10 @@ const scope = (() => {
   function hitGrid(b, q) {
     if (!mapped) return (b - first) * bar + (q * beat) / 4;
     const row = mapped.find((r) => r[2] === b && r[3] === Math.floor(q / 4) + 1);
-    return row ? (row[0] + (row[1] - row[0]) * (q % 4) / 4) / rate : NaN;
+    if (row) return (row[0] + (row[1] - row[0]) * (q % 4) / 4) / rate;
+    // An early attack may quantize to the downbeat immediately after this loop.
+    const end = mapped.at(-1);
+    return end && q === 0 && b === end[2] + 1 ? end[1] / rate : NaN;
   }
   /* PERFORMANCE */
   const baselineCuts =

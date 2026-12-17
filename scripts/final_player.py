@@ -34,8 +34,9 @@ def final_player(plan_path, release, dest):
     group = json.loads((folder / "group.json").read_text())
     studio = plan_path.parent / plan["studio"]
     index = (studio / "index.html").read_text()
-    project = json.JSONDecoder().raw_decode(index.split("const project=", 1)[1])[0]
-    timing = json.JSONDecoder().raw_decode(index.split(",timing=", 1)[1])[0]
+    payload = index.split("const project=", 1)[1]
+    project, offset = json.JSONDecoder().raw_decode(payload)
+    timing, _ = json.JSONDecoder().raw_decode(payload[offset:].removeprefix(",timing="))
     if project.get("storage") != plan["project"] or len(project["ranges"]) != len(
         plan["sections"]
     ):
@@ -72,7 +73,7 @@ def final_player(plan_path, release, dest):
                 or meta["frames"] != end - start
             ):
                 raise ValueError("Wrong preview window")
-            sounds = json.loads(data.read_text().split(",audio=", 1)[1])
+            sounds = json.loads(data.read_text().rsplit(",audio=", 1)[1])
             parts = []
             for t, a in zip(meta["tracks"], sounds, strict=True):
                 if t["version"]:

@@ -44,7 +44,7 @@ def check_studio(root, paths, state):
     for p in root.glob("*/data.js"):
         if not p.parent.name.isdecimal():
             continue
-        m, a = p.read_text().split(",audio=", 1)
+        m, a = p.read_text().rsplit(",audio=", 1)
         tracks = json.loads(m.removeprefix("const info="))["tracks"]
         audio = json.loads(a)
         if len(tracks) != len(audio):

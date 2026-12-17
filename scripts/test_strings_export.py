@@ -87,6 +87,20 @@ class IsolatedTests(unittest.TestCase):
             self.export()
         self.assertFalse(self.dest.exists())
 
+    def test_player_compatibility_does_not_admit_modified_html(self):
+        self.prepare()
+        index = self.studio / "index.html"
+        text = index.read_text()
+        for altered in (
+            text + "<script></script>",
+            text.replace('"song":"Test', '"song":"Changed'),
+        ):
+            self.assertNotEqual(altered, text)
+            index.write_text(altered)
+            with self.assertRaisesRegex(ValueError, "reproduce"):
+                self.export()
+            self.assertFalse(self.dest.exists())
+
     def test_staged_mutation(self):
         self.prepare()
 
