@@ -1,0 +1,166 @@
+"""Synthetic attacks only. The musician's choices never enter placement."""
+
+import json
+import tempfile
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+import projects
+from adaptive_joins import _prefer, refine
+from delivery import render_performance
+from group_edits import sections
+from performance_quality import check_joins
+from prepare import planned_sections
+from studio import audio_io
+from test_song_review import SongOperations
+
+RATE = 24000
+TARGET = RATE
+HITS = np.array([TARGET - 1920, TARGET, TARGET + 1920])
+REQUEST = {"first": 1, "last": 1, "beat": 3, "sample": TARGET, "ms": 12}
+
+
+def pulse_train():
+    rng = np.random.default_rng(33)
+    mono = rng.normal(0, 0.003, 2 * RATE)
+    for frame in HITS:
+        mono[frame : frame + 360] += 0.7 * np.exp(-np.arange(360) / 95)
+    return np.column_stack([mono, -np.roll(mono, 4) * 0.65])
+
+
+def layout(request=REQUEST):
+    return sections([request], 120, RATE, RATE * 2, "en")["1"]["versions"]["B"]
+
+
+class Placement(unittest.TestCase):
+    def test_both_directions_preserve_neighboring_attacks_on_all_channels(self):
+        x = pulse_train()
+        before = x.copy()
+        for ms in (12, -12):
+            original = layout({**REQUEST, "ms": ms})
+            nominal = deepcopy(original)
+            delta = round(ms * RATE / 1000)
+            old = render_performance(x, original)
+            for inst in ("drums", "guitar", "bass"):
+                with self.subTest(instrument=inst, ms=ms):
+                    edits, y, report = refine(
+                        x,
+                        original,
+                        RATE,
+                        HITS,
+                        inst,
+                        TARGET,
+                        start=500,
+                        with_audio=True,
+                    )
+                    self.assertEqual(original, nominal)
+                    self.assertNotEqual(edits, nominal)
+                    self.assertGreaterEqual(edits[0][0], original[0][0])
+                    self.assertLessEqual(sum(edits[-1][:3]), sum(original[-1][:3]))
+                    self.assertEqual([e[1] for e in edits], [delta, 0])
+                    self.assertEqual(report["integrity"], "PASS")
+                    self.assertEqual(
+                        report["intent"],
+                        {"source": 500 + TARGET, "destination": 500 + TARGET + delta},
+                    )
+                    np.testing.assert_array_equal(y, render_performance(x, edits))
+                    for hit in HITS:
+                        a, b = hit - 48, hit + 288
+                        offset = delta if hit == TARGET else 0
+                        np.testing.assert_array_equal(
+                            y[a + offset : b + offset], x[a:b]
+                        )
+                        if not offset:
+                            self.assertFalse(np.array_equal(old[a:b], x[a:b]))
+        np.testing.assert_array_equal(x, before)
+
+    def test_weak_or_absent_evidence_does_not_move_the_join(self):
+        original = layout()
+        for hits in (HITS, []):
+            x = np.zeros((2 * RATE, 2))
+            edits, y, report = refine(
+                x, original, RATE, hits, "guitar", TARGET, with_audio=True
+            )
+            self.assertEqual(edits, original)
+            self.assertNotEqual(report["status"], "PASS")
+            np.testing.assert_array_equal(y, x)
+        self.assertEqual(
+            refine(pulse_train(), original, RATE, [], "bass", TARGET), original
+        )
+
+    def test_refuse_added_risks_and_invalid_intent(self):
+        x = pulse_train()
+        edits = layout()
+        original = check_joins(
+            x, render_performance(x, edits), edits, RATE, 120, HITS, {}, "drums"
+        )
+        for change in (
+            {"warnings": ["peak"]},
+            {"status": "UNKNOWN"},
+            {"newFullScale": 1},
+            {"phase": {"status": "UNKNOWN", "flags": 0}},
+            {"decay": {"status": "REVIEW", "flags": original["decay"]["flags"] + 1}},
+        ):
+            self.assertFalse(_prefer({**original, **change}, original))
+        with self.assertRaises(ValueError):
+            refine(x, edits, RATE, HITS, "bass", edits[0][0])
+        with self.assertRaises(ValueError):
+            refine(x, edits[:1], RATE, HITS, "drums", TARGET)
+
+    def test_only_sample_addressed_movements_request_placement(self):
+        grid = {k: v for k, v in REQUEST.items() if k != "sample"}
+        custom = {
+            **grid,
+            "variants": [{"edits": layout()}, {"ms": 9, "sample": TARGET}],
+        }
+
+        def plan(row):
+            return planned_sections([row], 120, RATE, RATE * 2, "en")["1"]
+
+        self.assertNotIn("placeJoins", plan(grid))
+        self.assertEqual(plan(REQUEST)["placeJoins"], ["B", "C"])
+        self.assertEqual(plan(custom)["placeJoins"], ["C"])
+        self.assertEqual(plan(custom)["versions"]["B"], layout())
+
+
+class StoredPlacement(SongOperations, unittest.TestCase):
+    def test_reopen_approve_and_render_use_the_listened_map(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        folder = home / "raw"
+        folder.mkdir()
+        audio_io.write(folder / "take.wav", pulse_train(), RATE, subtype="PCM_24")
+        track = projects.scan(folder)["tracks"][0]["id"]
+        self.project = str(home / "song.baktune")
+        state = self.call(
+            "create",
+            instrument="guitar",
+            folder=str(folder),
+            microphones=[track],
+            roles={track: "guitar"},
+            bpm=120,
+        )
+        args = {"sections": [REQUEST], "locale": "en", "revision": state["revision"]}
+        view = self.call("song_prepare", **args)
+        review = view["review"]
+        stored = Path(self.project) / "versions" / review / "plan.json"
+        section = json.loads(stored.read_bytes())["sections"]["1"]
+        self.assertNotIn("placeJoins", section)
+        chosen = section["versions"]["B"]
+        self.assertNotEqual(chosen, layout())
+        with patch("prepare.refine", side_effect=AssertionError("recomputed a choice")):
+            self.assertEqual(self.call("song_prepare", **args)["review"], review)
+            current = self.call("song_open")
+            self.assertFalse(current["complete"])
+            approved = self.save(current, 1, "B")
+            final = self.export(approved)
+            group = Path(final["export"]) / "Guitar" / "group.json"
+            self.assertEqual(json.loads(group.read_bytes())["edits"], chosen)
+            delivered = self.call(
+                "song_data", review=review, release=final["release"], section=1
+            )
+            self.assertNotIn("evidence", delivered["info"])
+            self.assertEqual(delivered["player"]["mode"], "final")

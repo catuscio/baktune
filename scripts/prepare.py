@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from adaptive_joins import refine
 from core.tracks import checked_groups, performance, playing_style
 from delivery import (
     performance_hash,
@@ -22,6 +23,22 @@ from performance_quality import check_joins, compact
 from platform_io import relative_path
 from studio import StudioProject, audio_io, render, write_section
 from timing_map import song_grid
+
+
+def planned_sections(items, bpm, rate, frames, locale, grid=None):
+    """Only a measured start identifies the attack to protect during placement."""
+    result = build_sections(items, bpm, rate, frames, locale, grid)
+    for request, row in zip(items, result.values(), strict=True):
+        variants = request.get("variants") or []
+        measured = [
+            k
+            for k in row.get("intents", {})
+            if "sample" in request
+            or (variants and "sample" in variants[ord(k) - ord("B")])
+        ]
+        if measured:
+            row["placeJoins"] = measured
+    return result
 
 
 def prepare(config, dest, *, synthetic=False, source_digest=None, quality_out=None):
@@ -102,7 +119,9 @@ def prepare(config, dest, *, synthetic=False, source_digest=None, quality_out=No
     if isinstance(sections, list):
         if cfg.get("downbeatFrame", 0) and not grid:
             grid = song_grid(cfg, rate, frames)
-        sections = build_sections(sections, bpm, rate, frames, project["locale"], grid)
+        sections = planned_sections(
+            sections, bpm, rate, frames, project["locale"], grid
+        )
         cfg["sections"] = sections
     if not sections or set(sections) != {str(i + 1) for i in range(len(sections))}:
         raise ValueError("Use consecutive section numbers starting at 1")
@@ -215,26 +234,49 @@ def prepare(config, dest, *, synthetic=False, source_digest=None, quality_out=No
                 )
 
             alternatives = {}
-            for key, edits in options.items():
+            # Consume this request once. Replaying a stored plan must retain
+            # exactly the maps that the musician heard, including explicit maps.
+            place = row.pop("placeJoins", [])
+            for key in options:
+                edits = options[key]
                 if not re.fullmatch("[A-Z]", key) or any(
                     len(e) != 4 or any(type(t) is not int for t in e[:3]) for e in edits
                 ):
                     raise ValueError("Check version ID and edit samples")
-                z = render_performance(x, edits)
-                hashes[key] = fingerprint(z)
                 intent = row.get("intents", {}).get(key)
-                quality[key] = check_joins(
-                    x,
-                    z,
-                    edits,
-                    rate,
-                    local_bpm if grid else bpm,
-                    hits,
-                    cfg.get("groups", {}),
-                    instrument,
-                    start=start,
-                    intent=intent,
-                )
+                groups = cfg.get("groups", {})
+                tempo = local_bpm if grid else bpm
+                if key in place and intent:
+                    edits, z, quality[key] = refine(
+                        x,
+                        edits,
+                        rate,
+                        hits,
+                        instrument,
+                        intent["source"] - start,
+                        groups=groups,
+                        tempo=tempo,
+                        start=start,
+                        with_audio=True,
+                    )
+                    if quality[key]["intent"] != intent:
+                        raise ValueError("Timing move differs from the proposal")
+                    options[key] = edits
+                else:
+                    z = render_performance(x, edits)
+                    quality[key] = check_joins(
+                        x,
+                        z,
+                        edits,
+                        rate,
+                        tempo,
+                        hits,
+                        groups,
+                        instrument,
+                        start=start,
+                        intent=intent,
+                    )
+                hashes[key] = fingerprint(z)
                 cuts[key] = [
                     [j / rate, size / rate, d * 1000 / rate, curve]
                     for j, d, size, curve in edits

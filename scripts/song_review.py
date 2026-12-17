@@ -23,10 +23,9 @@ from delivery import build, sha
 from final_player import final_player
 from group_edits import integer as _int
 from group_edits import number as _number
-from group_edits import sections as _sections
 from performance_quality import compact
 from platform_io import relative_path
-from prepare import prepare
+from prepare import planned_sections, prepare
 from timing_map import song_grid
 
 ENGINE = "performance-2"
@@ -129,7 +128,7 @@ def _config(state, req):
     )
     bpm = grid.fields["bpm"] if grid else _number(state["bpm"])
     _require(0 < bpm <= 400 and locale in ("ko", "en"), "Check tempo and language")
-    sections = _sections(
+    sections = planned_sections(
         req["sections"], bpm, first["rate"], first["frames"], locale, grid
     )
     for item in sources + parts:

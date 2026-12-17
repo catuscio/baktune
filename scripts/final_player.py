@@ -103,7 +103,6 @@ def final_player(plan_path, release, dest):
                     "beatMap",
                     "lanes",
                     "localRows",
-                    "evidence",
                     "active",
                     "cues",
                     "loopWindow",
