@@ -28,6 +28,7 @@ def paired_binary(runtime):
         or player.resolve() != player
         or not player.is_file()
         or digest(player) != info["sha256"]
+        or digest(player.parents[1] / "Info.plist") != info["build"]
     ):
         raise ValueError(
             "Open BakTune and update the plugin after moving or replacing the app."

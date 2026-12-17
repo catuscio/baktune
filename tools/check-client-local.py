@@ -78,6 +78,18 @@ async def codex_check(binary, home, env, share):
                 )
             return response["structuredContent"]
 
+        if share is None:
+            assert await call("connection_status") == {"mode": "unselected"}
+            assert await call("choose_recordings", source="example") == {
+                "mode": "example"
+            }
+            assert not (await call("demo_decisions"))["opened"]
+            assert await call("choose_recordings", source="disconnect") == {
+                "mode": "unselected"
+            }
+            print("PASS Codex chat registration, example and disconnect")
+            return
+
         async def inventory():
             page = (await call("inventory", compact=True))["result"][0]
             assert all(f[0] == 48000 for f in page["formats"])
@@ -289,6 +301,26 @@ async def main():
                 await codex_check(codex, home, env, share)
             else:
                 print("SKIP Codex not installed")
+
+            # Migrate the same synthetic user. Exercise the real stdio schema
+            # and example without a provider turn or a system folder dialog.
+            for key, binary in (("claude", claude), ("codex", codex)):
+                if not binary:
+                    continue
+                await run(
+                    sys.executable,
+                    "-Es",
+                    ROOT / "tools/connect.py",
+                    "--connect",
+                    key,
+                )
+                (app / "active").write_text(str(runtime))
+                if key == "codex":
+                    await codex_check(binary, home, env, None)
+                else:
+                    info = await run(binary, "mcp", "get", "baktune")
+                    assert b"Connected" in info and b"--chat" in info
+                    print("PASS Claude Code chat registration")
 
 
 if __name__ == "__main__":

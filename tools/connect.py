@@ -174,8 +174,8 @@ def configure(home, folder, clients, *, remove=False, chat=False):
                 retire(home, path)
         retire_runtimes(home, root)
         return None
-    if not chat or registered or root / "active" in pending:
-        (root / "player-ready").unlink(missing_ok=True)
+    # A previous launch cannot confirm that this new draft reached a player.
+    (root / "player-ready").unlink(missing_ok=True)
     if __name__ == "__main__" and root / "active" in pending:
         retire_runtimes(home, root, release)
     return registered or root / "active" in pending

@@ -41,6 +41,17 @@ test "$(cat "$root/active")" = "$chat"
 test "$(grep -c '^BAKTUNE_REGISTERED$' "$home/log")" = 1
 python3 "$(dirname "$0")/check-player.py" "$home" --chat
 cmp "$root/active" "$root/player-ready"
+# A changed source revision requires a fresh runtime even for the same binary.
+python3 - "$chat/.player.json" <<'PYBUILD'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+pair = json.loads(path.read_bytes())
+assert len(pair["build"]) == 64
+path.write_text(json.dumps({**pair, "build": "old build"}))
+PYBUILD
+setup --connect codex
+test "$(cat "$root/active")" != "$chat"
+test ! -e "$root/player-ready"
 setup --demo codex
 test -x "$root/launch"
 test -f "$home/.codex/config.toml"

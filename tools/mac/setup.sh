@@ -30,6 +30,9 @@ root = Path(sys.argv[1])
 player = Path(sys.argv[2]).resolve(strict=True)
 with player.open("rb") as f:
     expected = {"player": str(player), "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
+# A Python-only update can retain the same native executable. The stamped
+# Info.plist also binds this runtime to the source revision in the bundle.
+expected["build"] = hashlib.sha256((player.parents[1] / "Info.plist").read_bytes()).hexdigest()
 raise SystemExit(json.loads((root / ".player.json").read_bytes()) != expected)
 CHECK
     then
@@ -63,7 +66,8 @@ from pathlib import Path
 player = Path(sys.argv[1]).resolve(strict=True)
 with player.open("rb") as stream:
     checksum = hashlib.file_digest(stream, "sha256").hexdigest()
-Path(".player.json").write_text(json.dumps({"player": str(player), "sha256": checksum}))
+build = hashlib.sha256((player.parents[1] / "Info.plist").read_bytes()).hexdigest()
+Path(".player.json").write_text(json.dumps({"player": str(player), "sha256": checksum, "build": build}))
 PYTHON
 check_cancel
 .venv/bin/python -Es tools/connect.py "$@"

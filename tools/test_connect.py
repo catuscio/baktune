@@ -27,7 +27,10 @@ class Setup(unittest.TestCase):
         )
         self.assertEqual(desktop.read_bytes(), other)
         self.assertEqual((root / "folder.txt").stat().st_ino, prior.st_ino)
+        ready = root / "player-ready"
+        ready.write_text("previous session")
         self.assertFalse(configure(home, None, ["codex"], chat=True))
+        self.assertFalse(ready.exists())
         self.assertTrue(configure(home, None, ["desktop"], chat=True))
         self.assertFalse(configure(home, None, ["desktop"], chat=True))
         self.assertEqual(
