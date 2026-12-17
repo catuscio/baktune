@@ -239,7 +239,8 @@ lag in B and the change in level. Keep the outer two hits fixed. One answer is
 - Use the v1 plan envelope with `version: 2`. Each case has `unit`, `first`,
   `source` (control, history or fresh), `input` (canonical task hash),
   `task`, private `key` and `audio` (source and guards hash or null).
-  Only send `task`. Shuffle options before freezing. State the requested
+  For fixed observations, send only `task`. For an inspection trial, use
+  the smaller view below. Shuffle options before freezing. State the requested
   claims and timing constraints in the visible question. Use the same
   vocabulary across questions when testing evidence selection.
 - Keep the common run IDs, hashes and costs. Replace `valid`, `measured`,
@@ -287,6 +288,63 @@ private `reference` list. If listening without editing satisfies the request,
 consider accepting both `keep` and `review` in `actions`. Retain the original
 score when an ambiguity emerges after testing. Report any sensitivity
 analysis separately and revise the next protocol before collecting more data.
+
+#### Let the agent choose what to inspect
+
+This developer experiment tests a question like “Is the kick ahead of the
+bass here?” without pointing out the target onset. It uses a numeric table
+from the incoming take. Keep the audio and answer key local. Get permission
+before sharing any recording-derived observations with a model service.
+
+1. Freeze the question, source hash, vocabulary, response format, method
+   for extracting observations, costs, order and scoring rules. Use one
+   recording as one study unit, even across repeated or overlapping clips.
+2. Give the model the question, tempo and origin, time range, available
+   lanes and common instructions. **Never serialize the whole task into
+   the prompt.** The event list, guards, routes and history stay private.
+3. Serve only the allowed functions from
+   [decision_inspect.py](../tools/decision_inspect.py). Start with an empty
+   set of visible IDs for each turn. Respect the six-call limit and fail
+   closed on an unoffered function. Save every argument and the canonical
+   SHA-256 digest of its result, including errors.
+4. Preserve the exact reply. Recompute each result and verify the IDs,
+   costs, source hash and eligibility before a local preview. Report the
+   number of unrendered proposals, refusals and listening flags alongside
+   successful checks. Keep interrupted turns in the ledger. A missing
+   receipt blocks the planned comparison.
+
+| Function | What the model gets |
+| --- | --- |
+| `measure` | Up to 48 rows, sorted by time. Select lanes, absolute `from_ms` (inclusive), `to_ms` (exclusive) and a zero-based offset. Follow `next` for another page. |
+| `phrase` | The same observations with grid offsets, same-lane gaps on this page and up to 48 cross-lane differences within 35 ms. A missing neighbor may be on the next page. Proximity alone cannot identify a stroke. |
+| `try_move` | Predicted gaps and a count of geometrically feasible shared fades for selected, observed hits and fixed neighbors. A null count means insufficient room. Only a rendered check can test the signal. |
+
+Add `task.inspect` to the paired evidence format. It holds `start` and
+`frames` in samples, a lane map of `[onset ID, relative strength, grid ID]`
+rows, and `tails` rows of `[sample, short-window ID, long-window ID]`.
+The lookup table stores absolute times in milliseconds and level differences
+in dB. The owner may freeze `key.routes` with alternative sets of direct
+pairs and `key.aliases` mapping another mic's ID to a shared event. Give
+credit for a complete route, never a mixture of partial routes. A second
+move of the same hit cannot pass. The optional `note` stays available
+for human review and carries no numerical credit.
+
+For example, a model that saw a kick at 516 ms and a grid mark at 500 ms
+might return this comparison.
+
+```json
+{"finding":"late","basis":"consistent","test":"timing","reference":"click",
+ "evidence":[{"left":"k2","right":"g2","delta":16}],
+ "action":"move","moves":[{"id":"k2","ms":-16}]}
+```
+
+The owner stores `answer` as a serialized object with a `calls` array of
+`{tool, args, result}` receipts and a `reply` string. See the
+[executable example](../tools/test_decision_inspect.py). Test basic lookup,
+added instructions, extra functions and both in counterbalanced order.
+Report assigned conditions and actual tool use separately. Check for a
+case where only the requested reference changes and one where a dedicated
+mic is missing. Holding every hit is a useful baseline for the design score.
 
 The [comparison](../tools/decision_bench.py) holds a proposal on any lost
 paired outcome, overclaim, changed protected hit, event inversion, missing
