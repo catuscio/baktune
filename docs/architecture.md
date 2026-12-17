@@ -6,18 +6,22 @@ The musician works in an AI conversation. BakTune has two user-facing jobs, conn
 
 ## From a conversation to a take
 
-1. [One Tauri 2 executable](../desktop/src-tauri/src/main.rs) embeds both React and Astryx views. A direct launch opens [setup](../desktop/src-tauri/src/setup.rs) with only the setup commands. It registers a local stdio server for each selected client. An example connection has no recording-folder scope. Folder mode grants all connected clients the same song folder.
+1. [One Tauri 2 executable](../desktop/src-tauri/src/main.rs) embeds both React and Astryx views. A direct launch opens [setup](../desktop/src-tauri/src/setup.rs) with only the setup commands. It registers [a local stdio server](../scripts/agent_session.py) with the selected client and asks the Mac app to open an unsent draft. A new `--chat` process has no recording scope. Its native picker grants that process one local folder. The agent cannot provide a path. The client may reuse the process across conversations. Cancel keeps the previous selection. A change of song or disconnect revokes the previous scope. Older fixed-folder configurations retain their behavior until individually reconnected.
 2. A local agent opens the same executable in player mode. The [launcher](../scripts/agent_player.py) checks its digest and passes the active runtime and song scope. The Tauri host checks both before registering the player commands. The launcher rechecks both under the setup lock before signaling readiness. The player cannot invoke setup commands. Packaging and launch routing are separate from filesystem authorization. A local preview link and a native project keep separate decisions.
 3. The agent requests measurements, gets role confirmation and proposes ranges, moves and explanations in the musician’s language. The renderer validates proposal data and supplies the controls. No agent-generated script runs in the player. See the [proposal protocol](local-mcp.md#work-with-a-desktop-song).
 4. The musician listens with the band, may keep the original and explicitly approves each passage. The engine checks source identity, approvals and edit boundaries before publishing output. Monitoring changes stay in the player.
 
 BakTune processing, playback and approval stay on the recording Mac. A supported AI client may expose its own local session in a browser. No BakTune account, public gateway or custom OAuth provider is required. Never expose the loopback player to the network.
 
+### Following a passage
+
+A setup suggestion uses inventory IDs. The musician confirms the take and chooses whether to share the results. Analysis prioritizes listening candidates across the song. An offset is evidence for a question, never an edit instruction. The paired player watches local file metadata and reads updated ranges and proposals from this connection only. It checks the shared token before focusing a range. Playback, unfinished changes and disabled follow mode defer incoming proposals. A proposal cannot start playback, approve or export.
+
 ## One performance per project
 
-[Preview 5](free-preview.md) uses the same folder picker, role confirmation, tempo map, proposal schema, preview, decision history and delivery for drums, guitar and bass. An existing project without an instrument keeps its original drum interpretation. Legacy guitar and bass studios retain their own saved choices.
+[Preview 6](free-preview.md) uses the same folder picker, role confirmation, tempo map, proposal schema, preview, decision history and delivery for drums, guitar and bass. An existing project without an instrument keeps its original drum interpretation. Legacy guitar and bass studios retain their own saved choices.
 
-The agent uses [one operating skill](../SKILL.md) and [11 scoped tools](local-mcp.md). The player receives data, validates the proposed bars and optional source frame against the project and prepares A plus the requested movement and a half movement when distinct. Use the main guitar or bass capture for note evidence. Measure all linked channels for edit integrity. The [listening guide](../references/listening.md) describes instrument-specific checks.
+The agent uses [one operating skill](../SKILL.md) and [16 conversation tools](local-mcp.md). The player receives data, validates the proposed bars and optional source frame against the project and prepares A plus the requested movement and a half movement when distinct. Use the main guitar or bass capture for note evidence. Measure all linked channels for edit integrity. The [listening guide](../references/listening.md) describes instrument-specific checks.
 
 The desktop shares a snapshot only on request. The local binding tracks the folder connection, selected project, source identities and decision file. A different project, a changed review or a changed decision ends access to the old snapshot. Delayed stops and responses apply only to the token they observed. Returning to the same directory does not reactivate a disconnected client. Folder access and saved song notes are separate from this snapshot.
 

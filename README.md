@@ -8,11 +8,13 @@ BakTune is a local AI plugin for drum, guitar and bass timing. Tell your assista
 
 ## Quick start
 
-Use the Mac that holds your recordings. [Preview 5](docs/free-preview.md#clients) requires Apple silicon, macOS 13 or later, and Codex, Claude Desktop or Claude Code. A regular browser chat can guide setup. It has no direct connection to your files.
+[Mac download · Preview 6](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.6/BakTune-preview-arm64.zip) · Apple silicon · macOS 13+ · [First launch and supported apps](docs/free-preview.md#clients)
 
-1. [Download the Mac ZIP](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.5/BakTune-preview-arm64.zip). Unzip it and open **BakTune.app**. This preview has no Apple notarization. [See the first launch screens](docs/free-preview.md#install).
-2. Choose your AI app, then **Example song → Connect example → Continue**.
-3. Restart the AI app and ask “Open the BakTune example.”
+1. Unzip the download on your recording Mac. Open **BakTune.app**. [This preview has no Apple notarization.](docs/free-preview.md#security)
+2. Click **Start with ChatGPT** or **Start with Claude**. Review and send the draft. If the chat is empty, copy the prompt from BakTune.
+3. Pick one song’s WAV folder when prompted. Tell the assistant which part to check, for example, “Check the bass against the kick. Show me where to listen first.”
+
+You need a local tool connection in your AI app. For an example without recordings, send “Open the BakTune example” instead.
 
 [Connect your own WAV folder](docs/free-preview.md#ai) · [Compare and export](docs/free-preview.md#source) · [Update from an older preview](docs/free-preview.md#manage)
 
@@ -44,12 +46,15 @@ flowchart TD
 ```
 
 <details>
-<summary><strong>One skill and 11 recording tools</strong></summary>
+<summary><strong>One skill and 16 conversation tools</strong></summary>
 
 [The skill](SKILL.md) guides the conversation. [Session steps](references/session.md) and [listening checks](references/listening.md) load when needed. The musician decides the feel. BakTune measures differences and verifies the edit.
 
 | Task | Installed MCP tools |
 | --- | --- |
+| Check access and select or disconnect a song | `connection_status`, `choose_recordings` |
+| Suggest settings and focus a shared passage | `suggest_setup`, `inspect_passage` |
+| Read example choices | `demo_decisions` |
 | List recordings and open the player | `inventory`, `open_player` |
 | Screen a performance and read events | `screen_performance`, `performance_events` |
 | Inspect a passage and page through its events | `measure_window`, `window_events` |
@@ -57,7 +62,7 @@ flowchart TD
 | Read a shared project and propose changes | `current_project`, `propose_sections`, `suggest_song_note` |
 | Cancel a running job | `request_cancel` |
 
-The example connection exposes only `open_player` and `demo_decisions`. Temporary comparisons do not change project decisions. The assistant cannot approve or export. [Tool guide](docs/local-mcp.md)
+A new connection cannot read recordings until you pick a folder. In example mode you can open the player and check your choices. Temporary comparisons do not change project decisions. The assistant cannot approve or export. [Tool guide](docs/local-mcp.md)
 
 </details>
 
@@ -66,7 +71,7 @@ The example connection exposes only `open_player` and `demo_decisions`. Temporar
 
 | Component | Responsibility |
 | --- | --- |
-| [Tauri setup](desktop/src-tauri/src/setup.rs) · [Connection](tools/connect.py) | BakTune.app connects a local AI client to one song folder. |
+| [Tauri setup](desktop/src-tauri/src/setup.rs) · [Connection](tools/connect.py) | Register the selected AI client. Choose one song on your Mac during the conversation. |
 | [MCP server](scripts/mcp_server.py) · [Shared project](scripts/project_link.py) | Check the active folder, original files, track order and proposal token. |
 | [Tauri player](desktop/src-tauri/src/main.rs) · [Waveforms](assets/player) | Loop, switch versions, adjust the monitoring mix and metronome, approve or revisit a take. |
 | [Projects](scripts/projects.py) · [Timing](scripts/timing_map.py) | Keep references, tempo changes, analysis cache and versions. |

@@ -8,11 +8,13 @@
 
 ## 빠른 시작
 
-녹음 파일이 있는 Mac에서 시작하세요. [Preview 5](docs/free-preview.ko.md#clients)는 Apple M 시리즈 Mac, macOS 13 이상, Codex·Claude Desktop·Claude Code 중 하나가 필요합니다. 일반 웹 채팅에서는 설치 안내를 받을 수 있지만 녹음 폴더에 직접 연결할 수 없습니다.
+[Mac용 다운로드 · Preview 6](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.6/BakTune-preview-arm64.zip) · Apple M 시리즈 · macOS 13 이상 · [설치와 지원 앱](docs/free-preview.ko.md#clients)
 
-1. [Mac용 ZIP을 다운로드](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.5/BakTune-preview-arm64.zip)하고 압축을 푼 뒤 **BakTune.app**을 엽니다. Apple 공증 전인 시험판입니다. [처음 열 때 나오는 경고 화면 보기](docs/free-preview.ko.md#install)
-2. 사용할 AI 앱을 선택하고 **예제 곡 → 예제로 연결 → 계속**을 누릅니다.
-3. AI 앱을 다시 열고 “박튠 예제 곡을 열어 줘”라고 입력합니다.
+1. 녹음이 있는 Mac에서 압축을 풀고 **BakTune.app**을 엽니다. [Apple 공증 전인 시험판입니다.](docs/free-preview.ko.md#security)
+2. **ChatGPT로 시작하기** 또는 **Claude로 시작하기**를 누릅니다. 열린 대화에서 요청을 확인하고 보냅니다. 입력칸이 비어 있다면 박튠에서 복사해 붙여 넣습니다.
+3. 폴더 선택 창에서 한 곡의 WAV 폴더를 고릅니다. “베이스를 킥에 맞추고 싶어. 어디부터 들어보면 좋을까?”처럼 말하면 됩니다.
+
+AI 앱에서 로컬 도구를 쓸 수 있어야 합니다. 녹음 없이 체험하려면 첫 요청 대신 “박튠 예제 곡을 열어 줘”라고 보내세요.
 
 [내 WAV 폴더 연결하기](docs/free-preview.ko.md#ai) · [비교하고 내보내기](docs/free-preview.ko.md#source) · [이전 버전에서 업데이트](docs/free-preview.ko.md#manage)
 
@@ -44,12 +46,15 @@ flowchart TD
 ```
 
 <details>
-<summary><strong>스킬 1개와 녹음용 도구 11개</strong></summary>
+<summary><strong>스킬 1개와 대화용 도구 16개</strong></summary>
 
 [스킬](SKILL.md)이 대화 순서를 안내하고, 필요할 때 [작업 절차](references/session.md)와 [청취 기준](references/listening.md)을 읽습니다. 박튠은 차이를 측정하고 편집을 검사합니다. 어떤 느낌이 좋은지는 연주자가 결정합니다.
 
 | 할 일 | 설치되는 MCP 도구 |
 | --- | --- |
+| 연결 확인과 곡 선택·해제 | `connection_status`, `choose_recordings` |
+| 트랙 구성 제안과 구간 함께 보기 | `suggest_setup`, `inspect_passage` |
+| 예제 곡의 선택 확인 | `demo_decisions` |
 | 녹음 목록 확인과 플레이어 열기 | `inventory`, `open_player` |
 | 전체 연주 분석과 측정값 조회 | `screen_performance`, `performance_events` |
 | 선택 구간 정밀 분석과 측정값 조회 | `measure_window`, `window_events` |
@@ -57,7 +62,7 @@ flowchart TD
 | 공유한 프로젝트 확인과 편집·곡 메모 제안 | `current_project`, `propose_sections`, `suggest_song_note` |
 | 진행 중인 작업 취소 | `request_cancel` |
 
-예제에 연결하면 `open_player`와 `demo_decisions`만 보입니다. 임시 비교본은 프로젝트의 선택 기록을 바꾸지 않습니다. 승인과 내보내기는 연주자만 할 수 있습니다. [도구 안내](docs/advanced.ko.md)
+곡을 고르기 전에는 녹음에 접근할 수 없습니다. 예제 곡에서는 플레이어를 열고 선택을 확인할 수 있습니다. 임시 비교본은 프로젝트의 선택 기록을 바꾸지 않습니다. 승인과 내보내기는 연주자만 할 수 있습니다. [도구 안내](docs/advanced.ko.md)
 
 </details>
 
@@ -66,7 +71,7 @@ flowchart TD
 
 | 구성 요소 | 역할 |
 | --- | --- |
-| [Tauri 설정](desktop/src-tauri/src/setup.rs) · [연결](tools/connect.py) | BakTune.app에서 로컬 AI 앱과 한 곡의 폴더를 연결합니다. |
+| [Tauri 설정](desktop/src-tauri/src/setup.rs) · [연결](tools/connect.py) | 선택한 AI 앱을 연결합니다. 대화 중에 Mac에서 한 곡의 폴더를 고릅니다. |
 | [MCP 서버](scripts/mcp_server.py) · [프로젝트 공유](scripts/project_link.py) | 연결한 폴더, 원본 파일, 트랙 순서와 제안 대상 버전을 확인합니다. |
 | [Tauri 플레이어](desktop/src-tauri/src/main.rs) · [파형](assets/player) | 반복 재생, 버전 전환, 모니터 믹스와 메트로놈 조절, 승인과 다시 듣기를 담당합니다. |
 | [프로젝트](scripts/projects.py) · [박자](scripts/timing_map.py) | 기준 악기, 템포 변화, 분석 캐시와 버전 기록을 관리합니다. |

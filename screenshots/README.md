@@ -1,17 +1,18 @@
-# BakTune · Preview 3
+# BakTune · Preview 6
 
-[Mac 설치](../docs/free-preview.ko.md) · [Install on Mac](../docs/free-preview.md) · [Preview 2 archive](https://github.com/catuscio/baktune/tree/v0.1.0-preview.2/screenshots)
+[Mac 설치](../docs/free-preview.ko.md) · [Install on Mac](../docs/free-preview.md) · [Earlier screenshots](https://github.com/catuscio/baktune/tree/v0.1.0-preview.5/screenshots)
 
-## AI 연결 · Connect your AI
+These Mac captures use generated recordings. The setup probe simulates the assistant handoff. [Verification](../docs/verification.md)
 
-[한국어](preview3-connect.ko.png) · [English](preview3-connect.en.png)
+| 화면 / Screen | 한국어 | English |
+| --- | --- | --- |
+| 시작 / Start | [요청과 앱 선택](preview6/home-ko.png) | [Prompt and apps](preview6/home-en.png) |
+| 확인 / Review | [트랙과 공유 설정](preview6/consent-ko.png) | [Tracks and sharing](preview6/consent-en.png) |
+| 분석 / Analysis | [함께 보는 구간](preview6/passage-ko.png) | [Shared passage](preview6/passage-en.png) |
+| 비교 / Comparison | [이동량과 검사 결과](preview6/checks-ko.png) | [Moves and checks](preview6/checks-en.png) |
 
-![Choose your Mac app on the left and a song on the right](preview3-connect.ko.png)
+![박튠 시작 화면](preview6/home-ko.png)
 
-## 비교 플레이어 · Listen and choose
+[드럼 / Drums](preview6/checks-ko.png) · [기타 / Guitar](preview6/guitar-en.png) · [베이스 / Bass](preview6/bass-ko.png)
 
-[예제 듣기](../docs/free-preview.ko.md#demo) · [Play the example](../docs/free-preview.md#demo)
-
-[한국어](hero-ko.jpg) · [English](hero-en.jpg)
-
-![Compare the original with a 13 ms shift in Paper Lanterns](hero-en.jpg)
+![A comparison with measured timing and join checks](preview6/checks-en.png)

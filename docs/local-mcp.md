@@ -1,15 +1,18 @@
 # BakTune agent plugin
 
-[Install Preview 5](free-preview.md) · [Compare and export](free-preview.md#source) · [한국어 편집 안내](advanced.ko.md)
+[Install Preview 6](free-preview.md) · [Compare and export](free-preview.md#source) · [한국어 편집 안내](advanced.ko.md)
 
-Start in the musician’s local AI conversation. Ask BakTune to list the recordings and open the player. The musician chooses the performance, listens, approves and exports. They never have to copy JSON.
+Start in the musician’s local AI conversation. Check `connection_status`. Ask the Mac to open its picker through `choose_recordings()`. Never ask for a path or JSON. An app may reuse the same MCP process across chats. Use the connected folder only for a follow-up on the same song. Stop on cancellation. Ask only for the missing instrument, roles, take grouping, common start, tempo and reference.
 
-**Which build is connected?** Check the advertised tools. If the recording connection still lists `screen_drums` instead of `screen_performance`, [update the plugin](free-preview.md#manage) and restart the client. The [Preview 4 guide](https://github.com/catuscio/baktune/blob/v0.1.0-preview.4/docs/free-preview.md) covers the previous controls.
+The installed `--chat` connection advertises **16 tools** even when a client caches the list. Before selection only status and selection are available. The example allows `open_player` and `demo_decisions` alongside those two controls. A folder enables the other recording tools. Older fixed-folder installs offer 11 tools and fixed examples offer two. [Reconnect each client](free-preview.md#clients) to migrate.
 
-The installed recording connection exposes **11 tools**. The example exposes only `open_player` and read-only `demo_decisions`. All paired clients share one selected folder or example. Changing that selection expires older connections. Restart the clients after a change. See [client setup](free-preview.md#clients) for Codex, Claude Code, Claude Desktop and browser access.
-
-| Recording tool | Purpose |
+| Tool | Purpose |
 | --- | --- |
+| `connection_status` | Return `unselected`, `folder` or `example` without opening a file. |
+| `choose_recordings` | Use the Mac picker by default. A successful choice includes a compact inventory with role hints. Cancel keeps the previous scope. Use `source="example"` or `source="disconnect"` on request. |
+| `demo_decisions` | Read choices for the synthetic example. |
+| `suggest_setup` | Propose instrument, ordered recording IDs, BPM and optional reference, role corrections by ID and playing style. Requires confirmation in the player. |
+| `inspect_passage` | Use the shared token and first and last bars to measure and highlight up to 20 seconds without starting playback. |
 | `inventory` | List WAVs or recheck selected file IDs. |
 | `open_player` | Open the paired Mac player for the selected folder. |
 | `current_project` | Read the last shared snapshot, choices, measurements and active task. |
@@ -26,9 +29,9 @@ The optional `workflow` prompt returns the shared rules and listening checks. Pa
 
 ## Small, precise requests
 
-1. Call `inventory(compact=true)`. Rows contain `[@ID, relative filename, format index]`. Formats contain `[Hz, frames, channels, encoding]`. A null index means unreadable. Recheck chosen IDs with `inventory(check=[...])`. An ID depends on the path and file metadata. Refresh after a change.
-2. Call `open_player`. Confirm instrument, roles, common start, tempo and one timing reference. Link only simultaneous captures of one take. Keep a separately played double independent. The musician chooses **Save project → Proposals → Analyze and share**.
-3. Read `current_project`. Reuse its evidence first. For one question, call `measure_window` with `first` and `last`, then `window_events(id,offset)` if needed. For several passages, call `screen_performance` once and read `performance_events(id,first,last)`.
+1. Start with the picker’s first page. Continue with `inventory(compact=true,offset=next)`. Rows contain `[@ID, relative filename, format index]`. Formats contain `[Hz, frames, channels, encoding]`. A null index means unreadable. Recheck chosen IDs with `inventory(check=[...])`. An ID depends on the path and file metadata. Refresh after a change.
+2. Call `suggest_setup` with confirmed IDs, then `open_player`. Link only simultaneous captures of one take. Keep each separately played double independent. The musician reviews the settings, chooses whether to share results and clicks **Save and analyze**.
+3. Read `current_project` once shared. Use its whole-song `analysis` to suggest a few passages. Call `inspect_passage(token,first,last)` to inspect one together. For one question, call `measure_window` with `first` and `last`, then `window_events(id,offset)` if needed. For several passages, call `screen_performance` once and read `performance_events(id,first,last)`.
 4. Use [the project handoff](#work-with-a-desktop-song) for changes the musician wants to keep. Use `preview_performance` only for a requested temporary comparison. Its choices stay separate from project approvals.
 
 ### Measurement inputs
@@ -68,13 +71,13 @@ For `preview_performance` use the passage inputs plus `bar`, `beat`, signed `ms`
 
 ## Work with a desktop song
 
-Use **Proposals → Analyze and share** or **Share snapshot**. The player checks the connected folder, project ID, revision, instrument and ordered targets before sharing. The snapshot contains song and track names, roles, timing data and choices. Read `current_project` each time. Switching folders or projects, replacing sources, preparing a new version or changing a choice invalidates that snapshot. Use **Share snapshot** or **Analyze and share** again. A delayed proposal or stop cannot affect a newer share. **Stop sharing** revokes the snapshot exchange. Disconnect in BakTune settings to revoke recording-folder access.
+Share when saving the setup or use **Proposals → Analyze and share** or **Share snapshot**. The player checks the connected folder, project ID, revision, instrument and ordered targets before sharing. The snapshot contains song and track names, roles, timing data and choices. Read `current_project` each time. Switching folders or projects, replacing sources, preparing a new version or changing a choice invalidates that snapshot. Use **Share snapshot** or **Analyze and share** again. A delayed proposal or stop cannot affect a newer share. **Stop sharing** revokes the snapshot exchange. Call `choose_recordings(source="disconnect")` on request to release a chat connection’s folder.
 
 Send `propose_sections` with the current `token`, `language` and 1–100 ordered, non-overlapping sections. Each needs integer `first`, `last` and `bar`, a one-based `beat` and a finite nonzero `ms`. Negative moves earlier. Keep each passage within 20 seconds including lead-in and leave room for both fades.
 
 Add `sample` only to identify a measured note at that bar and beat. For example, in 4/4 at 120 BPM and 48 kHz with no count-in, bar 1 beat 4 lands at frame 72,000. A detected attack 4 ms late is frame 72,192. The player checks the sample against the shared grid. Omit it to target the grid position.
 
-Choose **Check for proposals → Compare → Prepare takes**. A preserves the original. B applies the requested shift. C applies half when it rounds to a distinct nonzero move. Read `quality` per choice and listen through both joins.
+With **Follow assistant** enabled, the player can prepare new takes when idle. If deferred, stop playback and choose **Review proposal**. The manual **Check for proposals → Compare → Prepare takes** route remains available. A preserves the original. B applies the requested shift. C applies half when it rounds to a distinct nonzero move. Read `quality` per choice and listen through both joins.
 
 | Status | Meaning |
 | --- | --- |
@@ -112,8 +115,8 @@ Omit `locale` for `preview_performance` to inherit the shared folder’s prefere
 
 Quit all connected clients and open the new BakTune app.
 
-- **Update to this version** keeps the selected folder and client settings. Reconnect if the song moved. Setup preserves modified or separately installed skills, including older copies without installation receipts. Check the new version before emptying the Trash.
-- **Disconnect and uninstall** removes managed client entries, skills, launch files and recognized runtimes. The uninstaller needs its managed Python installation. Customized entries can require manual removal. Move the app itself to the Trash when finished.
+- **Update to this version** preserves client settings and any legacy fixed folder. Use the start screen or Terminal connections to migrate each client to `--chat`. Setup preserves modified or separately installed skills, including older copies without installation receipts. Check the new version before emptying the Trash.
+- **Settings → Review removal** lets you remove managed client entries, skills, launch files and recognized runtimes. The uninstaller needs its managed Python installation. Customized entries can require manual removal. Move the app itself to the Trash when finished.
 - Recordings, saved reviews, browser decisions, configuration backups and shared Python and uv caches may remain. Backups in `~/Library/Application Support/BakTune/Backups` may contain credentials.
 
 ## Developers

@@ -2,6 +2,29 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Preview 6 on Mac
+
+December 18, 2026 · Apple silicon, macOS 27.2.1 · Tauri 2.13.1 · application through `4cccf27`. All client fixtures used temporary profiles and generated audio. [Mac instructions](free-preview.md) · [한국어 설치](free-preview.ko.md) · [Native captures](../screenshots/README.md)
+
+| Check | Result |
+| --- | --- |
+| First launch | Korean and English, both themes, missing apps, copy fallback, keyboard navigation and settings passed the WebKit probes. Verified each installed bundle ID and URL scheme. The probe simulated the external app launch, clipboard and native selection. |
+| Live review | Four runs covered drums in both languages, guitar in English and bass in Korean. The local MCP handler and native player exchanged setup, consent, analysis, passage and proposal data. Checked the inspected waveform, a deferred proposal during playback, automatic follow when idle, B and C moves and zero automatic approvals. Reviewed 54 captures. |
+| Delivery | All three instruments produced approved ZIPs. Session choices survived restart. The upgrade fixture recovered older decisions and reproduced four WAVs byte for byte. |
+| Packaging | A Mac build rejected an unpaired launch and recovered from an offline setup failure. The install test checked per-client registration, unselected access denial, example launch through stdio, disconnection, runtime reuse and replacement, migration of one of three prior profiles, update and removal. The existing song and review survived. |
+| Installed clients | Claude Code reported a connected stdio server for both modes. The Codex app server ran local tools for three instruments, then selected the example and disconnected after migration. No model turn or account credentials were used. |
+| Regression | 74 tool tests, 256 script tests and 23 player tests. The isolated format run covered the three optional player cases. Rust passed 15 tests in each of the release and probe builds. Ruff, ty, Clippy and formatting passed. |
+| [TLA+](../formal/README.md) | All 13 bounded models passed. All 76 negative controls produced the expected counterexamples. Conversation explored 124 distinct states and exercised seven controls. |
+
+The same five-minute, 16-channel synthetic project ran once per build on this Mac. This is a local timing check. It does not measure musical preferences or model accuracy.
+
+| Build | First analysis | Cached | 100 two-second edits | Peak worker RSS |
+| --- | ---: | ---: | ---: | ---: |
+| Preview 5 | 4.238 s | 2.9 ms | 10.099 s | 225.2 MiB |
+| Preview 6 | 4.251 s | 2.9 ms | 10.108 s | 226.5 MiB |
+
+The packaged app has an ad hoc signature and no Apple notarization. Account-specific prompt insertion and tool availability in ChatGPT and Claude Desktop, manual system dialogs, browser sessions, Windows and independent musician testing remain unverified in this run. See the documented link formats for [ChatGPT](https://learn.chatgpt.com/docs/app/commands#deep-links) and [Claude](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link).
+
 ## Preview 5 on Mac
 
 December 18, 2026. Apple silicon, macOS 27.2.1, app code at `6c8a407`.
