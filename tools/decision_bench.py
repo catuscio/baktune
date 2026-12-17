@@ -76,6 +76,8 @@ def describe(values):
                 "finding",
                 "calibrated",
                 "supported",
+                "submitted",
+                "evidence_errors",
                 "test",
                 "reference",
             )
@@ -174,7 +176,8 @@ def compare(plan, results):
         "contrasts": sum(len(c["key"]["contrasts"]) for c in plan["cases"].values())
         * plan["replicates"],
         "landmarks": sum(
-            len(c["key"]["history_ms"] or []) for c in plan["cases"].values()
+            sum(x is not None for x in c["key"]["history_ms"] or [])
+            for c in plan["cases"].values()
         )
         * plan["replicates"],
         "summary": {

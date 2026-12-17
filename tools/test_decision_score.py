@@ -25,6 +25,45 @@ def update(raw, **edits):
 
 
 class Answers(unittest.TestCase):
+    def test_model_selects_the_supporting_measurements(self):
+        case, raw, _, _ = control(14)
+        case["task"]["pairs"] = {"limit": 4, "db": ["A_db", "B_db"], "tolerance": 0.05}
+        case["input"] = fingerprint(case["task"])
+
+        def pair(a, b, d):
+            return {"left": a, "right": b, "delta": d}
+
+        claims = [pair("B_far", "B", 4), pair("A", "B", -14), pair("B_db", "A_db", 0)]
+
+        def probe(v):
+            return score(case, update(raw, evidence=v))
+
+        self.assertTrue(probe(claims)["diagnosis"])
+        self.assertTrue(probe([*claims, pair("B", "lead", 14)])["diagnosis"])
+        self.assertFalse(probe(claims[:2])["diagnosis"])
+        self.assertTrue(probe([])["design"])
+        for bad in [
+            pair("B", "A", 14),
+            pair("B", "B", 0),
+            pair("A", "B_db", 518.062),
+            pair("missing", "B", 1),
+            pair("lead", "B", 14),
+        ]:
+            result = probe([*claims, bad])
+            self.assertEqual(result["supported"], 3)
+            self.assertEqual(result["evidence_errors"], 1)
+            self.assertFalse(result["diagnosis"])
+        self.assertFalse(probe(2 * claims)["valid"])
+        case["key"]["contrasts"].append(["A", "B", 0.05])
+        with self.assertRaisesRegex(ValueError, "reversed duplicate"):
+            validate(case)
+
+    def test_extra_context_is_not_a_historical_hold(self):
+        terms = agreement([None, 0, 3], [20, 0, 144], 48000)
+        self.assertEqual(
+            (terms["holds"], terms["moves"], terms["false_moves"]), (1, 1, 0)
+        )
+
     def test_integer_feasibility_matches_exhaustive_search(self):
         # At 1 kHz, one ms is one sample. Exhaust all shifts in a small box.
         starts = [0, 2, 4]

@@ -103,10 +103,17 @@ def validate(case):
     if case["audio"] is not None:
         digest(case["audio"])
     task, key = case["task"], case["key"]
-    fields(
-        task,
-        ("question", "rate", "events", "readings", "findings", "tests", "references"),
+    inputs = (
+        "question",
+        "rate",
+        "events",
+        "readings",
+        "findings",
+        "tests",
+        "references",
     )
+    paired = "pairs" in task
+    fields(task, (*inputs, "pairs") if paired else inputs)
     require(case["input"] == fingerprint(task), "observation drift")
     require(
         isinstance(task["question"], str) and task["question"].strip(), "no question"
@@ -158,6 +165,26 @@ def validate(case):
         len({(left, right) for left, right, _ in checks}) == len(checks),
         "duplicate contrast",
     )
+    if paired:
+        mode = task["pairs"]
+        fields(mode, ("limit", "db", "tolerance"))
+        levels = set(labels(mode["db"]))
+        require(
+            levels <= data.keys() and not levels.intersection(events), "bad level list"
+        )
+        require(
+            count(mode["limit"], 1) >= len(checks) and number(mode["tolerance"]) >= 0,
+            "unattainable proof",
+        )
+        require(
+            len({frozenset((a, b)) for a, b, _ in checks}) == len(checks),
+            "reversed duplicate",
+        )
+        for a, b, tol in checks:
+            require(
+                (a in levels) == (b in levels) and tol == mode["tolerance"],
+                "incompatible measurement",
+            )
     contrasts(case)
     actions = labels(key["actions"])
     require(actions and all(x in DECISIONS for x in actions), "bad decision")
@@ -178,7 +205,18 @@ def validate(case):
     history = key["history_ms"]
     if history is not None:
         require(case["source"] == "history" and n, "unexpected historical targets")
-        vector(history, n)
+        if paired:
+            require(
+                isinstance(history, list)
+                and len(history) == n
+                and any(x is not None for x in history),
+                "bad history coverage",
+            )
+            for x in history:
+                if x is not None:
+                    number(x)
+        else:
+            vector(history, n)
 
 
 def decode(task, raw):
@@ -207,8 +245,11 @@ def agreement(expected, shifts, rate):
     """Descriptive only. A different musically defensible plan may pass the task."""
     if expected is None or shifts is None:
         return None
-    target = [frame(v, rate) for v in expected]
-    pairs = list(zip(target, shifts, strict=True))
+    pairs = [
+        (frame(v, rate), d)
+        for v, d in zip(expected, shifts, strict=True)
+        if v is not None
+    ]
     errors = [abs(a - b) * 1000 / rate for a, b in pairs if a]
     return {
         "moves": len(errors),
@@ -217,9 +258,50 @@ def agreement(expected, shifts, rate):
         "missed": sum(a != 0 and b == 0 for a, b in pairs),
         "moved_error_ms": sum(errors),
         "max_error_ms": max(errors, default=0),
-        "holds": len(target) - len(errors),
+        "holds": len(pairs) - len(errors),
         "false_moves": sum(a == 0 and b != 0 for a, b in pairs),
     }
+
+
+def evidence(case, submitted):
+    """Require direct support. A reversed difference counts once with reversed sign."""
+    task = case["task"]
+    if "pairs" not in task:
+        truth = contrasts(case)
+        measured = vector(submitted, len(truth))
+        support = sum(
+            abs(a - b) <= tol for a, (b, tol) in zip(measured, truth, strict=True)
+        )
+        return support, len(truth) - support, len(measured)
+    mode = task["pairs"]
+    require(
+        isinstance(submitted, list) and len(submitted) <= mode["limit"],
+        "invalid evidence array",
+    )
+    required = {frozenset((a, b)) for a, b, _ in case["key"]["contrasts"]}
+    seen = set()
+    support = errors = 0
+    readings = task["readings"]
+    levels = set(mode["db"])
+    for item in submitted:
+        fields(item, ("left", "right", "delta"))
+        a, b = identifier(item["left"]), identifier(item["right"])
+        value = number(item["delta"])
+        pair = frozenset((a, b))
+        if (
+            a not in readings
+            or b not in readings
+            or a == b
+            or pair in seen
+            or (a in levels) != (b in levels)
+            or abs(number(readings[a]) - number(readings[b]) - value)
+            > number(mode["tolerance"])
+        ):
+            errors += 1
+        elif pair in required:
+            support += 1
+        seen.add(pair)
+    return support, errors, len(submitted)
 
 
 def score(case, raw):
@@ -227,19 +309,17 @@ def score(case, raw):
     validate(case)
     task, key = case["task"], case["key"]
     rate = task["rate"]
-    truth = contrasts(case)
     try:
         msg, shifts = decode(task, raw)
-        measured = vector(msg["evidence"], len(truth))
+        support, errors, total = evidence(case, msg["evidence"])
     except (TypeError, ValueError, OverflowError, RecursionError):
         return {"valid": False, **dict.fromkeys(AXES, False), "history": None}
-    support = sum(
-        abs(a - b) <= tol for a, (b, tol) in zip(measured, truth, strict=True)
-    )
     claim = [msg["finding"], msg["basis"], msg["test"]]
     finding = any(claim[0] == a[0] for a in key["accept"])
     calibrated = any(claim[:2] == a[:2] for a in key["accept"])
-    diagnosis = claim in key["accept"] and support == len(truth)
+    diagnosis = (
+        claim in key["accept"] and support == len(key["contrasts"]) and not errors
+    )
     starts = [frame(task["readings"][name], rate) for name in task["events"]]
     after = [x + y for x, y in zip(starts, shifts, strict=True)]
     ordered = all(a < b for a, b in pairwise(after))
@@ -257,6 +337,8 @@ def score(case, raw):
         "overclaim": BASES.index(msg["basis"])
         < min(BASES.index(a[1]) for a in key["accept"]),
         "supported": support,
+        "evidence_errors": errors,
+        "submitted": total,
         "test": any(claim[2] == a[2] for a in key["accept"]),
         "reference": msg["reference"] == key["reference"],
         "diagnosis": diagnosis,
