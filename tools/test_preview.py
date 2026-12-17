@@ -11,7 +11,7 @@ class Preview(unittest.TestCase):
         with ZipFile(io.BytesIO(), "w") as package:
             package.writestr("BakTune/BakTune.app/Contents/MacOS/BakTune", b"")
             package.writestr(
-                "BakTune/BakTune.app/Contents/Resources/UI/connect.js", b""
+                "BakTune/BakTune.app/Contents/Resources/source/scripts/demo.py", b""
             )
             check_entries(package)
 
@@ -33,6 +33,13 @@ class Preview(unittest.TestCase):
             "../outside",
             "/outside",
             "link",
+            "MacOS/Player",
+            "Resources/UI/connect.js",
+            "Resources/notes.txt",
+            "Resources/source/trace.jsonl",
+            "Resources/source/state.sqlite3",
+            "Resources/source/snapshot.json",
+            "Resources/source/mix.wav",
         ]:
             with self.subTest(path=path), ZipFile(io.BytesIO(), "w") as package:
                 item = ZipInfo("BakTune/BakTune.app/Contents/" + path)

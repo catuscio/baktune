@@ -27,11 +27,6 @@ type Reply = {
 declare global {
   interface Window {
     bakLanguage?: "en" | "ko";
-    webkit: {
-      messageHandlers: {
-        setup: { postMessage: (body: object) => Promise<Reply> };
-      };
-    };
   }
 }
 const agents = {
@@ -45,7 +40,7 @@ const send = (
   en = false,
   prompt = "",
 ) =>
-  window.webkit.messageHandlers.setup.postMessage({
+  window.__TAURI__.core.invoke<Reply>("setup_request", {
     action,
     clients,
     en,

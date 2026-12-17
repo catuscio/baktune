@@ -24,17 +24,20 @@ def register_player(server: "FastMCP", home: Path, root: Path | None = None):
     if not receipt.is_file() or runtime.parent != home:
         return
 
-    @server.tool()
-    def open_player() -> dict[str, Any]:
-        """Open the paired Mac player for this agent's recording folder or demo. Does not edit or approve."""
+    def check_pairing() -> None:
         if (home / "active").read_text() != str(runtime) or (
             home / "folder.txt"
         ).read_text() != (str(root) if root else ""):
             raise ValueError("Connection changed. Restart your agent.")
+
+    @server.tool()
+    def open_player() -> dict[str, Any]:
+        """Open the paired Mac player for this agent's recording folder or demo. Does not edit or approve."""
+        check_pairing()
         info = json.loads(receipt.read_bytes())
         player = Path(info["player"])
         if (
-            player.parts[-3:] != ("Contents", "MacOS", "Player")
+            player.parts[-3:] != ("Contents", "MacOS", "BakTune")
             or player.resolve() != player
             or not player.is_file()
             or digest(player) != info["sha256"]
@@ -49,10 +52,12 @@ def register_player(server: "FastMCP", home: Path, root: Path | None = None):
             if k in os.environ
         }
         env.update(
-            PATH="/usr/bin:/bin", BAKTUNE_AGENT_SCOPE=str(root) if root else "demo"
+            PATH="/usr/bin:/bin",
+            BAKTUNE_AGENT_SCOPE=str(root) if root else "demo",
+            BAKTUNE_AGENT_RUNTIME=str(runtime),
         )
         process = subprocess.Popen(
-            [str(player)],
+            [str(player), "--player"],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -76,7 +81,17 @@ def register_player(server: "FastMCP", home: Path, root: Path | None = None):
             raise RuntimeError(
                 "Player did not confirm readiness. Check the selected folder for WAV files and the plugin installation."
             )
-        with tempfile.NamedTemporaryFile(dir=home, delete=False) as signal:
-            signal.write(os.fsencode(runtime))
-        Path(signal.name).replace(home / "player-ready")
+        # A reconnect can complete while the player starts, even to the same folder.
+        # Publish readiness only under the lock used by tools/connect.py.
+        if os.name == "posix":
+            import fcntl
+
+            with os.fdopen(
+                os.open(home / ".setup.lock", os.O_RDONLY | os.O_NOFOLLOW)
+            ) as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                check_pairing()
+                with tempfile.NamedTemporaryFile(dir=home, delete=False) as signal:
+                    signal.write(os.fsencode(runtime))
+                Path(signal.name).replace(home / "player-ready")
         return {"opened": True, "mode": "folder" if root else "demo"}

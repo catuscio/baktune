@@ -1,0 +1,447 @@
+//! Direct launches manage the plugin. Only a paired agent opens the listening UI.
+use crate::{setup_job as job, setup_menu as menu};
+use job::{Job, Song};
+use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult};
+use serde_json::{Value, json};
+use std::{
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
+    sync::{Arc, Mutex},
+};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+#[derive(Debug, PartialEq)]
+pub enum Launch {
+    Setup,
+    Player,
+}
+
+#[cfg(any(test, not(feature = "probe")))]
+fn route(
+    player: bool,
+    scope: Option<&str>,
+    paired: Option<&Path>,
+    home: &Path,
+) -> Result<Launch, &'static str> {
+    if !player && scope.is_none() && paired.is_none() {
+        return Ok(Launch::Setup);
+    }
+    if player
+        && let Some(scope) = scope
+        && let Some(active) = job::marker(home, "active")
+    {
+        let root = home.join("Library/Application Support/BakTune");
+        let runtime = Path::new(&active);
+        let folder = root.join("folder.txt");
+        if Some(runtime) == paired
+            && runtime.parent() == Some(&root)
+            && runtime
+                .file_name()
+                .is_some_and(|n| n.as_encoded_bytes().starts_with(b"runtime."))
+            && runtime.symlink_metadata().is_ok_and(|m| m.is_dir())
+            && (scope == "demo" || Path::new(scope).is_absolute())
+            && folder
+                .symlink_metadata()
+                .is_ok_and(|m| m.is_file() && m.len() <= 16384)
+            && std::fs::read_to_string(folder)
+                .is_ok_and(|selected| selected == if scope == "demo" { "" } else { scope })
+        {
+            return Ok(Launch::Player);
+        }
+    }
+    Err("Ask your connected agent to open BakTune.")
+}
+
+pub fn launch() -> Result<Launch, &'static str> {
+    #[cfg(feature = "probe")]
+    {
+        let _ = crate::probe_home();
+        Ok(if std::env::args_os().any(|a| a == "--setup-probe") {
+            Launch::Setup
+        } else {
+            Launch::Player
+        })
+    }
+    #[cfg(not(feature = "probe"))]
+    {
+        if std::env::args_os().any(|a| a == "--setup-probe" || a == "--probe-only") {
+            return Err("This build has no test controls.");
+        }
+        route(
+            std::env::args_os().any(|a| a == "--player"),
+            crate::agent_scope().as_deref(),
+            std::env::var_os("BAKTUNE_AGENT_RUNTIME")
+                .as_deref()
+                .map(Path::new),
+            &std::env::home_dir().ok_or("Missing home directory")?,
+        )
+    }
+}
+
+#[derive(Default)]
+struct Session {
+    job: Option<Arc<Job>>,
+    activated: Option<String>,
+}
+type Shared = Mutex<Session>;
+
+pub fn busy(app: &AppHandle) -> bool {
+    app.state::<Shared>()
+        .lock()
+        .map(|s| s.job.is_some())
+        .unwrap_or(true)
+}
+
+fn confirmed(action: &str, song: Option<&Song>, en: bool) -> bool {
+    let t = |ko, english| if en { english } else { ko };
+    let (title, detail) = match (action, song) {
+        ("folder", Some(song)) => (
+            t(
+                "이 폴더를 모든 박튠 연결에 사용할까요?",
+                "Use this folder for all BakTune connections?",
+            ),
+            format!(
+                "{}\n{}\n\n{}",
+                song.path.display(),
+                if en {
+                    format!("WAV files including subfolders · {}", song.count)
+                } else {
+                    format!("하위 폴더 포함 WAV {}개", song.count)
+                },
+                t(
+                    "녹음은 Mac에 남아요. 파일명과 분석 결과는 AI 서비스로 전송될 수 있어요.",
+                    "Audio stays on this Mac. Filenames and measurements may reach your AI provider."
+                )
+            ),
+        ),
+        ("demo", None) => (
+            t(
+                "모든 박튠 연결을 예제 전용으로 변경할까요?",
+                "Switch all BakTune connections to the example only?",
+            ),
+            String::new(),
+        ),
+        ("remove", None) => (
+            t(
+                "모든 박튠 연결과 설치 파일을 제거할까요?",
+                "Disconnect all clients and uninstall BakTune?",
+            ),
+            t(
+                "녹음, 비교본, 설정 백업과 수정한 스킬은 남아요.",
+                "Recordings, comparisons, settings backups and modified skills are kept.",
+            )
+            .into(),
+        ),
+        ("update", None) => (
+            t(
+                "플러그인을 이 버전으로 업데이트할까요?",
+                "Update the plugin to this version?",
+            ),
+            t(
+                "현재 녹음 폴더와 AI 설정을 유지해요.",
+                "Your recording folder and client settings are kept.",
+            )
+            .into(),
+        ),
+        _ => return false,
+    };
+    let submit = if action == "remove" {
+        t("제거", "Remove")
+    } else {
+        t("계속", "Continue")
+    };
+    // Keep Cancel first, including for Return on the removal alert.
+    MessageDialog::new()
+        .set_title(title)
+        .set_description(detail)
+        .set_buttons(MessageButtons::OkCancelCustom(
+            t("취소", "Cancel").into(),
+            submit.into(),
+        ))
+        .show()
+        == MessageDialogResult::Custom(submit.into())
+}
+
+fn copy_prompt(text: &str) -> bool {
+    if text.is_empty() || text.chars().count() > 300 || text.chars().any(char::is_control) {
+        return false;
+    }
+    if cfg!(feature = "probe") {
+        // A UI smoke test must never replace the musician's clipboard.
+        return text.contains("BakTune") || text.contains("박튠");
+    }
+    let Ok(mut child) = Command::new("/usr/bin/pbcopy")
+        .env_clear()
+        .env("LANG", "en_US.UTF-8")
+        .stdin(Stdio::piped())
+        .spawn()
+    else {
+        return false;
+    };
+    let written = child
+        .stdin
+        .take()
+        .is_some_and(|mut input| input.write_all(text.as_bytes()).is_ok());
+    child.wait().is_ok_and(|s| s.success()) && written
+}
+
+#[cfg(feature = "probe")]
+fn fixture(action: &str, home: &Path, task: &Job) -> Value {
+    if action == "demo" {
+        return json!({"status":"done"});
+    }
+    assert_eq!(action, "folder");
+    let folder = home.join("Paper Lanterns");
+    let first = std::fs::create_dir(&folder).is_ok();
+    if !first {
+        let stems = folder.join("stems");
+        std::fs::create_dir_all(&stems).unwrap();
+        for name in ["Drums.wav", "Guitar.WAV", "Bass.Wav"] {
+            std::fs::write(stems.join(name), [1]).unwrap();
+        }
+    }
+    match job::inspect(&folder, home, task) {
+        Ok(s) => {
+            json!({"status":"done","count":s.count,"song":"Paper Lanterns","analysisOnly":true})
+        }
+        Err(issue) => json!({"status":"failed","issue":issue,"song":"Empty song"}),
+    }
+}
+
+fn execute(
+    home: &Path,
+    resources: &Path,
+    action: &str,
+    clients: &[String],
+    en: bool,
+    task: &Job,
+) -> Value {
+    #[cfg(feature = "probe")]
+    if home == crate::probe_home() {
+        return fixture(action, home, task);
+    }
+    let song = if action == "folder" {
+        let title = if en {
+            "Choose the folder containing one song’s WAV files."
+        } else {
+            "한 곡의 WAV 파일을 모아 둔 폴더를 선택하세요."
+        };
+        let Some(path) = FileDialog::new().set_title(title).pick_folder() else {
+            return json!({});
+        };
+        match job::inspect(&path, home, task) {
+            Ok(song) => Some(song),
+            Err("stopped") => return json!({"status":"stopped"}),
+            Err(issue) => {
+                return json!({"status":"failed","issue":issue,"song":path.file_name().and_then(|n| n.to_str())});
+            }
+        }
+    } else {
+        None
+    };
+    if task.stopped() {
+        return json!({"status":"stopped"});
+    }
+    if !confirmed(action, song.as_ref(), en) {
+        return json!({});
+    }
+    job::install(resources, home, action, clients, song.as_ref(), task)
+}
+
+#[tauri::command]
+async fn setup_request(
+    window: WebviewWindow,
+    action: String,
+    clients: Vec<String>,
+    en: bool,
+    prompt: String,
+) -> Result<Value, &'static str> {
+    if window.label() != "setup" || !window.url().is_ok_and(|u| local_setup(&u)) {
+        return Err("Invalid setup window");
+    }
+    let app = window.app_handle();
+    #[cfg(feature = "probe")]
+    let home = crate::probe_home();
+    #[cfg(not(feature = "probe"))]
+    let home = std::env::home_dir().ok_or("Missing home directory")?;
+    let state = app.state::<Shared>();
+    let session = || state.lock().map_err(|_| "Setup unavailable");
+    match action.as_str() {
+        "language" => {
+            if !cfg!(feature = "probe") {
+                menu::set_language(app, en);
+            }
+            return Ok(json!({}));
+        }
+        "detect" => {
+            return Ok(
+                json!({"detected":if cfg!(feature="probe") {vec![]} else {job::detect(&home)}}),
+            );
+        }
+        "copy" => return Ok(json!({"copied":copy_prompt(&prompt)})),
+        "status" => {
+            let active = session()?.activated.clone();
+            return Ok(
+                json!({"verified": active.is_some() && active == job::marker(&home,"active") && active == job::marker(&home,"player-ready")}),
+            );
+        }
+        "stop" => {
+            if let Some(task) = &session()?.job {
+                task.stop();
+            }
+            return Ok(json!({}));
+        }
+        _ if !job::valid(&action, &clients) => return Err("Invalid setup request"),
+        _ => {}
+    }
+    let resources = app
+        .path()
+        .resource_dir()
+        .map_err(|_| "Missing app resources")?;
+    let task = Arc::new(Job::default());
+    {
+        let mut s = session()?;
+        if s.job.is_some() {
+            return Err("Setup already running");
+        }
+        s.job = Some(task.clone());
+        s.activated = None;
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let reply = execute(&home, &resources, &action, &clients, en, &task);
+        let active = if reply["status"] == "done" {
+            job::marker(&home, "active")
+        } else {
+            None
+        };
+        (reply, active)
+    })
+    .await;
+    let mut session = session()?;
+    session.job = None;
+    let (reply, active) = result.map_err(|_| "Setup failed")?;
+    session.activated = active;
+    Ok(reply)
+}
+
+fn local_setup(url: &tauri::Url) -> bool {
+    url.as_str() == "tauri://localhost/connect.html"
+}
+
+#[cfg(feature = "probe")]
+#[tauri::command]
+fn setup_report(message: String) {
+    println!("{message}");
+    std::process::exit(if message.starts_with("PASS ") { 0 } else { 2 });
+}
+
+pub fn run(mut context: tauri::Context<tauri::Wry>) {
+    context.config_mut().app.windows.clear();
+    let probe = cfg!(feature = "probe");
+    let en = if probe {
+        std::env::args_os().any(|a| a == "--english")
+    } else {
+        menu::language() == "en"
+    };
+    let builder = tauri::Builder::default().manage(Shared::default());
+    #[cfg(feature = "probe")]
+    let builder = builder.invoke_handler(tauri::generate_handler![setup_request, setup_report]);
+    #[cfg(not(feature = "probe"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![setup_request]);
+    let app = builder
+        .setup(move |app| {
+            if !probe {
+                menu::attach(app.handle(), en)?;
+            }
+            let lang = if en { "en" } else { "ko" };
+            let window =
+                WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("connect.html".into()))
+                    .title("BakTune")
+                    .incognito(true)
+                    .visible(!probe)
+                    .center()
+                    .inner_size(
+                        if probe { 820. } else { 920. },
+                        if probe { 620. } else { 650. },
+                    )
+                    .min_inner_size(820., 620.)
+                    .initialization_script(format!("window.bakLanguage='{lang}';"))
+                    .on_navigation(local_setup)
+                    .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+            #[cfg(feature = "probe")]
+            let window = window.on_page_load(|web, payload| {
+                if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                    web.eval(include_str!("../../connect-probe.js"))
+                        .expect("Setup probe injection");
+                }
+            });
+            window.build()?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && busy(window.app_handle())
+            {
+                api.prevent_close();
+            }
+        })
+        .build(context)
+        .expect("Could not open BakTune setup");
+    app.run(|app, event| {
+        if let tauri::RunEvent::ExitRequested { api, .. } = event
+            && busy(app)
+        {
+            api.prevent_exit();
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn direct_launch_and_paired_agent_are_separate() {
+        let home = std::env::temp_dir().join(format!("baktune-route-{}", std::process::id()));
+        fs::create_dir(&home).unwrap();
+        let root = home.join("Library/Application Support/BakTune");
+        let runtime = root.join("runtime.test");
+        fs::create_dir_all(&runtime).unwrap();
+        assert_eq!(super::route(false, None, None, &home), Ok(Launch::Setup));
+        let route = |flag, scope, dir: &Path| super::route(flag, scope, Some(&runtime), dir);
+        assert!(route(false, Some("demo"), &home).is_err());
+        assert!(route(true, None, &home).is_err());
+        assert!(route(true, Some("demo"), &home).is_err());
+        fs::write(root.join("active"), runtime.as_os_str().as_encoded_bytes()).unwrap();
+        let selected = root.join("folder.txt");
+        fs::write(&selected, b"").unwrap();
+        assert_eq!(route(true, Some("demo"), &home), Ok(Launch::Player));
+        assert!(super::route(true, Some("demo"), Some(&root.join("runtime.old")), &home).is_err());
+        fs::write(&selected, "/Song A").unwrap();
+        assert!(route(true, Some("demo"), &home).is_err());
+        assert!(route(true, Some("/Song B"), &home).is_err());
+        assert_eq!(route(true, Some("/Song A"), &home), Ok(Launch::Player));
+        fs::remove_file(&selected).unwrap();
+        fs::write(home.join("other"), "/Song A").unwrap();
+        std::os::unix::fs::symlink(home.join("other"), &selected).unwrap();
+        assert!(route(true, Some("/Song A"), &home).is_err());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn only_the_setup_entry_point_can_request_installation() {
+        assert!(local_setup(
+            &"tauri://localhost/connect.html".parse().unwrap()
+        ));
+        for url in [
+            "tauri://localhost/index.html",
+            "tauri://localhost/connect.html?data",
+            "https://localhost/connect.html",
+            "tauri://other/connect.html",
+        ] {
+            assert!(!local_setup(&url.parse().unwrap()));
+        }
+    }
+}

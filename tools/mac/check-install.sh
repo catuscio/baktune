@@ -18,7 +18,7 @@ for name in ("Kick", "Snare"):
         w.setparams((1, 3, 48000, 0, "NONE", ""))
         w.writeframes(bytes(3 * 48000 * 4))
 PYTEST
-if "$res/../MacOS/Player"; then exit 1; fi
+if env -i HOME="$home" "$res/../MacOS/BakTune" --player; then exit 1; fi
 setup() {
   env -i HOME="$home" PATH=/usr/bin:/bin LANG=en_US.UTF-8 UV_OFFLINE="$offline" \
     /bin/bash "$res/setup.sh" "$@" >>"$home/log" 2>&1

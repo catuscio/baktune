@@ -64,7 +64,7 @@ with subprocess.Popen(
         signal.alarm(0)
         # Only stop the isolated player child started by this test server.
         children = subprocess.run(
-            ["/usr/bin/pgrep", "-P", str(proc.pid), "-x", "Player"],
+            ["/usr/bin/pgrep", "-P", str(proc.pid), "-x", "BakTune"],
             capture_output=True,
             text=True,
             check=False,

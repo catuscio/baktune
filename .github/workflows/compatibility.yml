@@ -40,14 +40,16 @@ jobs:
         run: npm ci --ignore-scripts --prefix desktop
       - if: runner.os == 'macOS'
         run: npm run build --prefix desktop
-      - name: Build Connect and test desktop bridge
+      - name: Check the Tauri setup and player
         if: runner.os == 'macOS'
         run: |
           node --check desktop/probe.js
+          node --check desktop/connect-probe.js
+          test -s desktop/dist/index.html && test -s desktop/dist/connect.html
           uv run --locked --extra mcp python desktop/prepare.py
-          (cd desktop && node_modules/.bin/vite build --config vite.connect.mjs --outDir "$RUNNER_TEMP/connect")
-          xcrun swiftc -parse-as-library -typecheck tools/mac/{Connect,Language,UpdateCheck}.swift
-          cargo test --release --locked --manifest-path desktop/src-tauri/Cargo.toml
+          cargo test --release --locked --all-targets --manifest-path desktop/src-tauri/Cargo.toml
+          cargo build --release --locked --features probe --manifest-path desktop/src-tauri/Cargo.toml
+          desktop/check-setup.sh desktop/src-tauri/target/release/baktune-desktop
 
   models:
     runs-on: ubuntu-24.04

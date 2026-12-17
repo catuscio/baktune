@@ -75,7 +75,10 @@ def validate(folder, temp, sha, version, team):
     app = bundle / "BakTune.app"
     identifier = "com.catuscio.baktune"
     exe = "BakTune"
-    output("lipo", app / "Contents/MacOS/Player", "-verify_arch", "arm64")
+    require(
+        {p.name for p in (app / "Contents/MacOS").iterdir()} == {exe},
+        "Expected one Tauri executable",
+    )
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     require(
         info["CFBundleIdentifier"] == identifier

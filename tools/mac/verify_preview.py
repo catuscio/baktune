@@ -11,6 +11,17 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 ZIP = "BakTune-preview-arm64.zip"
+# UI files are embedded in the Tauri binary. Check all other files against Git.
+APP_FILES = {
+    "Info.plist",
+    "MacOS/BakTune",
+    "Resources/setup.sh",
+    "Resources/AppIcon.icns",
+    "Resources/uv",
+    "Resources/LICENSE-MIT",
+    "Resources/LICENSE-APACHE",
+    "_CodeSignature/CodeResources",
+}
 DENIED = {
     ".wav",
     ".wave",
@@ -32,6 +43,10 @@ DENIED = {
     ".onnx",
     ".npy",
     ".npz",
+    ".sqlite",
+    ".sqlite3",
+    ".jsonl",
+    ".log",
 }
 
 
@@ -55,6 +70,16 @@ def check_entries(package):
             "Unexpected preview path",
         )
         seen.add(name.casefold())
+        if not entry.is_dir():
+            base = "BakTune/BakTune.app/Contents/"
+            require(
+                name.startswith(base)
+                and (
+                    name[len(base) :] in APP_FILES
+                    or name.startswith(base + "Resources/source/")
+                ),
+                "Unexpected file outside the tracked source tree",
+            )
         require(
             not any(
                 part.lower().startswith((".env", "._"))
@@ -91,11 +116,16 @@ def verify(folder):
         app = root / "BakTune.app"
         exe = "BakTune"
         identity = "com.catuscio.baktune"
-        output("lipo", app / "Contents/MacOS/Player", "-verify_arch", "arm64")
-        require(
-            (app / "Contents/Resources/UI/connect.html").is_file(), "Missing plugin UI"
-        )
         contents = app / "Contents"
+        require(
+            all((contents / path).is_file() for path in APP_FILES),
+            "Missing app resource",
+        )
+        require(
+            (contents / "Resources/setup.sh").read_bytes()
+            == (ROOT / "tools/mac/setup.sh").read_bytes(),
+            "Packaged setup script differs from source",
+        )
         info = plistlib.loads((contents / "Info.plist").read_bytes())
         require(
             info["CFBundleIdentifier"] == identity

@@ -1,4 +1,10 @@
 mod review;
+#[cfg(target_os = "macos")]
+mod setup;
+#[cfg(target_os = "macos")]
+mod setup_job;
+#[cfg(target_os = "macos")]
+mod setup_menu;
 mod worker;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -59,10 +65,15 @@ fn player_ready() {
 }
 
 fn main() {
-    #[cfg(all(target_os = "macos", not(feature = "probe")))]
-    if agent_scope().is_none() {
-        eprintln!("Ask your connected agent to open BakTune.");
-        std::process::exit(1);
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    match setup::launch() {
+        Ok(setup::Launch::Setup) => return setup::run(context),
+        Ok(setup::Launch::Player) => {}
+        Err(reason) => {
+            eprintln!("{reason}");
+            std::process::exit(1);
+        }
     }
     let builder = tauri::Builder::default().on_window_event(|window, event| {
         if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
@@ -102,7 +113,5 @@ fn main() {
         worker::pick,
         worker::reveal
     ]);
-    builder
-        .run(tauri::generate_context!())
-        .expect("BakTune launch failed");
+    builder.run(context).expect("BakTune launch failed");
 }

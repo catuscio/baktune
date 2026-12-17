@@ -36,7 +36,7 @@ export UV_PROJECT_ENVIRONMENT="$release/.venv"
 "$resources/uv" sync --no-config --prerelease disallow --locked --no-dev --extra mcp --managed-python --python 3.12
 check_cancel
 song_check=$(.venv/bin/python -Es tools/mac/probe.py "$1")
-.venv/bin/python -EsB - "$resources/../MacOS/Player" <<'PYTHON'
+.venv/bin/python -EsB - "$resources/../MacOS/BakTune" <<'PYTHON'
 import hashlib, json, sys
 from pathlib import Path
 player = Path(sys.argv[1]).resolve(strict=True)

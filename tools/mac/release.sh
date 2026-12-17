@@ -21,11 +21,11 @@ bundle="$out/BakTune"
 app="$bundle/BakTune.app"
 mkdir "$bundle"
 ditto "$src" "$app"
-test -x "$app/Contents/MacOS/Player"
-test -f "$app/Contents/Resources/UI/connect.html"
+test ! -e "$app/Contents/MacOS/Player"
+test ! -e "$app/Contents/Resources/UI"
 archive=BakTune-preview-arm64.zip
 if [[ $# == 2 ]]; then
-  for binary in "$app/Contents/Resources/uv" "$app/Contents/MacOS/Player" "$app"; do
+  for binary in "$app/Contents/Resources/uv" "$app"; do
     codesign --force --options runtime --timestamp --sign "$BAKTUNE_SIGN_ID" "$binary"
   done
   ditto -c -k --keepParent "$bundle" "$out/submission.zip"

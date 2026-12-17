@@ -10,11 +10,19 @@ case "${1:-}" in
         binary=src-tauri/target/x86_64-apple-darwin/release/baktune-desktop ;;
     *) echo "Usage: $0 [--intel]" >&2; exit 2 ;;
 esac
+if [[ "$(uname -s)" == Darwin ]]; then ./check-setup.sh "$binary"; fi
 export BAKTUNE_PROBE_HOME
 BAKTUNE_PROBE_HOME=$(mktemp -d /private/tmp/baktune-test.XXXXXXXX)
 h="$BAKTUNE_PROBE_HOME"
 echo "Synthetic QA files: $h"
 touch "$h/.probe"
+cleanup_probe(){
+    if [[ -n "${pid:-}" ]]; then kill -TERM "$pid" 2>/dev/null || true; fi
+    if [[ "${BAKTUNE_KEEP_TEST_HOME:-}" != 1 && "$h" = /private/tmp/baktune-test.???????? && -f "$h/.probe" ]]; then
+        rm -rf -- "$h"
+    fi
+}
+trap cleanup_probe EXIT
 suggest_note(){
     HOME="$h" CFFIXED_USER_HOME="$h" PYTHONPATH=../scripts "$py" - <<'PYNOTE'
 import asyncio
@@ -39,7 +47,6 @@ run_probe(){
     log="$h/$1.log"
     HOME="$h" CFFIXED_USER_HOME="$h" "$binary" >"$log" 2>&1 &
     pid=$!
-    trap 'kill -TERM "$pid" 2>/dev/null || true' EXIT
     for _ in {1..600}; do
         if [[ "$1" = song && ! -f "$h/.note" && -s "$support/DesktopLink/shared.json" ]]; then
             suggest_note
@@ -57,7 +64,7 @@ run_probe(){
         kill -TERM "$pid"
     fi
     wait "$pid" || true
-    trap - EXIT
+    pid=
 }
 py=../.venv/bin/python
 snapshot="$h/Library/Application Support/BakTune/Paper Lanterns.baktune/decisions/snapshot.json"

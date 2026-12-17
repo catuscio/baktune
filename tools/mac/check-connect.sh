@@ -1,29 +1,21 @@
 #!/bin/bash
-# No installation, configuration changes, release requests or signing service calls.
+# Check the actual package and run the UI-only probe in a separate build.
 set -euo pipefail
+app=$(cd "${1:?Pass the local BakTune.app}" && pwd)
 cd "$(dirname "$0")/../.."
-app="${1:?Pass the local Connect preview .app}"
-work=$(mktemp -d /private/tmp/baktune-connect.XXXXXXXX)
-mkdir "$work/home"
 cmp assets/brand/app-light.icns "$app/Contents/Resources/AppIcon.icns"
 test "$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")" = AppIcon
-xcrun swiftc -parse-as-library tools/mac/{Language,UpdateCheck,CheckUpdatesTests}.swift -o "$work/test"
-"$work/test"
-probe() {
-  HOME="$work/home" CFFIXED_USER_HOME="$work/home" "$1" --probe-only "${@:3}" > "$work/$2.log"
-  grep -q '^PASS' "$work/$2.log"
-  echo "PASS $2 UI. Screenshot $(tail -1 "$work/$2.log")"
-}
-probe "$app/Contents/MacOS/BakTune" arm64
-probe "$app/Contents/MacOS/BakTune" arm64-en --english
-if [[ "${2:-}" == --intel ]]; then
-  # Only the installer UI is exercised. Never bundle an ARM uv in an Intel release.
-  helper="$work/Intel.app/Contents"
-  mkdir -p "$helper/MacOS" "$helper/Resources"
-  cp "$app/Contents/Info.plist" "$helper/"
-  ditto "$app/Contents/Resources/UI" "$helper/Resources/UI"
-  xcrun swiftc -parse-as-library -Osize -target x86_64-apple-macos13 \
-    tools/mac/{Connect,Language,UpdateCheck}.swift -o "$helper/MacOS/BakTune"
-  lipo "$helper/MacOS/BakTune" -verify_arch x86_64
-  probe "$helper/MacOS/BakTune" x86_64
-fi
+test "$(plutil -extract BakTuneSourceCommit raw "$app/Contents/Info.plist")" = "$(git rev-parse HEAD)"
+test ! -e "$app/Contents/MacOS/Player"
+test ! -d "$app/Contents/Resources/UI"
+codesign --verify --deep --strict "$app"
+# The public build must not honor developer CLI switches.
+if "$app/Contents/MacOS/BakTune" --setup-probe; then exit 1; fi
+case "${2:-}" in
+  "") desktop/build.sh --features probe
+      binary=desktop/src-tauri/target/release/baktune-desktop ;;
+  --intel) desktop/build.sh --features probe --target x86_64-apple-darwin
+      binary=desktop/src-tauri/target/x86_64-apple-darwin/release/baktune-desktop ;;
+  *) echo "Usage: $0 /path/to/BakTune.app [--intel]" >&2; exit 2 ;;
+esac
+desktop/check-setup.sh "$binary"

@@ -2,6 +2,7 @@
 export default {
   build: {
     rolldownOptions: {
+      input: { player: "index.html", setup: "connect.html" },
       onwarn(warning, warn) {
         if (
           warning.code === "MODULE_LEVEL_DIRECTIVE" &&
