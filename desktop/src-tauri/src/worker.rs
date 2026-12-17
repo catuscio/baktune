@@ -157,6 +157,10 @@ fn project_name(suggestion: &str) -> String {
 #[tauri::command]
 pub async fn pick(kind: String, suggested_name: Option<String>) -> Option<PathBuf> {
     #[cfg(feature = "probe")]
+    if std::env::var_os("BAKTUNE_LIVE_PROBE").is_some() {
+        return (kind == "save").then(|| super::probe_home().join("Paper Lanterns.baktune"));
+    }
+    #[cfg(feature = "probe")]
     if let Some(home) = super::fixture() {
         // Exercise the complete export UI with a deterministic file picker.
         use std::sync::atomic::{AtomicUsize, Ordering};
@@ -228,4 +232,41 @@ mod tests {
         );
         assert!(project_name(&"𐐀".repeat(100)).len() <= 255);
     }
+}
+
+/// Watch only fixed, tiny metadata. Idle windows must not wake Python, inspect
+/// recordings or keep the audio engine alive for assistant activity.
+#[tauri::command]
+pub fn link_revision() -> Option<String> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    #[cfg(feature = "probe")]
+    let home = crate::probe_home();
+    #[cfg(not(feature = "probe"))]
+    let home = std::env::home_dir()?;
+    let support = home.join("Library/Application Support/BakTune");
+    #[cfg(target_os = "macos")]
+    let support = crate::setup::connection_path(
+        &support,
+        std::env::var("BAKTUNE_CONNECTION").ok().as_deref(),
+    )?;
+    let base = support.join("DesktopLink");
+    if base.is_symlink() || support.is_symlink() {
+        return None;
+    }
+    let mut revision = DefaultHasher::new();
+    for name in ["setup.json", "shared.json", "reply.json", "activity.json"] {
+        if let Ok(meta) = base.join(name).symlink_metadata()
+            && meta.is_file()
+        {
+            name.hash(&mut revision);
+            meta.len().hash(&mut revision);
+            meta.modified().ok().hash(&mut revision);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                meta.ino().hash(&mut revision);
+            }
+        }
+    }
+    Some(format!("{:x}", revision.finish()))
 }

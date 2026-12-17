@@ -152,12 +152,15 @@ export type Candidate = {
   flags?: string;
   reference_ms?: number | null;
   sample?: number;
+  local_ms?: number;
   hold_ms?: number | null;
   gap_ms?: number | null;
   attack_db_rel?: number | null;
 } & Record<string, string | number | null | undefined>;
 
 export type Timing = {
+  count: number;
+  bars: number;
   candidates: Candidate[];
   sources?: Record<string, string>;
   cached: boolean;

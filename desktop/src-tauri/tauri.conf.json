@@ -9,6 +9,7 @@
     "windows": [
       {
         "title": "BakTune · 박튠",
+        "hiddenTitle": true,
         "width": 1100,
         "height": 760,
         "minWidth": 820,

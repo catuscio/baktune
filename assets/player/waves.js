@@ -236,7 +236,9 @@ const scope = (() => {
     $("#nextHit").disabled = !events.slice(current + 1).some((r) => r.shift);
     $("#zoomHit").disabled = !selection;
     if (!selection) {
-      t.textContent = tr("No hit markers in this view. Click the waveform to seek.");
+      t.textContent = events.some(e => between(e.bx)) && window.bakHost?.proposal?.[n - 1]
+        ? (ko ? "이동한 음의 시작을 찾지 못했어요. 연결부를 들어 보세요." : "No shifted attack detected here. Listen through the joins.")
+        : tr("No hit markers in this view. Click the waveform to seek.");
       return;
     }
     const r = selection;
@@ -504,9 +506,9 @@ const scope = (() => {
     draw();
     detail();
   }
-  const nearest = (t) =>
+  const nearest = (t, movedOnly = false) =>
     events
-      .filter((e) => between(e.bx))
+      .filter((e) => between(e.bx) && (!movedOnly || e.shift !== 0))
       .sort((a, b) => Math.abs(a.bx - t) - Math.abs(b.bx - t))[0] || null;
   function exitPair() {
     if (playing) stop();
@@ -766,6 +768,22 @@ const scope = (() => {
           panel("inspector");
       }
     };
+    // Focus the bound, rendered edit, never an assistant-supplied timestamp.
+    const target = info.quality?.[comparison()]?.intent;
+    if (window.bakHost?.proposal?.[n - 1] && target && !isFinal) {
+      const centerTime = ((target.source + target.destination) / 2 - info.sourceStart) / rate;
+      const motion = Math.abs(target.destination - target.source) / rate;
+      if (centerTime >= 0 && centerTime < dur) {
+        fades = true;
+        $("#edges").classList.add("on");
+        span = clamp(Math.max(beatLength(centerTime) * 3, motion * 2 + 0.4), minSpan, dur);
+        center(centerTime);
+        pos = from;
+        // A requested grid position can fall in a rest. Never label a
+        // neighboring unchanged onset as the subject of this move.
+        selection = nearest((target.destination - info.sourceStart) / rate, true);
+      }
+    }
     new ResizeObserver(draw).observe(plot);
     new MutationObserver(draw).observe($("#inspector"), {
       attributes: true,

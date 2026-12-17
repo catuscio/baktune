@@ -42,7 +42,7 @@ impl Job {
 pub struct Song {
     pub path: PathBuf,
     pub count: usize,
-    identity: String,
+    pub identity: String,
 }
 
 fn package(path: &Path) -> bool {
@@ -119,6 +119,13 @@ pub fn inspect(path: &Path, home: &Path, job: &Job) -> Result<Song, &'static str
 
 pub fn valid(action: &str, clients: &[String]) -> bool {
     match action {
+        "connect" | "terminal" => {
+            clients.len() == 1
+                && match action {
+                    "connect" => crate::handoff::Client::from_key(&clients[0]).is_some(),
+                    _ => matches!(clients[0].as_str(), "codex" | "claude"),
+                }
+        }
         "folder" | "demo" => {
             (1..=3).contains(&clients.len())
                 && clients.iter().enumerate().all(|(i, client)| {
@@ -129,30 +136,6 @@ pub fn valid(action: &str, clients: &[String]) -> bool {
         "update" | "remove" => clients.is_empty(),
         _ => false,
     }
-}
-
-pub fn detect(home: &Path) -> Vec<String> {
-    let app = |name: &str| {
-        Path::new("/Applications").join(name).is_dir()
-            || home.join("Applications").join(name).is_dir()
-    };
-    let cli = |name: &str| {
-        Path::new("/opt/homebrew/bin").join(name).is_file()
-            || Path::new("/usr/local/bin").join(name).is_file()
-            || home.join(".local/bin").join(name).is_file()
-    };
-    [
-        ("desktop", app("Claude.app")),
-        (
-            "codex",
-            app("Codex.app") || app("ChatGPT.app") || cli("codex"),
-        ),
-        ("claude", cli("claude")),
-    ]
-    .into_iter()
-    .filter(|(_, found)| *found)
-    .map(|(name, _)| name.to_owned())
-    .collect()
 }
 
 pub fn marker(home: &Path, name: &str) -> Option<String> {
@@ -250,6 +233,9 @@ fn response(code: Option<i32>, output: &str, song: Option<&Song>) -> Value {
         _ => "failed",
     };
     let mut reply = json!({"status": status, "detail": ""});
+    if output.lines().any(|line| line == "BAKTUNE_REGISTERED") {
+        reply["registered"] = json!(true);
+    }
     if let Some(song) = song {
         reply["song"] = json!(song.path.file_name().map(|n| n.to_string_lossy()));
         reply["count"] = json!(song.count);
@@ -341,7 +327,11 @@ pub fn install(
             .env("BAKTUNE_SONG_ID", &song.identity)
             .env("BAKTUNE_SONG_COUNT", song.count.to_string());
     } else {
-        command.arg(format!("--{action}"));
+        command.arg(if action == "terminal" {
+            "--connect".to_owned()
+        } else {
+            format!("--{action}")
+        });
     }
     command.args(clients);
     match run(command, job) {

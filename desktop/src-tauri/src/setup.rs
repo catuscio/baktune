@@ -1,5 +1,8 @@
 //! Direct launches manage the plugin. Only a paired agent opens the listening UI.
-use crate::{setup_job as job, setup_menu as menu};
+use crate::{
+    handoff::{Client, invitation},
+    setup_job as job, setup_menu as menu,
+};
 use job::{Job, Song};
 use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult};
 use serde_json::{Value, json};
@@ -15,6 +18,58 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}
 pub enum Launch {
     Setup,
     Player,
+}
+
+pub fn connection_path(root: &Path, id: Option<&str>) -> Option<std::path::PathBuf> {
+    let Some(id) = id else {
+        return Some(root.to_owned());
+    };
+    if id.len() != 32
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return None;
+    }
+    let scope = root.join("Connections").join(id);
+    (scope.canonicalize().ok()? == scope && scope.is_dir()).then_some(scope)
+}
+
+#[cfg(all(target_os = "macos", not(feature = "probe")))]
+pub fn choose_song() -> Result<Value, &'static str> {
+    let home = std::env::home_dir().ok_or("Missing home directory")?;
+    let runtime = std::env::var("BAKTUNE_AGENT_RUNTIME").map_err(|_| "Missing runtime")?;
+    let root = home.join("Library/Application Support/BakTune");
+    if job::marker(&home, "active").as_ref() != Some(&runtime)
+        || Path::new(&runtime).parent() != Some(&root)
+        || !Path::new(&runtime)
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_dir())
+        || !Path::new(&runtime)
+            .file_name()
+            .is_some_and(|n| n.as_encoded_bytes().starts_with(b"runtime."))
+    {
+        return Err("Invalid runtime");
+    }
+    let en = menu::language() == "en";
+    let title = if en {
+        "Select one song’s WAV folder for BakTune"
+    } else {
+        "박튠에서 작업할 한 곡의 WAV 폴더를 선택하세요"
+    };
+    let Some(path) = FileDialog::new().set_title(title).pick_folder() else {
+        return Ok(json!({"cancelled":true}));
+    };
+    match job::inspect(&path, &home, &Job::default()) {
+        Ok(song)
+            if confirmed("choose", Some(&song), en)
+                && job::marker(&home, "active").as_ref() == Some(&runtime) =>
+        {
+            Ok(json!({"selected":song.path,"identity":song.identity}))
+        }
+        Ok(_) => Ok(json!({"cancelled":true})),
+        Err(issue) => Ok(json!({"issue":issue})),
+    }
 }
 
 #[cfg(any(test, not(feature = "probe")))]
@@ -33,7 +88,10 @@ fn route(
     {
         let root = home.join("Library/Application Support/BakTune");
         let runtime = Path::new(&active);
-        let folder = root.join("folder.txt");
+        let name = std::env::var("BAKTUNE_CONNECTION").ok();
+        let folder = connection_path(&root, name.as_deref())
+            .ok_or("Invalid session")?
+            .join("folder.txt");
         if Some(runtime) == paired
             && runtime.parent() == Some(&root)
             && runtime
@@ -96,11 +154,18 @@ pub fn busy(app: &AppHandle) -> bool {
 fn confirmed(action: &str, song: Option<&Song>, en: bool) -> bool {
     let t = |ko, english| if en { english } else { ko };
     let (title, detail) = match (action, song) {
-        ("folder", Some(song)) => (
-            t(
-                "이 폴더를 모든 박튠 연결에 사용할까요?",
-                "Use this folder for all BakTune connections?",
-            ),
+        ("folder" | "choose", Some(song)) => (
+            if action == "choose" {
+                t(
+                    "이 AI 연결에서 이 폴더를 사용할까요?",
+                    "Use this folder for this assistant connection?",
+                )
+            } else {
+                t(
+                    "이 폴더를 모든 박튠 연결에 사용할까요?",
+                    "Use this folder for all BakTune connections?",
+                )
+            },
             format!(
                 "{}\n{}\n\n{}",
                 song.path.display(),
@@ -188,6 +253,9 @@ fn copy_prompt(text: &str) -> bool {
 
 #[cfg(feature = "probe")]
 fn fixture(action: &str, home: &Path, task: &Job) -> Value {
+    if matches!(action, "connect" | "terminal") {
+        return json!({"status":"done","registered":true});
+    }
     if action == "demo" {
         return json!({"status":"done"});
     }
@@ -220,6 +288,12 @@ fn execute(
     #[cfg(feature = "probe")]
     if home == crate::probe_home() {
         return fixture(action, home, task);
+    }
+    if matches!(action, "connect" | "terminal") {
+        if action == "connect" && !Client::from_key(&clients[0]).is_some_and(Client::installed) {
+            return json!({"status":"missing"});
+        }
+        return job::install(resources, home, action, clients, None, task);
     }
     let song = if action == "folder" {
         let title = if en {
@@ -268,6 +342,18 @@ async fn setup_request(
     let state = app.state::<Shared>();
     let session = || state.lock().map_err(|_| "Setup unavailable");
     match action.as_str() {
+        "dark" | "light" => {
+            let dark = action == "dark";
+            if !cfg!(feature = "probe") {
+                menu::set_theme(dark);
+            }
+            let _ = window.set_theme(Some(if dark {
+                tauri::Theme::Dark
+            } else {
+                tauri::Theme::Light
+            }));
+            return Ok(json!({}));
+        }
         "language" => {
             if !cfg!(feature = "probe") {
                 menu::set_language(app, en);
@@ -275,9 +361,26 @@ async fn setup_request(
             return Ok(json!({}));
         }
         "detect" => {
-            return Ok(
-                json!({"detected":if cfg!(feature="probe") {vec![]} else {job::detect(&home)}}),
-            );
+            let detected = if cfg!(feature = "probe") {
+                if home.join(".client").is_file() {
+                    vec!["codex".to_owned(), "desktop".to_owned()]
+                } else {
+                    vec!["codex".to_owned()]
+                }
+            } else {
+                ["codex", "desktop"]
+                    .into_iter()
+                    .filter(|key| Client::from_key(key).is_some_and(Client::installed))
+                    .map(str::to_owned)
+                    .collect()
+            };
+            return Ok(json!({"detected":detected,"prompt":invitation(en)}));
+        }
+        "download" if clients.len() == 1 => {
+            let target = Client::from_key(&clients[0]).ok_or("Unknown desktop app")?;
+            #[cfg(feature = "probe")]
+            std::fs::write(home.join(".client"), b"").map_err(|_| "missing test home")?;
+            return Ok(json!({"opened":target.download()}));
         }
         "copy" => return Ok(json!({"copied":copy_prompt(&prompt)})),
         "status" => {
@@ -309,7 +412,12 @@ async fn setup_request(
         s.activated = None;
     }
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let reply = execute(&home, &resources, &action, &clients, en, &task);
+        let mut reply = execute(&home, &resources, &action, &clients, en, &task);
+        if action == "connect" && !task.stopped() {
+            Client::from_key(&clients[0])
+                .expect("validated client")
+                .start(&mut reply, en);
+        }
         let active = if reply["status"] == "done" {
             job::marker(&home, "active")
         } else {
@@ -339,6 +447,10 @@ fn setup_report(message: String) {
 pub fn run(mut context: tauri::Context<tauri::Wry>) {
     context.config_mut().app.windows.clear();
     let probe = cfg!(feature = "probe");
+    #[cfg(feature = "probe")]
+    let show_probe = crate::probe_home().join(".preview").is_file();
+    #[cfg(not(feature = "probe"))]
+    let show_probe = false;
     let en = if probe {
         std::env::args_os().any(|a| a == "--english")
     } else {
@@ -346,7 +458,11 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
     };
     let builder = tauri::Builder::default().manage(Shared::default());
     #[cfg(feature = "probe")]
-    let builder = builder.invoke_handler(tauri::generate_handler![setup_request, setup_report]);
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        setup_request,
+        setup_report,
+        crate::snapshot::snapshot
+    ]);
     #[cfg(not(feature = "probe"))]
     let builder = builder.invoke_handler(tauri::generate_handler![setup_request]);
     let app = builder
@@ -355,27 +471,40 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
                 menu::attach(app.handle(), en)?;
             }
             let lang = if en { "en" } else { "ko" };
+            let mode = if probe { "system" } else { menu::theme() };
             let window =
                 WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("connect.html".into()))
                     .title("BakTune")
+                    .hidden_title(true)
+                    .theme(match mode {
+                        "light" => Some(tauri::Theme::Light),
+                        "dark" => Some(tauri::Theme::Dark),
+                        _ => None,
+                    })
                     .incognito(true)
-                    .visible(!probe)
+                    .visible(!probe || show_probe)
                     .center()
                     .inner_size(
                         if probe { 820. } else { 920. },
                         if probe { 620. } else { 650. },
                     )
                     .min_inner_size(820., 620.)
-                    .initialization_script(format!("window.bakLanguage='{lang}';"))
+                    .initialization_script(format!(
+                        "window.bakLanguage='{lang}';window.bakTheme='{mode}';"
+                    ))
                     .on_navigation(local_setup)
                     .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
             #[cfg(feature = "probe")]
-            let window = window.on_page_load(|web, payload| {
-                if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                    web.eval(include_str!("../../connect-probe.js"))
-                        .expect("Setup probe injection");
-                }
-            });
+            let window = window
+                .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
+                .on_page_load(move |web, payload| {
+                    if !show_probe
+                        && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished)
+                    {
+                        web.eval(include_str!("../../connect-probe.js"))
+                            .expect("Setup probe injection");
+                    }
+                });
             window.build()?;
             Ok(())
         })

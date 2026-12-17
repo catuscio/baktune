@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ChartNoAxesColumn } from "lucide-react";
 import { Group, Status } from "./Workspace";
 import {
@@ -36,12 +36,13 @@ export default function TimingPanel({
   analyze,
   useCandidate,
 }: Props) {
+  const [limit, setLimit] = useState(8);
   const recheck = btn(t("다시 확인", "Recheck"), analyze);
   if (!analysis) return busy ? null : recheck;
   const grid = t("박자 눈금", "Beat grid");
   return (
     <Group
-      title={t("타이밍 후보", "Timing candidates")}
+      title={t("먼저 들어볼 구간", "Where to listen first")}
       icon={ChartNoAxesColumn}
       action={
         <div className="cluster">
@@ -50,8 +51,8 @@ export default function TimingPanel({
         </div>
       }
       description={t(
-        "추정한 음의 시작을 기준과 비교해요. 왼쪽은 빠르게, 오른쪽은 늦게 연주한 음이에요.",
-        "These are estimated note starts. Earlier notes appear on the left, later notes on the right.",
+        `곡 전체에서 음의 시작 ${analysis.count.toLocaleString()}개를 찾았어요. ${analysis.bars}개 마디에서 기준과 차이가 큰 음부터 보여줘요. −는 빠르게, +는 늦게 연주한 음이에요.`,
+        `Measured ${analysis.count.toLocaleString()} note starts across the song. The largest differences in ${analysis.bars} bars come first. − is early, + is late.`,
       )}
     >
       {!analysis.candidates.length && (
@@ -62,7 +63,7 @@ export default function TimingPanel({
           )}
         </p>
       )}
-      {analysis.candidates.map((c, i) => {
+      {analysis.candidates.slice(0, limit).map((c, i) => {
         const role = c.source.replace(/\d+$/, "");
         const match = referenceDelta(c, selected);
         const delta = match ?? c.ms;
@@ -104,6 +105,7 @@ export default function TimingPanel({
                 </small>
               )}
               {(match != null ||
+                c.local_ms != null ||
                 facts.length > 0 ||
                 c.hold_ms != null ||
                 c.gap_ms != null ||
@@ -120,6 +122,15 @@ export default function TimingPanel({
                       {roleLabel(key, t)} {signed(Number(c[key]))}
                     </small>
                   ))}
+                  {c.local_ms != null && (
+                    <small>
+                      {t(
+                        "직전 최대 4마디의 같은 트랙 중앙값과 차이",
+                        "Difference from the recent median on this track (up to 4 bars)",
+                      )}{" "}
+                      {signed(c.local_ms)}
+                    </small>
+                  )}
                   {c.hold_ms != null && (
                     <small>
                       {t("지속", "Hold")} {c.hold_ms} ms
@@ -148,6 +159,13 @@ export default function TimingPanel({
           </div>
         );
       })}
+      {limit < analysis.candidates.length && (
+        <div className="cluster">
+          {btn(t("후보 더 보기", "More candidates"), () =>
+            setLimit((value) => value + 24),
+          )}
+        </div>
+      )}
     </Group>
   );
 }

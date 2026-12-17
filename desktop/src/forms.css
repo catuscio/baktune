@@ -33,7 +33,9 @@
 .session-form .sf-title > [role="status"] {
   margin: 0;
 }
-.sf-others,
+.sf-others {
+  margin-block: 20px 12px;
+}
 .sf-confirm {
   margin-block: 12px;
 }
@@ -225,5 +227,29 @@
   }
   .sf-item {
     gap: 8px;
+  }
+}
+
+.sf-roles {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.sf-roles > div {
+  display: grid;
+  grid-template-columns: minmax(132px, 24%) 1fr;
+  gap: 12px;
+}
+.sf-roles strong {
+  font-weight: 500;
+}
+.sf-roles span {
+  color: var(--color-text-secondary);
+}
+@container (max-width: 480px) {
+  .sf-roles > div {
+    grid-template-columns: 1fr;
+    gap: 4px;
   }
 }

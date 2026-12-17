@@ -8,6 +8,7 @@ for language in ko en; do
   home="$work/$language"
   mkdir "$home"
   touch "$home/.probe"
+  if [[ -n "${BAKTUNE_SCREENSHOTS:-}" ]]; then touch "$home/.screens"; fi
   args=(--setup-probe)
   if [[ "$language" == en ]]; then args+=(--english); fi
   HOME="$home" CFFIXED_USER_HOME="$home" BAKTUNE_PROBE_HOME="$home" \
@@ -27,4 +28,10 @@ for language in ko en; do
   test "$status" = 0
   grep -q "^PASS $language " "$home/log"
   test ! -e "$home/Library/Application Support/BakTune/active"
+  if [[ -n "${BAKTUNE_SCREENSHOTS:-}" ]]; then
+    mkdir -p "$BAKTUNE_SCREENSHOTS"
+    for view in home home-missing settings home-alternate settings-alternate; do
+      cp "$home/$view.png" "$BAKTUNE_SCREENSHOTS/$view-$language.png"
+    done
+  fi
 done

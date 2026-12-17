@@ -1,4 +1,4 @@
-// Injected only by the setup probe, with isolated folder and copy handlers.
+// Injected only by the setup probe, with isolated app detection and copy handlers.
 (async () => {
   if (window !== top || window.probing) return;
   window.probing = true;
@@ -6,7 +6,10 @@
   const root = document.documentElement;
   const get = (selector) => document.querySelector(selector);
   const all = (selector) => Array.from(document.querySelectorAll(selector));
-  const has = (selector, text) => get(selector)?.innerText.includes(text);
+  const labeled = (b, text) =>
+    b?.innerText.includes(text) ||
+    b?.getAttribute("aria-label")?.includes(text);
+  const has = (selector, text) => labeled(get(selector), text);
   const disabled = ':disabled, [aria-disabled="true"], [aria-busy="true"]';
   const check = (condition, reason) => {
     if (!condition) throw Error(reason);
@@ -42,16 +45,22 @@
   }
   async function press(selector, label) {
     const button = await until(label, () =>
-      all(selector).find(
-        (b) => b.innerText.includes(label) && !b.matches(disabled),
-      ),
+      all(selector).find((b) => labeled(b, label) && !b.matches(disabled)),
     );
     button.click();
   }
   async function language(lang) {
-    if (root.lang !== lang)
-      await press("header button", lang === "en" ? "English" : "한국어");
+    if (root.lang === lang) return;
+    if (!get(".preferences")) get("header button").click();
+    await until("settings", () => get(".preferences"));
+    await press(".preferences button", lang === "en" ? "English" : "한국어");
     await until(lang + " locale", () => root.lang === lang);
+    get("header button").click();
+    await until(
+      "home",
+      () =>
+        has("blockquote", "BakTune") && get(".clients button:not(:disabled)"),
+    );
   }
   function inView(selector) {
     const rect = get(selector).getBoundingClientRect();
@@ -65,123 +74,127 @@
     );
   }
 
+  const capture = async (name) => {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (get("blockquote")) {
+      const lines = all("blockquote > span");
+      check(
+        lines.length === 2 &&
+          lines.every(
+            (line) =>
+              line.offsetHeight <=
+              Math.ceil(parseFloat(getComputedStyle(line).lineHeight)),
+          ),
+        "Wrap in prompt " + name,
+      );
+    }
+    for (const button of all("main button")) {
+      if (button.matches(disabled)) continue;
+      const style = getComputedStyle(button);
+      check(
+        style.color === getComputedStyle(document.body).color,
+        "Button inherits wrong theme in " + name + ": " + style.color,
+      );
+      check(Number(style.opacity) > 0.9, "Button remains dim in " + name);
+    }
+    await window.__TAURI__.core.invoke("snapshot", { name });
+  };
   let message;
   try {
-    check(initial === "ko" || initial === "en", "Missing startup locale");
+    check(initial === "ko" || initial === "en", "locale");
     await until(
-      initial + " setup",
+      "setup",
       () =>
         root.lang === initial &&
-        root.dataset.theme &&
-        has(
-          "h1",
-          initial === "en" ? "Which AI do you use?" : "어떤 AI와 작업할까요?",
-        ),
+        has("blockquote", "BakTune") &&
+        get(".clients button:not(:disabled)"),
     );
-    await language("ko");
-    const clients = 'input[type="checkbox"]';
-    const selected = () => get('input[type="radio"]:checked')?.value;
     check(
-      has("h1", "어떤 AI와 작업할까요?") &&
-        all('input[type="radio"]').length === 2 &&
-        selected() === "folder" &&
-        all(clients).length === 3 &&
-        !get(clients + ":checked") &&
-        get("footer button").matches(disabled),
-      "Korean setup defaults",
+      all(".clients .client-mark path").length === 2 &&
+        !get("input") &&
+        !get("textarea"),
+      "two branded destinations only",
     );
-    const dark = root.dataset.theme === "dark";
-    await press("header button", dark ? "밝게" : "어둡게");
-    await until(
-      "theme toggle",
-      () => root.dataset.theme === (dark ? "light" : "dark"),
+    check(!get("blockquote").textContent.includes("/Users/"), "private prompt");
+    inView(".clients");
+    inView(".caption");
+    check(!get("summary") && !get(".terminal"), "no setup disclosure");
+    const hero = get(".start").getBoundingClientRect();
+    check(
+      Math.abs(hero.top + hero.height / 2 - innerHeight / 2) < 3 &&
+        getComputedStyle(get("h1")).textAlign === "center",
+      "centered hero",
     );
+    check(
+      !get(".request button").innerText.trim() &&
+        !get(".start>p:not(.caption)"),
+      "minimal start",
+    );
+    check(
+      all("header button").length === 1 && !get("header").innerText.trim(),
+      "single settings icon",
+    );
+    await capture("home-missing");
+    get("header button").click();
+    const theme = await until("preferences", () => get(".preferences button"));
+    await capture("settings");
+    const before = root.dataset.theme;
+    theme.focus();
+    check(document.activeElement === theme, "theme keyboard focus");
+    theme.click();
+    await until("theme", () => root.dataset.theme !== before);
+    await capture("settings-alternate");
+    get("header button").click();
+    await until("home", () => get(".request"));
     await language("en");
-    check(has("h1", "Which AI do you use?"), "English setup");
-    get(clients).click();
-    await until(
-      "client selection",
-      () => !get("footer button").matches(disabled),
+    await until("missing app", () =>
+      has(".clients", "Download Claude for Mac"),
     );
-    inView("footer button");
-    const primary = getComputedStyle(get("footer button"));
-    check(
-      primary.color !== primary.backgroundColor &&
-        primary.backgroundColor !== "rgba(0, 0, 0, 0)",
-      "Invisible primary action",
-    );
-
-    await press("footer button", "Select folder");
-    await until(
-      "empty folder retry",
-      () =>
-        has('footer [role="alert"]', "No WAV files found") &&
-        has("footer button", "Choose another folder"),
-    );
-    check(all(clients + ":checked").length === 1, "Lost client on retry");
-    for (const box of all(clients + ":not(:checked)")) box.click();
-    await until("all clients", () => all(clients + ":checked").length === 3);
-    await press("footer button", "Select folder");
-    await until("recording handoff", () => get(".result .request"));
-    check(
-      has(".selection bdi", "Paper Lanterns") &&
-        has(".selection span", "WAV files · 3") &&
-        has(".warning", "24-bit") &&
-        has(".terminal", "/mcp") &&
-        all(".result dt").length === 3 &&
-        has("blockquote", "Wait before editing."),
-      "Recording details",
-    );
-    inView(".result > button");
     await press(".request button", "Copy request");
-    await until("English copy", () => has(".request button", "Copied"));
-    await language("ko");
-    check(has("blockquote", "아직 편집하지 마."), "Korean request");
-    await press(".request button", "요청 복사");
-    await until("Korean copy", () => has(".request button", "복사됨"));
-    get(".selection bdi").textContent = "한글로된긴곡이름".repeat(24);
-    inView(".request button");
-
-    await language("en");
-    await press(".result > button", "Back to setup");
-    await until(
-      "retained clients",
-      () => all(clients + ":checked").length === 3,
-    );
-    for (const box of all(clients).slice(1)) box.click();
-    await until("one client", () => all(clients + ":checked").length === 1);
-
-    // Inspect both management choices without submitting either one.
-    await press("header button", "Manage");
-    await until("manage", () => has("h1", "Manage BakTune"));
+    await until("copied", () => has(".request button", "Copied"));
+    await press(".clients button", "Download Claude");
+    await until("download", () => has(".feedback", "Applications"));
+    window.dispatchEvent(new Event("focus"));
+    await until("redetect", () => has(".clients", "Start with Claude"));
+    await new Promise((resolve) => setTimeout(resolve, 120));
     check(
-      selected() === "update" && has("footer button", "Continue"),
-      "Update",
-    );
-    get('input[value="remove"]').click();
-    await until("removal review", () => has("footer button", "Review removal"));
-    await press("header button", "Connect");
-    await until("return to setup", () => selected() === "folder");
-    get('input[value="demo"]').click();
-    await press("footer button", "Connect example");
-    await until("example handoff", () => get(".result .request"));
-    check(
-      has("h1", "Settings saved") &&
-        !has(".result", "Player connection verified") &&
-        has("blockquote", "Open the BakTune example") &&
-        all(".result dt").length === 1 &&
-        !get(".warning"),
-      "Unverified example connection",
-    );
-    await press(".result > button", "Back to setup");
-    await until("example selection", () => selected() === "demo");
-    get('input[value="folder"]').click();
-    await until("folder selection", () =>
-      has("footer button", "Select folder"),
+      !has(".feedback", "Applications"),
+      "Stale download hint: " +
+        get(".feedback").textContent +
+        " / " +
+        get(".clients").textContent,
     );
     await language(initial);
-    inView("footer");
-    message = `PASS ${initial} ${innerWidth}x${innerHeight} theme, clients, folder retry, 3 WAVs, EN/KO copy, management, unverified example`;
+    await capture("home-alternate");
+    get("header button").click();
+    (await until("settings", () => get(".preferences button"))).click();
+    await until("theme restored", () => root.dataset.theme === before);
+    get("header button").click();
+    await until("back", () => get(".request"));
+    await capture("home");
+    await language("en");
+    await press(".clients button", "Start with Claude");
+    await until("claude", () => has(".feedback", "draft in Claude"));
+    check(!has(".feedback", "player is open"), "No false success");
+    await language("ko");
+    await until("ko", () => has("blockquote", "폴더 선택"));
+    await press(".request button", "요청 복사");
+    await until("복사", () => has(".request button", "복사됨"));
+    await press(".clients button", "ChatGPT로 시작");
+    await until("handoff", () => has(".feedback", "ChatGPT에서"));
+    inView(".feedback");
+    await press("header button", "설정");
+    await until(
+      "settings",
+      () => has("h1", "설정") && all(".manage-row").length === 4,
+    );
+    await press(".terminal button", "Claude Code");
+    await until("terminal", () => has(".feedback", "새 세션"));
+    await press("header button", "돌아가기");
+    await language(initial);
+    await until("back", () => has("blockquote", "BakTune"));
+    inView(".request");
+    message = `PASS ${initial} ${innerWidth}x${innerHeight} logos, prompt, copy, download, focus detection, terminal and settings`;
   } catch (error) {
     message = "FAIL " + initial + " " + error.message;
   }

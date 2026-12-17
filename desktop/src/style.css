@@ -39,7 +39,7 @@ main.shell {
   padding-block: 24px 48px;
 }
 .shell p,
-.player header span {
+.player header > span {
   color: var(--muted);
   font-size: 14px;
   margin: 0;
@@ -74,6 +74,12 @@ main.shell {
   border-bottom: 1px solid var(--rule);
 }
 .actions {
+  flex-direction: row-reverse;
+  gap: 4px;
+}
+.display-options {
+  display: flex;
+  align-items: center;
   gap: 4px;
 }
 .library-title {
@@ -213,40 +219,6 @@ main.shell {
     transition: none !important;
     animation: none !important;
   }
-}
-/* A suspended WebKit timeline can strand labels in a previous theme or state. */
-.shell
-  :is(
-    button,
-    button *,
-    label *,
-    input + span,
-    input + span *,
-    [role="progressbar"] *
-  ) {
-  transition: none !important;
-}
-.shell
-  .astryx-button[data-variant="primary"]:not(
-    :disabled,
-    [aria-disabled="true"]
-  ) {
-  color: var(--color-on-accent);
-  background: var(--color-accent);
-}
-.shell
-  .astryx-button[data-variant="secondary"]:not(
-    :disabled,
-    [aria-disabled="true"]
-  ) {
-  color: var(--ink);
-  background: var(--color-neutral);
-}
-.shell .astryx-button[data-variant="ghost"] {
-  color: var(--ink);
-}
-.shell .astryx-button:not(:disabled, [aria-disabled="true"]):hover {
-  filter: brightness(0.92);
 }
 .shell [role="tab"] {
   color: var(--muted);

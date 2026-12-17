@@ -128,3 +128,9 @@ grep -q "flagged approval in section 1" "$h/blocked.log"
 test ! -e "$h/blocked"
 "$py" ../scripts/delivery.py verify "$h/export/Drums/group.json" "$h/export/Drums.zip" --receipt "$h/export/receipt.json" >"$h/verify.log"
 "$py" check_audio.py "$h"
+if [[ "$(uname -s)" == Darwin ]]; then
+    PYTHONPATH=../scripts "$py" check_live.py "$binary" --locale en
+    PYTHONPATH=../scripts "$py" check_live.py "$binary" --locale ko
+    PYTHONPATH=../scripts "$py" check_live.py "$binary" --locale en --instrument guitar
+    PYTHONPATH=../scripts "$py" check_live.py "$binary" --locale ko --instrument bass
+fi

@@ -234,6 +234,49 @@ async function init() {
     const cues = (alt.warnings || []).map(key => labels[key]).filter(Boolean);
     return [ko ? "접합부 청취 권장" : "Check joins", ...cues].join(" · ");
   }
+  function joinReport(id) {
+    const report = $("#joinReport");
+    if (report.dataset.version === id) return;
+    report.dataset.version = id;
+    report.replaceChildren();
+    const facts = info.quality?.[id];
+    report.hidden = !facts || isFinal;
+    if (report.hidden) return;
+    const title = document.createElement("b");
+    title.textContent = id === "A"
+      ? (ko ? "A · 원본" : "A · Original")
+      : id + (ko ? " · 연결부 검사" : " · Join checks");
+    report.append(title);
+    if (id === "A") return;
+    const labels = ko
+      ? { PASS:"통과", REVIEW:"청취 권장", UNKNOWN:"근거 부족", "N/A":"해당 없음" }
+      : { PASS:"Passed", REVIEW:"Listen again", UNKNOWN:"Limited evidence", "N/A":"Not applicable" };
+    const ms = (seconds) => Number((seconds * 1000).toFixed(2)) + " ms";
+    function fact(name, value, warn = false) {
+      const row = document.createElement("div");
+      const text = document.createElement("span");
+      row.textContent = name;
+      text.textContent = value;
+      if (warn) text.className = "amber";
+      row.append(text);
+      report.append(row);
+    }
+    if (facts.intent) {
+      const { source, destination } = facts.intent;
+      fact(ko ? "이동" : "Move", (destination > source ? "+" : "") + ms((destination - source) / rate));
+    }
+    const cuts = alternatives[id]?.cuts || [];
+    if (cuts.length)
+      fact(ko ? "크로스페이드" : "Crossfades", cuts.map(([, duration]) => ms(duration)).join(" · "));
+    for (const [label, status] of [
+      [ko ? "원본 무결성" : "Source integrity", facts.integrity],
+      [ko ? "채널 위상" : "Channel phase", facts.phase?.status],
+      [ko ? "잔향" : "Decay", facts.decay?.status],
+    ]) {
+      const known = Object.hasOwn(labels, status) ? status : "UNKNOWN";
+      fact(label, labels[known], known === "UNKNOWN" || known === "REVIEW");
+    }
+  }
   const variants = playable.filter((k) => !["A", "B", "C"].includes(k));
   const bytes = (v) => {
     const binary = atob(v),
@@ -418,6 +461,7 @@ async function init() {
   const playGlyph = $("#play svg").cloneNode(true);
   const playPath = playGlyph.querySelector("path").getAttribute("d");
   function playIcon(on) {
+    if (!on) window.bakHost?.paused?.();
     const label = on ? tr("Pause") : tr("Play");
     for (const btn of document.querySelectorAll(".playToggle")) {
       btn.title = label;
@@ -458,6 +502,7 @@ async function init() {
     master,
     stereoBus,
     monoBus;
+  if (window.bakHost) window.bakHost.isPlaying = () => playing;
   let lastComparison = version === "A" ? "B" : version;
   $("#kit").onclick = () => {
     mode = "kit";
@@ -696,6 +741,7 @@ async function init() {
         ? "invB"
         : version;
     for (const el of $("#focus").children) el.classList.toggle("on", mode === el.id);
+    joinReport(version);
     const warning = joinWarning(version);
     $("#joinWarning").textContent = warning;
     $("#joinWarning").hidden = !warning;
@@ -792,6 +838,7 @@ async function init() {
     requestPaint();
   }
   function run() {
+    if (window.bakHost?.switching?.()) return;
     if (!ctx) {
       ctx = new AudioContext();
       master = ctx.createGain();

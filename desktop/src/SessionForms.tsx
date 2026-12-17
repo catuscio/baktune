@@ -43,7 +43,18 @@ type Existing = Common & {
   run: (message: string, fn: (job: string) => Promise<void>) => Promise<void>;
   api: (action: string, args: Obj) => Promise<Obj>;
 };
+export type SetupHint = {
+  id: string;
+  instrument: Instrument;
+  microphones: string[];
+  roles: Record<string, string>;
+  reference: string;
+  bpm: number;
+  style: string;
+};
 type ImportProps = Common & {
+  hint?: SetupHint;
+  connected: boolean;
   changes: string[];
   setChanges: (v: string[]) => void;
   downbeat: number;
@@ -52,7 +63,7 @@ type ImportProps = Common & {
   setBpm: (v: number) => void;
   tracks: Track[];
   setTracks: (v: Track[]) => void;
-  create: (selection: ImportSelection) => unknown;
+  create: (selection: ImportSelection, share: boolean) => unknown;
 };
 
 export type ImportSelection = Performance & {
@@ -63,6 +74,8 @@ export type ImportSelection = Performance & {
 };
 
 export function ImportTracks({
+  hint,
+  connected,
   t,
   bpm,
   setBpm,
@@ -75,17 +88,58 @@ export function ImportTracks({
   btn,
   create,
 }: ImportProps) {
-  const [instrument, choose] = useState<Instrument>();
-  const [style, setStyle] = useState("");
-  const [mics, setMics] = useState<string[]>([]);
-  const [reference, setRef] = useState("");
+  const [instrument, choose] = useState<Instrument | undefined>(
+    hint?.instrument,
+  );
+  const [style, setStyle] = useState(hint?.style ?? "");
+  const [mics, setMics] = useState<string[]>(hint?.microphones ?? []);
+  const [reference, setRef] = useState(hint?.reference ?? "");
   const [embed, setEmbed] = useState(false);
   const [confirmed, confirm] = useState(false);
 
-  const question = t(
-    "어떤 악기의 타이밍을 맞출까요?",
-    "Which instrument do you want to adjust?",
+  const [applied, setApplied] = useState(hint?.id ?? "");
+  const [share, setShare] = useState(false);
+  function apply(h: SetupHint) {
+    choose(h.instrument);
+    setStyle(h.style);
+    setTracks(
+      tracks.map((track) => ({
+        ...track,
+        role: h.roles[track.id] ?? track.role,
+      })),
+    );
+    setMics(h.microphones);
+    setRef(h.reference);
+    setBpm(h.bpm);
+    setChanges([]);
+    setDownbeat(0);
+    confirm(false);
+    setApplied(h.id);
+  }
+  const hintCard = hint && hint.id !== applied && (
+    <Group
+      title={t("대화에서 정한 구성", "Setup from your conversation")}
+      action={btn(t("구성 확인하기", "Review setup"), () => apply(hint), true)}
+    >
+      <p>
+        {instrumentLabel(hint.instrument, t)} · {hint.bpm} BPM ·{" "}
+        {t("기준", "Reference")}{" "}
+        {tracks.find((x) => x.id === hint.reference)?.name ??
+          t("박자 눈금", "Beat grid")}
+      </p>
+      <p>
+        {hint.microphones
+          .map((id) => tracks.find((x) => x.id === id)?.name)
+          .join(" · ")}
+      </p>
+    </Group>
   );
+  const question = instrument
+    ? t("작업할 악기", "Instrument")
+    : t(
+        "어떤 악기의 타이밍을 맞출까요?",
+        "Which instrument do you want to adjust?",
+      );
   const picker = (
     <Group title={question}>
       <RadioList
@@ -98,6 +152,7 @@ export function ImportTracks({
           const value = instruments.find((i) => i === id);
           if (!value || value === instrument) return;
           choose(value);
+          setApplied("");
           setStyle(value === "drums" ? "" : techniques[value][0]);
           setMics([]);
           setRef("");
@@ -125,20 +180,53 @@ export function ImportTracks({
   if (!instrument)
     return (
       <div className="session-form">
-        {picker}
-        <details className="track-summary">
-          <summary>{t("녹음 목록", "Recordings")}</summary>
-          {tracks.map((x) => (
-            <div key={x.id} className="recent">
-              <b>{x.name}</b>
-              <span data-issue={!!x.error || undefined}>
-                {x.error
-                  ? t("다시 내보내기", "Re-export")
-                  : roleLabel(x.role, t)}
-              </span>
-            </div>
-          ))}
-        </details>
+        {hintCard}
+        {hintCard ? (
+          <details className="manual">
+            <summary>{t("직접 선택하기", "Choose manually")}</summary>
+            {picker}
+          </details>
+        ) : (
+          picker
+        )}
+        <Group
+          title={t("파일명으로 추정한 역할", "Suggested roles from filenames")}
+        >
+          <div className="sf-roles">
+            {Object.keys(roleNames).map((role) => {
+              const files = tracks.filter((x) => x.role === role);
+              if (!files.length) return null;
+              return (
+                <div
+                  key={role}
+                  data-issue={role === "other" || role === "skip" || undefined}
+                >
+                  <strong>
+                    {roleLabel(role, t)} · {files.length}
+                  </strong>
+                  <span>{files.map((x) => x.name).join(" · ")}</span>
+                </div>
+              );
+            })}
+          </div>
+        </Group>
+        {tracks.some((x) => x.error) && (
+          <details className="track-summary">
+            <summary>{t("다시 확인할 파일", "Files to check")}</summary>
+            {tracks
+              .filter((x) => x.error)
+              .map((x) => (
+                <div key={x.id} className="recent">
+                  <b>{x.name}</b>
+                  <span data-issue={!!x.error || undefined}>
+                    {x.error
+                      ? t("다시 내보내기", "Re-export")
+                      : roleLabel(x.role, t)}
+                  </span>
+                </div>
+              ))}
+          </details>
+        )}
       </div>
     );
   const roleOptions = Object.keys(roleNames).map((value) => ({
@@ -220,11 +308,21 @@ export function ImportTracks({
       </div>
     );
   };
-  const requireConfirmation = mics.length > 1 || differentEnds;
+  const requireConfirmation =
+    mics.length > 1 || (mics.length === 1 && backing.length > 0);
   const needsConfirmation = requireConfirmation && !confirmed;
   return (
     <div className="session-form">
+      {hintCard}
       {picker}
+      {applied && (
+        <p>
+          {t(
+            "대화에서 제안한 구성이에요. 파일과 기준을 확인하세요.",
+            "These choices came from your conversation. Check the files and timing reference.",
+          )}
+        </p>
+      )}
       <div className="sf-title">
         <Heading level={4} accessibilityLevel={3}>
           {t("옮길 파일 선택", "Select files to adjust")}
@@ -441,6 +539,26 @@ export function ImportTracks({
               )}
         </p>
       )}
+      {connected && (
+        <div className="sf-confirm">
+          <CheckboxInput
+            label={t(
+              "분석 결과와 트랙 이름을 연결한 AI에 공유하기",
+              "Share measurements and track names with the connected assistant",
+            )}
+            value={share}
+            onChange={setShare}
+          />
+          {share && (
+            <p>
+              {t(
+                "원본은 이 Mac에 남아요. AI가 보낸 보정안은 박튠에서 비교해요.",
+                "Audio stays on this Mac. Review the assistant’s suggestions in BakTune.",
+              )}
+            </p>
+          )}
+        </div>
+      )}
       <div className="sf-actions sf-save">
         <span>
           {!mics.length
@@ -469,17 +587,22 @@ export function ImportTracks({
                     )}
         </span>
         {btn(
-          t("작업 저장", "Save project"),
+          share
+            ? t("전체 분석하고 공유", "Analyze and share")
+            : t("저장하고 전체 분석", "Save and analyze"),
           () =>
-            create({
-              instrument,
-              roles,
-              ...(style ? { style } : {}),
-              confirmed,
-              microphones: mics,
-              reference: reference || null,
-              embed,
-            }),
+            create(
+              {
+                instrument,
+                roles,
+                ...(style ? { style } : {}),
+                confirmed,
+                microphones: mics,
+                reference: reference || null,
+                embed,
+              },
+              share,
+            ),
           true,
           !mics.length || needsConfirmation || !!incompatibleSource,
         )}

@@ -33,7 +33,11 @@
       document.documentElement.scrollWidth > innerWidth
     )
       throw Error("home focus or layout");
-    const theme = document.querySelector(".actions button");
+    const preferences = document.querySelector(".actions button");
+    preferences.click();
+    const theme = await until(() =>
+      document.querySelector(".display-options button"),
+    );
     const oldMode = theme.textContent;
     theme.click();
     await until(() => theme.textContent !== oldMode);
@@ -48,9 +52,10 @@
     await until(() => document.documentElement.dataset.theme === "dark");
     await wait(100);
     if (state.revision > 2 && document.documentElement.lang !== "en") {
-      document.querySelector(".actions button:last-child").click();
-      return;
+      document.querySelector(".display-options button:last-child").click();
+      await until(() => document.documentElement.lang === "en");
     }
+    preferences.click();
     const existing = await invoke("review_fixture");
     if (existing) {
       // Only disposable test copies. Never call save, prepare, export or play.
@@ -388,7 +393,7 @@
           );
         const save = await until(() =>
           [...document.querySelectorAll("button")].find(
-            (el) => el.innerText.trim() === "Save project",
+            (el) => el.innerText.trim() === "Save and analyze",
           ),
         );
         if (document.querySelector(".sf-track[data-picked]"))
@@ -416,10 +421,14 @@
         document.querySelector(".sf-confirm input").click();
         if (document.documentElement.scrollWidth > innerWidth)
           throw Error("Import layout");
-        await clickLabel("Save project");
-        await until(() =>
-          document.querySelector('[data-tab-value="ai"][aria-selected=true]'),
+        await clickLabel("Save and analyze");
+        await until(
+          () =>
+            document.querySelector(
+              '[data-tab-value="analysis"][aria-selected=true]',
+            ) && document.querySelector(".hit-row"),
         );
+        document.querySelector('[data-tab-value="ai"]').click();
         const path = home + "/strings/" + name + ".baktune";
         const load = (action) => call(action, { project: path });
         const created = await load("open");
@@ -431,7 +440,7 @@
           targets.join() !== names.map((n) => n + ".wav").join()
         )
           throw Error(name + " group");
-        await clickLabel("Analyze and share");
+        await clickLabel("Share snapshot");
         await until(() => document.body.innerText.includes("Refresh snapshot"));
         if (Object.keys(await call("inbox")).length)
           throw Error("Previous session read the current proposal");
@@ -469,6 +478,10 @@
             c.ms > 0,
         );
         if (i < 0 || !measured.cached) throw Error(name + " measured event");
+        while (document.querySelectorAll(".hit-row").length <= i) {
+          await clickLabel("More candidates");
+          await wait(70);
+        }
         document
           .querySelectorAll(".hit-row")
           [i].querySelector("button")

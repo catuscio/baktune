@@ -57,6 +57,22 @@ pub fn language() -> &'static str {
     preferred(saved.as_deref(), languages.as_deref().unwrap_or_default())
 }
 
+pub fn theme() -> &'static str {
+    match read(DOMAIN, "BakTuneConnectTheme").as_deref() {
+        Some("light") => "light",
+        Some("dark") => "dark",
+        _ => "system",
+    }
+}
+
+pub fn set_theme(dark: bool) {
+    write(
+        "BakTuneConnectTheme",
+        "-string",
+        if dark { "dark" } else { "light" },
+    );
+}
+
 fn last_check() -> Option<u64> {
     // Keep Swift's UserDefaults Date readable in both directions.
     let last = read(DOMAIN, LAST)?;
@@ -257,10 +273,10 @@ fn labels(en: bool) -> [&'static str; 3] {
 }
 
 pub fn set_language(app: &AppHandle, en: bool) {
+    write(LANGUAGE, "-string", if en { "en" } else { "ko" });
     let Some(menu) = app.try_state::<SetupMenu>() else {
         return;
     };
-    write(LANGUAGE, "-string", if en { "en" } else { "ko" });
     menu.english.store(en, Relaxed);
     let [check, weekly, quit] = labels(en);
     let _ = menu.check.set_text(check);

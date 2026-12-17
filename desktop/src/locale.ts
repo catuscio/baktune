@@ -3,10 +3,15 @@ export function resolveLanguage(override: string | null, preferred: string) {
     override === "ko" || override === "en" ? override : preferred || "en";
   return { language, locale: /^ko(?:-|$)/i.test(language) ? "ko" : "en" };
 }
-export const { language, locale } = resolveLanguage(
-  localStorage.getItem("bak.lang"),
+export let { language, locale } = resolveLanguage(
+  window.bakLanguage ?? localStorage.getItem("bak.lang"),
   navigator.languages?.[0] || navigator.language,
 );
+export function setLocale(next: "ko" | "en") {
+  language = next;
+  locale = next;
+  localStorage.setItem("bak.lang", next);
+}
 export function choiceLabel(label: string) {
   const pairs = [
     ["원본", "Original"],

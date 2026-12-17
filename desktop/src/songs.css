@@ -24,6 +24,9 @@
 .work-progress {
   flex: 1;
 }
+.shell:has(> .player.live) > .brandbar {
+  display: none;
+}
 .live {
   position: fixed;
   inset: 0;
@@ -217,4 +220,48 @@
 }
 .track-summary.quality > summary {
   color: var(--color-text-warning);
+}
+
+.ai-live {
+  flex: 1;
+  min-width: 0;
+}
+.workspace .ai-live {
+  margin-block: 16px;
+  border-block: 1px solid var(--rule);
+  padding-block: 12px;
+}
+.ai-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.ai-line > span {
+  flex: 1 1 156px;
+  font-variant-numeric: tabular-nums;
+}
+.ai-focus {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ai-focus figcaption {
+  overflow-wrap: anywhere;
+}
+.ai-focus svg {
+  display: block;
+  height: 76px;
+  width: 100%;
+  margin-top: 8px;
+  stroke: var(--color-text-info);
+  stroke-width: 1.5;
+  fill: none;
+}
+.ai-focus line {
+  stroke: var(--muted);
+  stroke-width: 1;
 }

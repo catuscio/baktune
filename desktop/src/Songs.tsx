@@ -1,6 +1,13 @@
 import { language, locale as uiLocale, choiceLabel } from "./locale";
 import { ListenButton } from "./ListenButton";
 import {
+  LiveSession,
+  useLiveChanges,
+  suggestionLabel,
+  type Cue,
+  type Suggestion,
+} from "./LiveSession";
+import {
   checkLabel,
   instrumentLabel,
   mainTrack,
@@ -9,7 +16,7 @@ import {
   type Instrument,
   type Timing,
 } from "./sessionTypes";
-import type { ImportSelection } from "./SessionForms";
+import type { ImportSelection, SetupHint } from "./SessionForms";
 import {
   useEffect,
   useEffectEvent,
@@ -121,6 +128,8 @@ export function Songs({
   const [items, remember] = useState(recent);
   const [folder, setFolder] = useState("");
   const [tracks, setTracks] = useState<Track[]>([]);
+  const [hint, setHint] = useState<SetupHint>();
+  const [snapshot, setSnapshot] = useState<Record<string, string>>();
   const [changes, setChanges] = useState<string[]>([]);
   const [downbeat, setDownbeat] = useState(0);
   const [bpm, setBpm] = useState(120);
@@ -133,11 +142,20 @@ export function Songs({
   const [busy, progress] = useState("");
   const [error, fail] = useState("");
   const [notice, note] = useState("");
+  const playbackHint = t(
+    "재생을 멈추고 새 제안을 열어 주세요.",
+    "Pause to review the proposal.",
+  );
   const [chart, setChart] = useState("");
   const [cleaning, confirmClean] = useState(false);
   const [confirmed, acknowledge] = useState(false);
   const [inspecting, inspect] = useState(false);
   const [sharing, setSharing] = useState<Obj>({});
+  const [follow, setFollow] = useState(true);
+  const [cue, setCue] = useState<Cue>();
+  const [suggestion, setSuggestion] = useState<Suggestion>();
+  const latestReply = useRef("");
+  const draft = useRef(false);
   const refreshId = useRef(0);
   const stateRevision = JSON.stringify([
     project?.project,
@@ -218,12 +236,18 @@ export function Songs({
     inspect(false);
     setFolder("");
     setTracks([]);
+    setHint(undefined);
+    setSnapshot(undefined);
     setBpm(120);
     setAnalysis(undefined);
     setReview(undefined);
     setProject(undefined);
     setStorage(undefined);
     setChart("");
+    draft.current = false;
+    setSuggestion(undefined);
+    setCue(undefined);
+    latestReply.current = "";
     setRows([defaults]);
     setSongNotes([]);
     acknowledge(false);
@@ -289,7 +313,17 @@ export function Songs({
           );
         clear();
         setFolder(source);
-        setTracks(scan.tracks);
+        setTracks(
+          scan.hint
+            ? scan.tracks.map((x: Track) => ({
+                ...x,
+                role: scan.hint.roles[x.id] ?? x.role,
+              }))
+            : scan.tracks,
+        );
+        if (scan.hint) setBpm(scan.hint.bpm);
+        setHint(scan.hint);
+        setSnapshot(scan.snapshot);
         show(true);
         if (source === initialFolder) await invoke("player_ready");
       }
@@ -342,7 +376,7 @@ export function Songs({
       },
     );
   }
-  async function create(selection: ImportSelection) {
+  async function create(selection: ImportSelection, share: boolean) {
     const title = Array.from(basename(folder).normalize("NFC"))
       .slice(0, 48)
       .join("");
@@ -361,6 +395,7 @@ export function Songs({
           job,
           bpm,
           ...selection,
+          snapshot,
           ...(changes.length ? { tempoChanges: changes } : {}),
           ...(downbeat
             ? {
@@ -373,14 +408,29 @@ export function Songs({
             : {}),
         });
         await load(p);
+        select("analysis");
+        progress(t("곡 전체 분석 중", "Analyzing the full song"));
+        const result = await api<Timing>("analyze", {
+          project: p.project,
+          job,
+        });
+        setAnalysis(result);
+        if (share) {
+          progress(t("분석 결과 공유 중", "Sharing measurements"));
+          await shareProject(p, result, undefined);
+        }
       },
       true,
     );
   }
-  async function openTake(r: Obj, n = 1) {
+  async function openTake(r: Obj, n = 1, proposal?: Suggestion) {
     let current = r;
     const opts = { project: path, review: r.review, release: r.release };
     window.songHost = {
+      proposal: proposal?.sections,
+      switching: () => lock.current,
+      paused: () =>
+        note((message) => (message === playbackHint ? "" : message)),
       player: { ...r.player, locale },
       timing: { rows: [], cuts: [], demo: [], ...r.timing },
       digest: sha256,
@@ -396,6 +446,10 @@ export function Songs({
         }
       },
       save: async (section: number, row: Obj) => {
+        if (lock.current)
+          throw new Error(
+            t("비교본을 준비하고 있어요.", "Preparing the comparison."),
+          );
         progress(t("저장 중", "Saving"));
         fail("");
         try {
@@ -421,14 +475,19 @@ export function Songs({
         : "drums";
     listen(`/demo/${template}-${locale}.html?${n}`);
   }
-  const compare = () =>
+  const compare = (proposal?: Suggestion) =>
     run(
-      t("비교본 만드는 중", "Preparing comparison"),
+      proposal
+        ? suggestionLabel(proposal.sections, t) +
+            " · " +
+            t("비교본 만드는 중", "Preparing comparison")
+        : t("비교본 만드는 중", "Preparing comparison"),
       async (job) => {
         const r = await api("song_prepare", {
           project: path,
           revision: project!.revision,
-          sections: rows,
+          sections: proposal?.sections ?? rows,
+          ...(proposal ? { proposal: proposal.id } : {}),
           locale,
           job,
           token: shared,
@@ -439,11 +498,20 @@ export function Songs({
           versions: r.versions,
           current: r.review,
         };
+        if (proposal) {
+          setSuggestion(undefined);
+          if (!draft.current) {
+            setRows(proposal.sections);
+            setChart(proposal.view || "");
+          }
+        } else {
+          draft.current = false;
+        }
         setProject(p);
         setReview(r);
         saveList(p, r);
         select("compare");
-        await openTake(r);
+        await openTake(r, 1, proposal);
       },
       true,
     );
@@ -490,14 +558,20 @@ export function Songs({
       setStorage(await api("storage", { project: path }));
     });
   async function connect(job: string) {
+    await shareProject(project!, analysis ?? (await measure(job)), review);
+  }
+  async function shareProject(project: Obj, measured: Timing, review?: Obj) {
+    const instrument = project.instrument ?? "drums";
+    const targets = project.microphones.map(
+      (id: string) => project.tracks.find((x: Track) => x.id === id)?.name,
+    );
     const target = mainTrack({
       tracks: project!.tracks,
       microphones: project!.microphones,
     });
-    const measured = analysis ?? (await measure(job));
     const token = uid();
     await api("share", {
-      project: path,
+      project: project.project,
       review: review?.review ?? null,
       reviewRevision: review?.revision ?? 0,
       summary: {
@@ -523,6 +597,10 @@ export function Songs({
           role: x.role,
         })),
         analysis: measured.candidates.slice(0, 32),
+        measuredStarts: measured.count,
+        barsWithStarts: measured.bars,
+        rankedBy:
+          "Largest absolute timing differences by bar. Use the selected recording where matched, otherwise the grid. Positive means late. These are listening suggestions.",
         choices: Object.entries<Obj | null>(review?.saved ?? {}).map(
           ([section, x]) => ({
             section,
@@ -538,12 +616,6 @@ export function Songs({
       },
     });
     await refreshSharing();
-    note(
-      t(
-        "AI에게 이 곡의 타이밍을 봐 달라고 요청하세요.",
-        "Ask your assistant to review this song’s timing.",
-      ),
-    );
   }
   const decideNote = (item: SongNote, decision: "confirm" | "forget") =>
     run(t("메모 저장 중", "Saving song notes"), async () => {
@@ -573,6 +645,109 @@ export function Songs({
       clickAction={() => {
         void fn();
       }}
+    />
+  );
+  const activeSuggestion =
+    shared && suggestion?.token === shared ? suggestion : undefined;
+  const activeCue = shared && cue?.token === shared ? cue : undefined;
+  function previewProposal(next: Suggestion) {
+    if (next.token !== shared || lock.current) return;
+    if (listening && window.songHost?.isPlaying?.()) {
+      note(playbackHint);
+      return;
+    }
+    void compare(next);
+  }
+  const receive = useEffectEvent((next: Suggestion, deferred: boolean) => {
+    if (next.token !== shared || latestReply.current === next.id) return;
+    latestReply.current = next.id;
+    setSuggestion(next);
+    if (
+      follow &&
+      !listening &&
+      !inspecting &&
+      !lock.current &&
+      !busy &&
+      !draft.current &&
+      !deferred &&
+      !document.activeElement?.matches(
+        'input:not([type="checkbox"]),textarea,select,[contenteditable="true"]',
+      ) &&
+      !document.hidden
+    )
+      previewProposal(next);
+  });
+  useLiveChanges(
+    active && !project && folder && folder === initialFolder ? folder : shared,
+    async (current, deferred) => {
+      if (lock.current || busy) return false;
+      if (!project && folder) {
+        const scan = await api("setup_hint", { folder, snapshot });
+        if (current() && scan.hint?.id !== hint?.id) setHint(scan.hint);
+        return true;
+      }
+      if (!shared) return true;
+      const inbox = await api("inbox", { token: shared, project: path });
+      if (!current()) return true;
+      if (inbox.id !== project?.id) {
+        await refreshSharing();
+        return true;
+      }
+      setSongNotes(inbox.song_notes || []);
+      const next = inbox.reply;
+      if (next?.token === shared && next.source !== "web") {
+        acknowledge(true);
+        if (next.id && next.sections?.length) receive(next, deferred);
+      }
+      const activity: Cue | undefined = inbox.activity;
+      if (activity?.token === shared && activity) {
+        setCue(activity);
+        if (
+          follow &&
+          !listening &&
+          activity.stage !== "failed" &&
+          !next?.sections &&
+          !lock.current
+        ) {
+          const wave = await api("passage", {
+            project: path,
+            token: shared,
+            id: activity.id,
+          });
+          if (current() && wave.peaks)
+            setCue({ ...activity, wave: wave as Cue["wave"] });
+        }
+      }
+      return true;
+    },
+    () => {
+      setSuggestion(undefined);
+      setHint(undefined);
+      setSharing({});
+      fail(
+        t(
+          "AI 연결이 바뀌었어요. 대화에서 플레이어를 다시 열어 주세요.",
+          "Connection changed. Reopen the player from the conversation.",
+        ),
+      );
+    },
+  );
+  const live = shared && !busy && (
+    <LiveSession
+      {...{ t, follow }}
+      compact={!!listening}
+      toggle={setFollow}
+      seen={confirmed}
+      cue={activeCue}
+      suggestion={activeSuggestion}
+      action={
+        activeSuggestion &&
+        btn(
+          t("새 제안 듣기", "Review proposal"),
+          () => previewProposal(activeSuggestion),
+          true,
+        )
+      }
     />
   );
   const stopSharing = btn(t("공유 중단", "Stop sharing"), () =>
@@ -632,16 +807,29 @@ export function Songs({
         <header>
           {btn(t("‹ 작업으로", "‹ Session"), () => {
             listen("");
+            window.songHost?.paused?.();
             delete window.songHost;
           })}
           {msg}
+          {live}
+          {!shared &&
+            !busy &&
+            !stale &&
+            btn(t("AI와 비교본 공유", "Share comparison"), () =>
+              run(t("공유 중", "Sharing"), connect, true),
+            )}
           <span>
             {review?.complete
               ? t("선택 완료", "Complete")
               : t("선택 자동 저장", "Autosave")}
           </span>
         </header>
-        <iframe src={listening} title={project?.name} />
+        <iframe
+          key={review?.review}
+          inert={!!busy}
+          src={listening}
+          title={project?.name}
+        />
       </div>
     );
   if (legacy)
@@ -695,8 +883,8 @@ export function Songs({
             {initialFolder && (
               <p>
                 {t(
-                  "AI와 다른 곡을 작업하려면 박튠에서 그 곡의 폴더를 연결하세요.",
-                  "For a different song, connect its folder in BakTune first.",
+                  "다른 곡을 작업하려면 대화에서 녹음 폴더를 바꿔 달라고 하세요.",
+                  "To work on another song, ask your assistant to change the recording folder.",
                 )}
               </p>
             )}
@@ -842,6 +1030,7 @@ export function Songs({
         </Suspense>
       )}
       {!inspecting && msg}
+      {!inspecting && live}
       <Suspense
         fallback={
           <ProgressBar label={t("화면 준비 중", "Loading")} isIndeterminate />
@@ -876,6 +1065,8 @@ export function Songs({
                   },
                   tracks,
                   setTracks,
+                  hint,
+                  connected: folder === initialFolder,
                   btn,
                   create,
                 }}
@@ -943,9 +1134,13 @@ export function Songs({
                     openTake,
                     chart,
                     rows,
-                    setRows,
+                    setRows: (next: Section[]) => {
+                      draft.current = true;
+                      setRows(next);
+                      setChart("");
+                    },
                     defaults,
-                    compare,
+                    compare: () => compare(),
                   }}
                 />
               )}
@@ -954,6 +1149,7 @@ export function Songs({
                   {...{ t, btn, analysis, selected, busy, analyze }}
                   useCandidate={(row, source, delta) => {
                     setChart("");
+                    draft.current = true;
                     setRows([row]);
                     note(`${source} · ${delta} ms`);
                     select("compare");
@@ -1045,7 +1241,10 @@ export function Songs({
                           }
                           setSongNotes(song_notes || []);
                           acknowledge(reply.source !== "web");
-                          if (reply.sections) {
+                          if (reply.sections && reply.id) {
+                            latestReply.current = reply.id;
+                            setSuggestion(reply);
+                          } else if (reply.sections && !draft.current) {
                             setRows(reply.sections);
                             setChart(reply.view || "");
                             if (

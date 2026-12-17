@@ -292,3 +292,26 @@
 #hit .edited {
   display: block;
 }
+
+#joinReport:not([hidden]) {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--border);
+  word-break: keep-all;
+}
+#joinReport > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted-foreground);
+}
+#joinReport span {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+#joinReport span:not(.amber) {
+  color: var(--foreground);
+}

@@ -1,11 +1,11 @@
-import { locale } from "./locale";
+import { locale, setLocale } from "./locale";
 import { Wordmark } from "./Wordmark";
 import { ListenButton } from "./ListenButton";
 import { Completion, Status } from "./Workspace";
-import { Sun, Moon, Languages } from "lucide-react";
+import { Sun, Moon, Languages, Settings, X } from "lucide-react";
 import { Songs } from "./Songs";
 import { createRoot } from "react-dom/client";
-import { useState } from "react";
+import { useState, useRef, useLayoutEffect } from "react";
 import { create } from "zustand";
 import { Button } from "@astryxdesign/core/Button";
 import { Theme } from "@astryxdesign/core/theme";
@@ -14,6 +14,7 @@ import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "@astryxdesign/theme-neutral/theme.css";
 import { sha256 } from "@noble/hashes/sha2.js";
+import "./controls.css";
 import "./style.css";
 
 if (import.meta.env.DEV && import.meta.env.VITE_REACT_INSPECT === "true") {
@@ -47,7 +48,7 @@ const useScreen = create<{ review?: Review; busy: boolean; error: boolean }>(
 );
 
 const t = (ko: string, en: string) => (locale === "ko" ? ko : en);
-const labels = ["", t("박에 맞춤", "Aligned"), t("느낌 유지", "Relaxed")];
+
 const title = (i: number) =>
   i === 1
     ? t("스네어 백비트", "Snare backbeat")
@@ -56,7 +57,7 @@ function label(i: number, k: string) {
   if (k === "A") return t("원본", "Original");
   const j = k === "B" ? 1 : 2;
   return (
-    labels[j] +
+    (j === 1 ? t("박에 맞춤", "Aligned") : t("느낌 유지", "Relaxed")) +
     " " +
     (i === 1 ? ["", "−26", "−13"] : ["", "+19", "+10"])[j] +
     " ms"
@@ -107,10 +108,28 @@ function App() {
   const busy = useScreen((s) => s.busy);
   const [selected, open] = useState<number>();
   const section = selected ?? initialSection;
-  const [dark, setDark] = useState(
-    () => localStorage.getItem("bak.mode") !== "light",
+  const [dark, setDark] = useState(() =>
+    window.bakTheme === "system"
+      ? matchMedia("(prefers-color-scheme: dark)").matches
+      : (window.bakTheme ?? localStorage.getItem("bak.mode")) !== "light",
   );
   const [workspace, show] = useState(false);
+  const [preferences, settings] = useState(false);
+  const [uiLanguage, retranslate] = useState(locale);
+  const toolbar = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    document.documentElement.lang = uiLanguage;
+  }, [uiLanguage]);
+  function change(value: "ko" | "en" | "dark" | "light") {
+    if (window.bakLanguage) void invoke("player_preference", { value });
+    if (value === "ko" || value === "en") {
+      setLocale(value);
+      retranslate(value);
+    } else {
+      localStorage.setItem("bak.mode", value);
+      setDark(value === "dark");
+    }
+  }
   const rows = [1, 2];
   const pending = rows.filter(
     (i) => !review?.saved[i]?.approved || review.saved[i]?.flag,
@@ -166,25 +185,41 @@ function App() {
         <main className="shell">
           <header className="brandbar">
             <Wordmark dark={dark} />
-            <div className="actions">
+            <div
+              className="actions"
+              ref={toolbar}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && preferences) {
+                  settings(false);
+                  toolbar.current?.querySelector("button")?.focus();
+                }
+              }}
+            >
               <Button
+                isIconOnly
+                icon={preferences ? <X /> : <Settings />}
+                label={preferences ? t("닫기", "Close") : t("설정", "Settings")}
                 variant="ghost"
-                icon={dark ? <Sun /> : <Moon />}
-                label={dark ? t("밝게", "Light") : t("어둡게", "Dark")}
-                clickAction={() => {
-                  localStorage.setItem("bak.mode", dark ? "light" : "dark");
-                  setDark(!dark);
-                }}
+                clickAction={() => settings(!preferences)}
               />
-              <Button
-                variant="ghost"
-                icon={<Languages />}
-                label={t("English", "한국어")}
-                clickAction={() => {
-                  localStorage.setItem("bak.lang", t("en", "ko"));
-                  location.reload();
-                }}
-              />
+              {preferences && (
+                <div className="display-options">
+                  <Button
+                    variant="ghost"
+                    icon={dark ? <Sun /> : <Moon />}
+                    label={dark ? t("밝게", "Light") : t("어둡게", "Dark")}
+                    clickAction={() => change(dark ? "light" : "dark")}
+                  />
+                  <Button
+                    variant="ghost"
+                    icon={<Languages />}
+                    label={t("English", "한국어")}
+                    clickAction={() =>
+                      change(uiLanguage === "ko" ? "en" : "ko")
+                    }
+                  />
+                </div>
+              )}
             </div>
           </header>
           {scope !== "demo" && (
@@ -192,7 +227,7 @@ function App() {
               initialFolder={scope}
               active={workspace}
               show={show}
-              locale={locale}
+              locale={uiLanguage}
               t={t}
             />
           )}

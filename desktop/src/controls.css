@@ -1,0 +1,35 @@
+/* A suspended WebKit timeline can strand labels in a previous theme or state. */
+:is(.shell, .setup)
+  :is(
+    button,
+    button *,
+    label *,
+    input + span,
+    input + span *,
+    [role="progressbar"] *
+  ) {
+  transition: none !important;
+}
+:is(.shell, .setup)
+  .astryx-button[data-variant="primary"]:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+:is(.shell, .setup)
+  .astryx-button[data-variant="secondary"]:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  color: var(--color-text-primary);
+  background: var(--color-neutral);
+}
+:is(.shell, .setup) .astryx-button[data-variant="ghost"] {
+  color: var(--color-text-primary);
+}
+:is(.shell, .setup)
+  .astryx-button:not(:disabled, [aria-disabled="true"]):hover {
+  filter: brightness(0.92);
+}

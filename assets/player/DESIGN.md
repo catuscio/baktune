@@ -14,6 +14,8 @@ The player should answer three questions at a glance. Where am I in the song? Wh
 
 Pin the header and monitor strip together. Keep a single draggable comparison boundary on the waveform. Keep the review range fixed while the clock follows contextual bars. Keep trigger and panel on the same side. At desktop widths, dock tools to the right without covering the waveform. On narrow screens show a modal drawer with section context and playback. Esc and backdrop clicks close it. Restore focus to the trigger.
 
+For a live proposal, focus the view on its measured source and destination. Open with the overlay and exact fade spans visible. The Hits panel reports the active version’s measured movement, fades, source integrity, phase and decay. Preserve unknowns and distinguish the original from edited takes. Never start playback automatically.
+
 The selected audio has an outlined segment and a persistent listening label. Approval has a check and a version-specific action. The two states can differ. A never changes the comparison target until a different edit is selected. Show long version lists as a horizontally scrollable strip and reveal the selection on a version change or resize. Let a listener scroll away to browse without changing the listening label. Final mode displays one drum waveform and a final label. Suppress approval, variant and swipe controls there.
 
 ## Visual system
