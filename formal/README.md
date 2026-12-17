@@ -110,3 +110,17 @@ both measurements and its receipt still matches. Four negative controls
 allow a stale session, one missing endpoint, a failed call or a changed
 receipt. The [inspection tests](../tools/test_decision_inspect.py) replay
 the actual pages and exercise movement and evidence IDs.
+
+## Repeated source audio
+
+[Reuse.tla](Reuse.tla) compares the sorted interval scan with an independent
+count of copies of a changing pair of adjacent source frames. It enumerates
+three half-open spans over five frames in every order, including empty and
+nested spans. A single change witnesses reuse. An additional case represents
+constant audio. Removing sorting, retaining only the last end, or ignoring
+whether the samples change must each produce a counterexample.
+
+The model starts after the fades have been excluded. The
+[Python tests](../scripts/test_join_review.py) derive the spans from actual
+edit maps and independently count adjacent source IDs. Neither check can
+determine whether the repetition is audible.

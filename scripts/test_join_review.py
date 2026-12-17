@@ -1,4 +1,6 @@
 import unittest
+from collections import Counter
+from itertools import pairwise, product
 
 import numpy as np
 
@@ -9,6 +11,28 @@ from project_link import validate
 
 
 class JoinTests(unittest.TestCase):
+    def test_reuse_matches_direct_source_pair_counts(self):
+        # Derive frame IDs independently. A blend interrupts a dry sequence.
+        for delay, second, offset in product(range(-3, 6), range(-3, 6), (0, 1, 4)):
+            edits = [
+                [7, delay, 2, "power"],
+                [9 + offset, second, 2, "half"],
+                [16, 0, 2, "linear_sum"],
+            ]
+            x = np.repeat(np.arange(8), 3)[:, None] / 10
+            z = render(x, edits)
+            ids = list(range(len(x)))
+            for j, new, n, _ in edits:
+                ids[j : j + n] = [None] * n
+                ids[j + n :] = [i - new for i in range(j + n, len(x))]
+            copies = Counter(
+                a
+                for a, b in pairwise(ids)
+                if a is not None and b == a + 1 and x[a, 0] != x[b, 0]
+            )
+            cues = risks(x, z, np.array([]), edits, 1000, 120)
+            self.assertEqual("reused" in cues, max(copies.values(), default=0) > 1)
+
     def test_proposals(self):
         rows = [
             {"first": i, "last": i, "bar": i, "beat": 2, "ms": -76.25}
