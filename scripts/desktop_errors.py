@@ -5,6 +5,8 @@ import re
 
 # Only translate exact engine messages. Do not rewrite arbitrary filenames or values.
 _EN = {
+    "곡 정보가 바뀌었어요. 다시 열고 공유하세요.": "Reopen the latest project before sharing.",
+    "이 곡의 원본 폴더를 박튠에서 연결한 뒤 AI 앱을 다시 여세요.": "Connect the original WAV folder for this song in BakTune, then reopen your AI app.",
     "드럼, 기타, 베이스 중 작업할 악기를 선택하세요.": "Choose drums, guitar or bass.",
     "이 악기의 연주 방식을 다시 선택하세요.": "Choose a playing style for this instrument.",
     "작업할 연주를 한 트랙 이상 선택하세요.": "Select at least one recording to edit.",

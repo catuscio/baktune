@@ -46,6 +46,8 @@ def execute(req):
         from strings_desktop import desktop_strings
 
         return desktop_strings(req)
+    if req["action"] == "share" and not req.get("project"):
+        raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
     if req["action"] in ("share", "unshare", "inbox", "song_note"):
         return exchange(req)
     if req["action"] not in {

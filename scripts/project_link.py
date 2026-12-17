@@ -10,9 +10,11 @@ import os
 import secrets
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from core.tracks import performance
 from measurement_view import render
 from platform_io import acquire, check_running, lock_file
 from timing_map import meter_changes
@@ -83,6 +85,72 @@ def exchange(req, home=HOME):
         return _exchange(req, home, base)
 
 
+def _confirm_project(path, summary, bound):
+    """Bind the local summary to a current project without sharing its path."""
+    import projects
+    from track_index import TrackIndex
+
+    with projects.lock(path):
+        state = projects.open_project(path, quick=True)
+        by_id = {t["id"]: t for t in state["tracks"]}
+        targets = [by_id[key]["name"] for key in state["microphones"]]
+        reference = by_id[state["reference"]]["name"] if state["reference"] else None
+        main = by_id[state["microphones"][0]]
+        fields = {
+            "id": state["id"],
+            "name": state["name"],
+            "revision": state["revision"],
+            "instrument": performance(state),
+            "targets": targets,
+            "style": state.get("style"),
+            "reference": reference,
+            "tracks": [{"name": t["name"], "role": t["role"]} for t in state["tracks"]],
+            "bpm": state["bpm"],
+            "rate": main["rate"],
+            "frames": main["frames"],
+            "tempoChanges": state.get("tempoChanges"),
+            "downbeatFrame": state.get("downbeatFrame"),
+        }
+        if (
+            not state["ready"]
+            or not {"id", "revision", "token"} <= summary.keys()
+            or not summary["token"]
+            or ("instrument" in summary and "targets" not in summary)
+            or any(summary[k] != value for k, value in fields.items() if k in summary)
+        ):
+            raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
+        # A copied project, embedded source or relink must still identify the
+        # same material in the currently connected folder. Never publish paths.
+        try:
+            index = TrackIndex(Path(bound))
+            by_name = {}
+            for wav in index.files():
+                name = unicodedata.normalize("NFC", str(wav.relative_to(index.root)))
+                if name in by_name:
+                    raise ValueError("Ambiguous recording")
+                by_name[name] = wav
+            embedded = Path(state["project"]) / "sources"
+            for track in state["tracks"]:
+                source = by_name.get(track["name"])
+                opened = Path(track["path"])
+                if opened.parent == embedded:
+                    if (
+                        "folderKey" in state
+                        and projects._digest(str(index.root)) != state["folderKey"]
+                    ):
+                        raise ValueError("Different source folder")
+                elif source != opened:
+                    raise ValueError("Different source path")
+                if source is None or not projects._matches(
+                    source, track["sha256"], None, True
+                ):
+                    raise ValueError("Different recording")
+        except (OSError, ValueError) as exc:
+            raise ValueError(
+                "이 곡의 원본 폴더를 박튠에서 연결한 뒤 AI 앱을 다시 여세요."
+            ) from exc
+
+
 def _exchange(req, home, base):
     shared = base / "shared.json"
     action = req["action"]
@@ -96,6 +164,10 @@ def _exchange(req, home, base):
                 if lang["locale"] == "ko"
                 else "Connect your recording folder in BakTune first."
             )
+        if "project" in req:
+            _confirm_project(req["project"], summary, bound)
+            if folder(home) != bound:
+                raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
         snapshot = {**summary, **lang}
         snapshot.pop("song_notes", None)
         atom(shared, {"scope": bound, "data": snapshot})

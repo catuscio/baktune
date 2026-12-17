@@ -443,6 +443,7 @@ def _create(req):
                 {
                     "schema": 1,
                     "id": uuid4().hex,
+                    "folderKey": _digest(scan_result["folder"]),
                     "name": dest.stem,
                     "instrument": instrument,
                     **({"style": style} if style else {}),

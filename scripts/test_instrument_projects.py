@@ -1,5 +1,7 @@
 """The same folder, authorizations and revisions apply to any performance."""
 
+import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +12,7 @@ import numpy as np
 import projects
 from core.tracks import STYLES, channel_groups
 from desktop_errors import message
+from project_link import exchange
 from studio import audio_io
 
 
@@ -99,6 +102,59 @@ class Instruments(unittest.TestCase):
             groups, _ = projects._analysis_tracks(state)
             self.assertEqual(groups["reference"], [state["tracks"][2]["path"]])
             self.assertFalse(set(groups[inst]) & set(groups["reference"]))
+
+    def test_sharing_matches_the_selected_song_and_order(self):
+        home = self.root / "app"
+        home.mkdir(exist_ok=True)
+        folder = home / "folder.txt"
+        copy = self.root / "copy"
+        shutil.copytree(self.folder, copy)
+        for inst in ("drums", "guitar", "bass"):
+            state = projects.dispatch(self.request(inst, embed=inst == "bass"))
+            folder.write_text(str(self.folder))
+            targets = [t["name"] for t in state["tracks"][:2]]
+            summary = {
+                "token": "revision-one",
+                "instrument": inst,
+                "id": state["id"],
+                "revision": 1,
+                "targets": targets,
+                "bpm": 120,
+            }
+            request = {
+                "action": "share",
+                "project": state["project"],
+                "summary": summary,
+            }
+            exchange(request, home)
+            snapshot = home / "DesktopLink/shared.json"
+            saved = snapshot.read_bytes()
+            payload = json.loads(saved)["data"]
+            self.assertEqual(payload["targets"], targets)
+            self.assertNotIn(str(self.root), json.dumps(payload))
+            self.assertNotIn("folderKey", payload)
+            for mismatch in (
+                {"id": "another-project"},
+                {"revision": 2},
+                {"instrument": "bass" if inst != "bass" else "guitar"},
+                {"targets": targets[::-1]},
+                {"tracks": []},
+                {"reference": "other.wav"},
+                {"bpm": 121},
+            ):
+                with (
+                    self.subTest(inst=inst, mismatch=mismatch),
+                    self.assertRaises(ValueError),
+                ):
+                    exchange({**request, "summary": {**summary, **mismatch}}, home)
+            folder.write_text(str(copy))
+            with self.assertRaises(ValueError):
+                exchange(request, home)
+            self.assertEqual(snapshot.read_bytes(), saved)
+        folder.write_text(str(self.folder))
+        (self.folder / "a.WAV").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            exchange(request, home)
 
     def test_role_neutral_filename_and_one_track_need_no_link_confirmation(self):
         for inst in ("drums", "guitar", "bass"):
