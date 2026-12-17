@@ -102,3 +102,18 @@ def drum_groups(groups, channels):
         if close:
             out["close"] = sorted(close)
     return out
+
+
+def fade_groups(groups, channels, rate):
+    """Use available drum profiles and keep uncovered channels at full bandwidth."""
+    known = drum_groups(groups, channels)
+    selected = {
+        name: known[name]
+        for name in ("tom", "oh", "close")
+        if name in known and (name != "oh" or rate > 30000)
+    }
+    covered = {c for ids in selected.values() for c in ids}
+    remaining = [i for i in range(channels) if i not in covered]
+    if remaining:
+        selected["full"] = remaining
+    return selected

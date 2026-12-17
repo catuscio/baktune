@@ -1,4 +1,4 @@
-"""Rank shared crossfades on existing dry mono group slices. No DAW operations."""
+"""Rank shared crossfades on existing linked PCM24 slices. No DAW operations."""
 
 import json
 import sys
@@ -9,6 +9,8 @@ from scipy.signal import butter, find_peaks, sosfiltfilt
 
 from check_group import check
 from core.audio import envelope as envelope
+from core.tracks import fade_groups
+from delivery import recording_slices
 from studio import audio_io
 
 
@@ -18,21 +20,32 @@ def improve(x, y, spec):
     def ms(t):
         return round(rate * t / 1000)
 
-    if rate < 32000 or x.shape != y.shape or x.ndim != 2:
-        raise ValueError("Requires aligned multi-mic clips at 32 kHz or higher")
-    groups = spec["groups"]
-    ids = [mic for k in ("tom", "oh", "close") for mic in groups[k]]
-    if sorted(ids) != list(range(x.shape[1])) or any(
-        not groups[k] for k in ("tom", "oh", "close")
-    ):
-        raise ValueError("Assign each mic once, with tom, oh and close groups present")
+    if rate < 22050 or x.shape != y.shape or x.ndim != 2 or not x.shape[1]:
+        raise ValueError("Requires aligned clips at 22.05 kHz or higher")
+    groups = fade_groups(spec.get("groups", {}), x.shape[1], rate)
+    if sum(map(len, groups.values())) != x.shape[1]:
+        raise ValueError("Use disjoint groups when ranking fades")
+    limits = {"tom": (60, 240), "oh": (5000, 15000), "close": (45, 350)}
     filters = [
-        (groups[key], butter(3, [lo, hi], fs=rate, btype="bandpass", output="sos"))
-        for key, lo, hi in [("tom", 60, 240), ("oh", 5000, 15000), ("close", 45, 350)]
+        (
+            ids,
+            butter(3, limits[key], fs=rate, btype="bandpass", output="sos")
+            if key in limits
+            else None,
+        )
+        for key, ids in groups.items()
     ]
+    weights = np.array(
+        [{"tom": 1, "oh": 0.85, "close": 0.35}.get(k, 1) for k in groups]
+    )
+    tolerance = np.array([0.4 if k == "close" else 0.1 for k in groups])
+    focus = [i for i, k in enumerate(groups) if k != "close"] or [0]
 
     def bands(w):
-        return [sosfiltfilt(sos, w[..., idx], axis=-2) for idx, sos in filters]
+        return [
+            sosfiltfilt(sos, w[..., idx], axis=-2) if sos is not None else w[..., idx]
+            for idx, sos in filters
+        ]
 
     src = bands(x)
     z = y.copy()
@@ -69,36 +82,43 @@ def improve(x, y, spec):
                     )
                     options.append((size, shift, curve))
                     samples.append(piece)
-        batch = np.repeat(y[None, j - pad : j + L + pad], len(options), axis=0)
-        batch[:, pad : pad + L] = samples
+        context = y[None, j - pad : j + L + pad]
+        # Bound temporary filtered copies for high channel counts and sample rates.
+        chunk = max(1, (8 << 20) // context.nbytes)
         left, right = envelope(L, "linear_sum")
-        changes = []
-        for signal, raw in zip(bands(batch), src, strict=True):
-            ref = (
+        reference = [
+            np.mean(
                 raw[j - prev : j - prev + L] ** 2 * left
                 + raw[j - d : j - d + L] ** 2 * right
             )
-            changes.append(
-                10
-                * np.log10(
+            for raw in src
+        ]
+        vals = np.empty((len(options), len(groups)))
+        slope = np.empty(len(options))
+        peak = np.empty(len(options))
+        for start in range(0, len(options), chunk):
+            sl = slice(start, min(start + chunk, len(options)))
+            batch = np.repeat(context, sl.stop - sl.start, axis=0)
+            batch[:, pad : pad + L] = samples[sl]
+            for col, signal in enumerate(bands(batch)):
+                vals[sl, col] = 10 * np.log10(
                     (np.mean(signal[:, pad : pad + L] ** 2, axis=(1, 2)) + 1e-18)
-                    / (np.mean(ref) + 1e-18)
+                    / (reference[col] + 1e-18)
                 )
+            slope[sl] = np.max(
+                abs(np.diff(batch[:, pad - 1 : pad + L + 1], axis=1)), axis=(1, 2)
             )
-        vals = np.array(changes).T
-        slope = np.max(
-            abs(np.diff(batch[:, pad - 1 : pad + L + 1], axis=1)), axis=(1, 2)
-        )
-        score = np.abs(vals) @ np.array([1, 0.85, 0.35]) + np.array(
+            peak[sl] = np.max(abs(batch[:, pad : pad + L]), axis=(1, 2))
+        score = np.abs(vals) @ weights + np.array(
             [0.035 * (L - s) * 1000 / rate for s, _, _ in options]
         )
         good = (
-            np.all(abs(vals) <= abs(vals[0]) + np.array([0.1, 0.1, 0.4]), axis=1)
+            np.all(abs(vals) <= abs(vals[0]) + tolerance, axis=1)
             & (slope <= 1.2 * slope[0])
-            & (np.max(np.abs(samples), axis=(1, 2)) < 0.99)
+            & (peak < 0.99)
         )
         k = int(np.argmin(np.where(good, score, np.inf)))
-        if not good[k] or score[k] > score[0] - 0.85 or max(abs(vals[0, :2])) < 1.7:
+        if not good[k] or score[k] > score[0] - 0.85 or max(abs(vals[0, focus])) < 1.7:
             k = 0
         size, shift, curve = options[k]
         if k:
@@ -109,6 +129,7 @@ def improve(x, y, spec):
                 "frame": j,
                 "candidates": len(options),
                 "changed": bool(k),
+                "groups": list(groups),
                 "before": vals[0].round(3).tolist(),
                 "after": vals[k].round(3).tolist(),
             }
@@ -174,11 +195,7 @@ def run(path, dest):
         raise ValueError("Baseline map mismatch")
     src = [(path.parent / a).resolve() for a, b in spec["pairs"]]
     dry = [(path.parent / b).resolve() for a, b in spec["pairs"]]
-    if any(
-        audio_io.info(p).channels != 1 or audio_io.info(p).subtype != "PCM_24"
-        for p in src + dry
-    ):
-        raise ValueError("Use mono PCM24")
+    columns = list(recording_slices(src))
     x = np.column_stack(
         [audio_io.read(p, start=spec["start"], frames=spec["frames"])[0] for p in src]
     )
@@ -188,7 +205,7 @@ def run(path, dest):
         raise ValueError("Duplicate filename")
     dest.mkdir(parents=True, exist_ok=False)
     for i, p in enumerate(dry):
-        audio_io.write(dest / p.name, z[:, i], spec["rate"], subtype="PCM_24")
+        audio_io.write(dest / p.name, z[:, columns[i]], spec["rate"], subtype="PCM_24")
     spec.update(
         edits=edits, pairs=[[str(p), q.name] for p, q in zip(src, dry, strict=True)]
     )

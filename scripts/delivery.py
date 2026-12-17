@@ -78,6 +78,15 @@ def pcm24_info(path):
     return m
 
 
+def recording_slices(paths):
+    """Recover file boundaries after editing a flat array of linked channels."""
+    column = 0
+    for path in paths:
+        stop = column + pcm24_info(path).channels
+        yield slice(column, stop)
+        column = stop
+
+
 def inspect(group, archive):
     """Verify an existing dry group and byte-for-byte archive, without extracting."""
     group, archive = Path(group), Path(archive)

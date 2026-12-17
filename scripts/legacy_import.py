@@ -115,7 +115,9 @@ def _resolve(spec, archive, tracks):
         names = {_name(basename), _name(re.sub(r"^\d{2} +", "", basename))}
         matches = [t for t in tracks if _name(Path(t["path"]).name) in names]
         if len(matches) != 1 or not matches[0]["eligible"]:
-            raise ValueError(f"Need exactly one mono or stereo PCM24 source matching {basename}")
+            raise ValueError(
+                f"Need exactly one mono or stereo PCM24 source matching {basename}"
+            )
         track = matches[0]
         sources.append(track)
         target = archive / output

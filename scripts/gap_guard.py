@@ -4,7 +4,8 @@ import json
 import sys
 from pathlib import Path
 
-from dry_report import check, fingerprint
+from check_group import channel_at, channel_sources, check
+from dry_report import fingerprint
 from fill_audit import peaks
 from studio import audio_io
 
@@ -24,11 +25,16 @@ def run(a, b, rules, dest):
         return path.parent / h["pairs"][i][1]
 
     changes = {}
+    left, right = channel_sources(a, s), channel_sources(b, t)
+    if len(left) != len(right):
+        raise ValueError("Different channel counts")
     for lane, role in rules["lanes"].items():
         i = role["index"]
         args = (role, rate, 0, s["frames"])
-        old, ref = peaks(audio(a, s, i), *args, song_start=s["start"])
-        new, _ = peaks(audio(b, t, i), *args, ref, song_start=s["start"])
+        _, source, src_side = channel_at(left, i)
+        _, target, dst_side = channel_at(right, i)
+        old, ref = peaks(source, *args, song_start=s["start"], side=src_side)
+        new, _ = peaks(target, *args, ref, song_start=s["start"], side=dst_side)
         for ms in {v[0] for v in old} ^ {v[0] for v in new}:
             changes.setdefault(ms, []).append(lane)
     undo = []

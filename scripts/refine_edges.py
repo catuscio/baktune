@@ -1,4 +1,4 @@
-"""Compare alternate cut handles with fixed timing. Requires verified dry PCM24 mono group."""
+"""Compare alternate cut handles with fixed timing. Requires a verified dry PCM24 group."""
 
 import json
 import sys
@@ -8,22 +8,24 @@ import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
 from check_group import check
-from optimize_fades import envelope
+from core.audio import envelope
+from core.audio import render as render_map
+from core.tracks import fade_groups
+from delivery import pcm24_info
 from studio import audio_io
 
 
 def _bands(t, r, groups):
+    limits = {"tom": (60, 240), "oh": (5000, 15000), "close": (45, 350)}
     return [
         sosfiltfilt(
-            butter(3, [lo, hi], fs=r, btype="bandpass", output="sos"),
+            butter(3, limits[name], fs=r, btype="bandpass", output="sos"),
             t[:, idx],
             axis=0,
         )
-        for lo, hi, idx in [
-            (60, 240, groups["tom"]),
-            (5000, 15000, groups["oh"]),
-            (45, 350, groups["close"]),
-        ]
+        if name in limits
+        else t[:, idx]
+        for name, idx in groups.items()
     ]
 
 
@@ -48,12 +50,11 @@ def tune(path, output, detected):
     if not check(path)["map_match"]:
         raise ValueError("unverified")
     pairs = [[(path.parent / p).resolve() for p in pair] for pair in spec["pairs"]]
-    if r < 32000 or any(
-        audio_io.info(p).channels != 1 or audio_io.info(p).subtype != "PCM_24"
-        for pair in pairs
-        for p in pair
-    ):
-        raise ValueError("mono PCM24 required")
+    if r < 22050:
+        raise ValueError("Expected at least 22.05 kHz")
+    channels = sum(pcm24_info(p).channels for p, _ in pairs)
+    groups = fade_groups(spec.get("groups", {}), channels, r)
+    weights = [{"tom": 1, "oh": 0.9, "close": 0.55}.get(k, 1) for k in groups]
     if len({q.name for _, q in pairs}) != len(pairs):
         raise ValueError("duplicate names")
     dst.mkdir(parents=True, exist_ok=False)
@@ -69,7 +70,7 @@ def tune(path, output, detected):
 
     def score(f, g, u, v):
         ans = 0
-        for w, x, y in zip([1, 0.9, 0.55], u, v, strict=True):
+        for w, x, y in zip(weights, u, v, strict=True):
             e = 10 * np.log10(
                 pwr((f * x + g * y) ** 2)
                 / pwr((f * f * x * x + g * g * y * y) / np.maximum(f * f + g * g, 1e-8))
@@ -112,8 +113,8 @@ def tune(path, output, detected):
             [audio_io.read(p, start=pre + start - d, frames=N)[0] for p, q in pairs]
         )
         # All candidates share the same scoring window and reference.
-        u = _bands(a, r, spec["groups"])
-        v = _bands(b, r, spec["groups"])
+        u = _bands(a, r, groups)
+        v = _bands(b, r, groups)
         A, B = _gains(j - start, L, oldcurve, N)
         ref = A * a + B * b
         ceiling = np.maximum(_curvature(ref) * 1.18, 0.002)
@@ -173,24 +174,9 @@ def render(spec, pairs, new, dst, report):
     pre = spec["start"]
     n = spec["frames"]
     for p, q in pairs:
-        x = audio_io.read(p, start=pre, frames=n)[0]
-        z = x.copy()
-        last = delay = 0
-        for row in new:
-            j, d, L = row[:3]
-            if min(last - delay, j - d) < 0 or max(j + L - delay, j + L - d) > len(x):
-                raise ValueError("missing handle")
-            z[last:j] = x[last - delay : j - delay]
-            left, right = envelope(L, row[3] if len(row) > 3 else "linear_sum")
-            z[j : j + L] = (
-                x[j - delay : j - delay + L] * left[:, 0]
-                + x[j - d : j - d + L] * right[:, 0]
-            )
-            last = j + L
-            delay = d
-        if delay:
-            raise ValueError("final delay must return to zero")
-        audio_io.write(dst / q.name, z, r, subtype="PCM_24")
+        x = audio_io.read(p, start=pre, frames=n, always_2d=True)[0]
+        moves = [row if len(row) == 4 else [*row, "linear_sum"] for row in new]
+        audio_io.write(dst / q.name, render_map(x, moves), r, subtype="PCM_24")
     spec.update(pairs=[[str(p), q.name] for p, q in pairs], edits=new)
     m = dst / "group.json"
     m.write_text(json.dumps(spec, ensure_ascii=False, indent=2))

@@ -1,4 +1,4 @@
-"""Retune positive-delay crossfades inside approved windows only. Mono PCM24 groups."""
+"""Compare positive-delay crossfades inside existing windows in linked PCM24 files."""
 
 import json
 import sys
@@ -7,9 +7,12 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
-from dry_report import check, fingerprint
+from check_group import channel_at, channel_sources, check
+from core.audio import envelope
+from core.tracks import checked_groups
+from delivery import recording_slices
+from dry_report import fingerprint
 from fill_audit import peaks
-from optimize_fades import envelope
 from studio import audio_io
 
 
@@ -42,10 +45,10 @@ def choose(x, y, h, old, d, L, r, g, oh, tom):
     mid = h + L // 2
     t = np.clip((np.arange(len(y)) - h) / (L - 1), 0, 1)
     f = (0.5 - 0.5 * np.cos(np.pi * t))[:, None]
-    filters = [
-        butter(3, b, fs=r, btype="bandpass", output="sos")
-        for b in [(45, 180), (130, 350), (5000, 15000)]
-    ]
+    limits = [(45, 180), (130, 350)]
+    if r > 30000:
+        limits.append((5000, 15000))
+    filters = [butter(3, b, fs=r, btype="bandpass", output="sos") for b in limits]
 
     def bands(z):
         return [sosfiltfilt(s, z, axis=0) for s in filters]
@@ -55,9 +58,9 @@ def choose(x, y, h, old, d, L, r, g, oh, tom):
     ]
 
     def powers(w, i):
-        return np.column_stack(
-            [(w @ g) ** 2, np.mean(w[:, oh if i == 2 else tom] ** 2, axis=1)]
-        )
+        selection = oh if i == 2 else tom
+        focus = w[:, selection] if len(selection) else w
+        return np.column_stack([(w @ g) ** 2, np.mean(focus**2, axis=1)])
 
     ref = [(1 - f) * powers(a, i) + f * powers(b, i) for i, (a, b) in enumerate(arms)]
 
@@ -73,10 +76,10 @@ def choose(x, y, h, old, d, L, r, g, oh, tom):
                 z = w[s]
                 gram = a[s].T @ ((1 - f[s]) * a[s]) + b[s].T @ (f[s] * b[s])
                 phase.extend(pair_db(z.T @ z) - pair_db(gram))
-        # Track short-window variation in tom lows and overhead highs.
+        # Missing close or ambient roles fall back to linked-channel energy.
         k = round(0.010 * r)
         tail = []
-        for i in (0, 2):
+        for i in range(0, len(filters), 2):
             p = powers(ws[i], i)[:, 1]
             tail.extend(
                 db(p[a : a + k].mean()) - db(ref[i][a : a + k, 1].mean())
@@ -85,13 +88,14 @@ def choose(x, y, h, old, d, L, r, g, oh, tom):
         return np.array(vals), np.array(phase), np.array(tail)
 
     base, p0, t0 = measure(bands(y))
+    span = len(base) // 2
 
     def score(a, p, t):
         return (
-            abs(a[:6]).sum()
-            + 0.5 * abs(a[6:]).sum()
+            abs(a[:span]).sum()
+            + 0.5 * abs(a[span:]).sum()
             + 0.3 * np.mean(abs(t))
-            + 0.2 * max(0, -p.min())
+            + 0.2 * max(0, -p.min(initial=0))
         )
 
     original = score(base, p0, t0)
@@ -99,7 +103,7 @@ def choose(x, y, h, old, d, L, r, g, oh, tom):
     winner = None
     count = 0
     slope = np.max(abs(np.diff(y[h - 1 : h + L + 1], axis=0)), axis=0)
-    if max(abs(base[:6])) >= 0.45:
+    if max(abs(base[:span])) >= 0.45:
         for off, size, curve in options(L, d - old, r):
             count += 1
             a = h + off
@@ -126,14 +130,25 @@ def choose(x, y, h, old, d, L, r, g, oh, tom):
             if (
                 cost < best
                 and original - cost >= 0.35
-                and max(abs(base[:6]) - abs(val[:6])) >= 0.25
+                and max(abs(base[:span]) - abs(val[:span])) >= 0.25
             ):
-                winner = (off, size, curve, z[sl].copy(), val, p.min())
+                winner = (
+                    off,
+                    size,
+                    curve,
+                    z[sl].copy(),
+                    val,
+                    float(p.min()) if p.size else None,
+                )
                 best = cost
     return winner, {
         "trials": count,
         "before": base.tolist(),
-        "min_pair_before": float(p0.min()),
+        "min_pair_before": float(p0.min()) if p0.size else None,
+        "bands_hz": limits,
+        "energy_channels": [
+            list(oh if i == 2 else tom) or "all" for i in range(len(limits))
+        ],
         "score_before": float(original),
         "score_after": float(best),
     }
@@ -151,31 +166,25 @@ def run(path, rules, dest, weights=None):
         ((path.parent / a).resolve(), (path.parent / b).resolve())
         for a, b in s["pairs"]
     ]
-    if (
-        r < 32000
-        or any(
-            audio_io.info(b).channels != 1 or audio_io.info(b).subtype != "PCM_24"
-            for _, b in files
-        )
-        or not check(path)["map_match"]
-    ):
-        raise ValueError("Check mono PCM24 map and sample rate")
-    oh, tom = [s["groups"][k] for k in ("oh", "tom")]
-    if not oh or not tom or not rules["lanes"]:
-        raise ValueError("Missing mic groups or attack rules")
-    g = (
-        np.ones(len(files)) / len(files)
-        if weights is None
-        else np.asarray(weights, float)
-    )
-    if g.shape != (len(files),) or not np.isfinite(g).all() or not g.any():
+    if r < 22050 or not check(path)["map_match"]:
+        raise ValueError("Check PCM24 map and sample rate")
+    columns = list(recording_slices(b for _, b in files))
+    channels = channel_sources(path, s)
+    count = len(channels)
+    groups = checked_groups(s.get("groups", {}), count)
+    oh, tom = [groups.get(k, []) for k in ("oh", "tom")]
+    if not rules.get("lanes"):
+        raise ValueError("Missing attack rules")
+    g = np.ones(count) / count if weights is None else np.asarray(weights, float)
+    if g.shape != (count,) or not np.isfinite(g).all() or not g.any():
         raise ValueError("Invalid mono weights")
     hits = []
     for role in rules["lanes"].values():
+        _, recording, side = channel_at(channels, role["index"])
         hits.extend(
             round(t * r / 1000)
             for t, _ in peaks(
-                files[role["index"]][1], role, r, 0, n, song_start=s["start"]
+                recording, role, r, 0, n, song_start=s["start"], side=side
             )[0]
         )
     rows = []
@@ -213,14 +222,15 @@ def run(path, rules, dest, weights=None):
         if any(j - 0.012 * r <= t <= j + L + 0.005 * r for t in hits):
             row["status"] = "attack_guard"
             continue
-        x = np.stack(
+        x = np.column_stack(
             [
                 audio_io.read(a, start=s["start"] + start - m, frames=N + 2 * m)[0]
                 for a, b in files
-            ],
-            1,
+            ]
         )
-        y = np.stack([audio_io.read(b, start=start, frames=N)[0] for a, b in files], 1)
+        y = np.column_stack(
+            [audio_io.read(b, start=start, frames=N)[0] for a, b in files]
+        )
         win, stats = choose(x, y, h, prev, d, L, r, g, oh, tom)
         row.update(stats)
         if win:
@@ -231,15 +241,15 @@ def run(path, rules, dest, weights=None):
                 status="candidate",
                 proposal=s["edits"][i],
                 after=val.tolist(),
-                min_pair_after=float(p),
+                min_pair_after=p,
             )
             print(i + 1, edit, s["edits"][i], flush=True)
     dest.mkdir(parents=True)
     s["pairs"] = []
     for i, (a, b) in enumerate(files):
-        z = audio_io.read(b)[0]
+        z = audio_io.read(b, always_2d=True)[0]
         for j, patch in patches:
-            z[j : j + len(patch)] = patch[:, i]
+            z[j : j + len(patch)] = patch[:, columns[i]]
         name = f"{i + 1:02d}-{b.stem}.wav"
         audio_io.write(dest / name, z, r, subtype="PCM_24")
         s["pairs"].append([str(a), name])

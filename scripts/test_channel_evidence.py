@@ -1,5 +1,7 @@
 """Read-only measurements operate on channels, independently of instrument names."""
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -8,10 +10,17 @@ from unittest.mock import patch
 
 import numpy as np
 
+import gap_fades
+import gap_guard
+import gap_stress
+import optimize_fades
+from audition import create
+from check_group import check
 from core.tracks import checked_groups
 from delivery import write_mic
 from dry_report import report
 from fill_audit import _audit_verified
+from refine_edges import tune
 from seam_audit import clipping_runs
 from studio import audio_io
 from test_phase_windows import fixture
@@ -142,6 +151,69 @@ class ChannelEvidence(unittest.TestCase):
             self.assertEqual(
                 clipping_runs(p, 4, len(x) - 4), [[[262150, 1]], [[262141, 5]]]
             )
+
+    def test_preview_tools_keep_sparse_file_layout_and_shared_delays(self):
+        for rate, widths, groups in [
+            (22050, [1], {}),
+            (48000, [2, 1], {"room": [0, 1], "kick": [2]}),
+            (44100, [1, 2, 1], {"tom": [0], "oh": [1, 2], "close": [3]}),
+        ]:
+            with self.subTest(rate=rate, widths=widths):
+                t = np.arange(rate) / rate
+                signals = [
+                    np.column_stack(
+                        [0.08 * np.sin(2 * np.pi * 90 * t + k) for k in range(width)]
+                    )
+                    for width in widths
+                ]
+                shift = round(rate * 0.005)
+                edits = [
+                    [round(rate * pos), delay, round(rate * 0.012), "linear_sum"]
+                    for pos, delay in [(0.28, shift), (0.71, 0)]
+                ]
+                path = self.group(signals, edits, rate, groups)
+                root = path.parent
+                rules = {
+                    "bpm": 120,
+                    "lanes": {"track": {"index": sum(widths) - 1, "band": [50, 2500]}},
+                }
+
+                def verified(folder, root=root, shift=shift, widths=widths):
+                    dest = root / folder / "group.json"
+                    self.assertTrue(check(dest)["map_match"])
+                    data = json.loads(dest.read_text())
+                    self.assertEqual([e[1] for e in data["edits"]], [shift, 0])
+                    self.assertEqual(
+                        [
+                            audio_io.info(dest.parent / f).channels
+                            for _, f in data["pairs"]
+                        ],
+                        widths,
+                    )
+                    return dest
+
+                with (
+                    contextlib.redirect_stdout(io.StringIO()),
+                    np.errstate(invalid="raise"),
+                ):
+                    op = {"index": 0, "window_ms": [270, 302], "lengths_ms": [12]}
+                    create(path, {"operations": [op]}, rules, root / "take")
+                    verified("take")
+                    optimize_fades.run(path, root / "fades")
+                    verified("fades")
+                    tune(
+                        path,
+                        root / "refine",
+                        {"tracks": {"probe": {"extra": [[286]], "missing": []}}},
+                    )
+                    verified("refine")
+                    gap_fades.run(path, rules, root / "gap")
+                    proposal = verified("gap")
+                    gap_guard.run(path, proposal, rules, root / "guard")
+                    guarded = verified("guard")
+                    result = gap_stress.run(path, guarded, None)
+                    self.assertEqual("oh_60" in result[0], "oh" in groups)
+                    json.dumps(result, allow_nan=False)
 
     def test_incomplete_context_requires_review_and_next_join_is_measured(self):
         x, edits = fixture(48000)

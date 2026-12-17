@@ -8,6 +8,8 @@ import numpy as np
 
 from check_group import check
 from core.audio import envelope, render
+from core.tracks import fade_groups
+from delivery import recording_slices
 from fill_audit import audit as fills
 from seam_audit import audit as seams
 from studio import audio_io
@@ -15,6 +17,7 @@ from tail_windows import low, windows
 
 
 def optimize(x, r, groups, edits, index, options):
+    groups = fade_groups(groups, x.shape[1], r)
     d = edits[index][1]
     prev = edits[index - 1][1] if index else 0
     pad = round(0.075 * r)
@@ -48,15 +51,16 @@ def optimize(x, r, groups, edits, index, options):
                 if abs(z).max() >= 1:
                     continue
                 score = 0
-                for m in groups["tom"]:
+                for m in groups.get("tom", []):
                     metrics = windows(
                         low(a[:, m], r), low(b[:, m], r), low(z[:, m], r), r, pad, n
                     )
                     for w in metrics.values():
                         if w["reference_dbfs"] > -65:
                             score += max(abs(w["min_db"]), abs(w["max_db"]))
-                for g in ["oh", "close"]:
-                    ix = groups[g]
+                for g, ix in groups.items():
+                    if g == "tom":
+                        continue
 
                     score += abs(
                         10
@@ -83,11 +87,7 @@ def create(path, plan, rules, dest):
         raise ValueError("Bad input map")
     r = spec["rate"]
     src = [(path.parent / a).resolve() for a, _ in spec["pairs"]]
-    if any(
-        audio_io.info(a).subtype != "PCM_24" or audio_io.info(a).channels != 1
-        for a in src
-    ):
-        raise ValueError("Mono PCM24 source required")
+    columns = list(recording_slices(src))
     x = np.column_stack(
         [audio_io.read(a, start=spec["start"], frames=spec["frames"])[0] for a in src]
     )
@@ -105,13 +105,15 @@ def create(path, plan, rules, dest):
         if "delay_ms" in op:
             edits[i][1] = round(op["delay_ms"] * r / 1000)
         if "window_ms" in op:
-            report[str(i)], edits[i] = optimize(x, r, spec["groups"], edits, i, op)
+            report[str(i)], edits[i] = optimize(
+                x, r, spec.get("groups", {}), edits, i, op
+            )
     z = render(x, edits)
     dest.mkdir()
     pairs = []
     for i, a in enumerate(src):
         name = f"mic-{i:03}.wav"
-        audio_io.write(dest / name, z[:, i], r, subtype="PCM_24")
+        audio_io.write(dest / name, z[:, columns[i]], r, subtype="PCM_24")
         pairs.append([str(a), name])
     target = dest / "group.json"
     target.write_text(json.dumps(dict(spec, edits=edits, pairs=pairs), indent=2))

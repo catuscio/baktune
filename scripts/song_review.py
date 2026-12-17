@@ -87,7 +87,7 @@ def _config(state, req):
         track = tracks[key]
         _require(
             track["eligible"] and track["role"] not in BACKING,
-            f"{track['name']} · 모노 또는 스테레오 PCM24 WAV로 다시 내보내 주세요."
+            f"{track['name']} · 모노 또는 스테레오 PCM24 WAV로 다시 내보내 주세요.",
         )
         sources.append(
             {

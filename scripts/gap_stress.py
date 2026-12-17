@@ -7,6 +7,8 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
+from check_group import channel_sources
+from core.tracks import checked_groups
 from dry_report import fingerprint
 from studio import audio_io
 
@@ -37,7 +39,7 @@ def modes(x, r, m, oh):
     return {
         "kit": kit,
         "mono": kit.mean(1, keepdims=True),
-        "oh": x[:, oh] @ m[oh],
+        **({"oh": x[:, oh] @ m[oh]} if len(oh) else {}),
         "comp": wet,
         "parallel": (kit + wet) / 2,
         "bright": boost(5000, "highpass"),
@@ -46,12 +48,11 @@ def modes(x, r, m, oh):
 
 
 def read(path, s, start, n):
-    return np.stack(
+    return np.column_stack(
         [
             audio_io.read(path.parent / b, start=start, frames=n)[0]
             for a, b in s["pairs"]
-        ],
-        1,
+        ]
     )
 
 
@@ -61,10 +62,11 @@ def run(a, b, m):
         raise ValueError("File mismatch")
     s, t = [json.loads(p.read_text()) for p in [a, b]]
     r = s["rate"]
-    oh = s["groups"]["oh"]
+    channels = len(channel_sources(a, s))
+    oh = checked_groups(s.get("groups", {}), channels).get("oh", [])
     if m is None:
         m = np.repeat(np.array(info["weights"])[:, None], 2, axis=1)
-    if m.shape != (len(s["pairs"]), 2) or not np.isfinite(m).all():
+    if m.shape != (channels, 2) or not np.isfinite(m).all():
         raise ValueError("Expected channel by stereo matrix")
     rows = []
     for row in info["rows"]:
