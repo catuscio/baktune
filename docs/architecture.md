@@ -13,6 +13,14 @@ The musician works in an AI conversation. BakTune has two user-facing jobs, conn
 
 BakTune processing, playback and approval stay on the recording Mac. A supported AI client may expose its own local session in a browser. No BakTune account, public gateway or custom OAuth provider is required. Never expose the loopback player to the network.
 
+## One performance per project
+
+The current source uses the same folder picker, role confirmation, tempo map, proposal schema, preview, decision history and delivery for drums, guitar and bass. [Preview 4](free-preview.md) uses the earlier paths. An existing project without an instrument keeps its original drum interpretation. Legacy guitar and bass studios retain their own saved choices.
+
+The agent uses [one operating skill](../SKILL.md) and [11 scoped tools](local-mcp.md). The player receives data, validates the proposed bars and optional source frame against the project and prepares A plus the requested movement and a half movement when distinct. Use the main guitar or bass capture for note evidence. Measure all linked channels for edit integrity. The [listening guide](../references/listening.md) describes instrument-specific checks.
+
+The desktop shares a snapshot only on request. The local binding tracks the folder connection, selected project, source identities and decision file. A different project, a changed review or a changed decision ends access to the old snapshot. Delayed stops and responses apply only to the token they observed. Returning to the same directory does not reactivate a disconnected client. Folder access and saved song notes are separate from this snapshot.
+
 ## Storage and recovery
 
 Default projects reference external WAVs. Embedded copies require space and hash checks. Back up the entire .baktune directory plus referenced recordings. Keep sources.json as the original manifest and retain relinks in project.json. Relink by content. Missing or changed sources must preserve decisions and block further approval or export.
@@ -27,4 +35,6 @@ The Python worker accepts line-delimited requests. Use unique job IDs for cancel
 - Compare PCM24 delivery using nearest-even rounding at 2²³. The general WAV writer has a distinct 2³¹ rounding step. In the original half-step test 4,096 of 8,192 samples differed with Rust round() and zero with round_ties_even(). See the [original dependency review and sources](https://github.com/catuscio/baktune/blob/v0.1.0-preview.2/docs/rust-dependency-review.ko.md).
 - Treat names as suggestions. Store the selected files in musician-confirmed order. Each mono recording contributes one channel and each stereo recording contributes left then right. Use this order in monitor matrices, detection lanes and dry checks. Preserve the original file boundaries at export.
 - Apply a common sample map and fades to simultaneous microphones. Keep separate performances independent. Leave gain, polarity and tuning unchanged. A full edit returns to zero delay. Reject overlaps, insufficient source handles and unclosed maps. Do not clamp intentional shifts to a fixed millisecond window.
+- A measured attack can trigger [shared fade placement](../scripts/adaptive_joins.py). Keep exact target displacement, source order, both handles and the original ownership bounds. Compare the proposed and original joins before listening. Record the selected map in the plan and use that map for replay and export.
+- [Verify](../scripts/performance_quality.py) the rendered samples and any requested movement before storing a choice. After placement, check both source arms against each detected attack from 2 ms before to 12 ms after its onset. Check uncertainty, pairwise sums and decay separately. Only the musician approves. Reopen the exported files and ZIP and verify the receipt.
 - Keep analysis markers advisory. Confirm phrasing, pickup notes, doubles, rolls and decays by ear. Recheck in mono in the actual mix. [Advanced timing, export and migration](advanced.ko.md) covers the exact CLI inputs.

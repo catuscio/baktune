@@ -1,6 +1,6 @@
 # Drum session and delivery checks
 
-Run commands from the installed skill or repository root with `uv run --locked --no-dev` and absolute paths to session files. Use Python 3.12 or newer. Prefer aligned WAV exports. For trusted non-WAV input, read [optional audio formats](../docs/developer.md#optional-audio-formats) before loading a native decoder. Keep dependency updates separate from listening and delivery.
+For a new session use the [common project workflow](../docs/local-mcp.md#work-with-a-desktop-song). Run these commands from the repository root or a full CLI installation with `uv run --locked --no-dev` and absolute paths to session files. Use Python 3.12 or newer. Prefer aligned WAV exports. For trusted non-WAV input, read [optional audio formats](../docs/developer.md#optional-audio-formats) before loading a native decoder. Keep dependency updates separate from listening and delivery.
 
 ## Establish the session
 

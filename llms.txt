@@ -12,6 +12,8 @@
 ## Using a connected client
 
 - [Agent workflow](https://github.com/catuscio/baktune/blob/main/SKILL.md): Inspect the tools actually available in this conversation. Never claim a connection before a successful tool call.
-- [Local tools](https://github.com/catuscio/baktune/blob/main/docs/local-mcp.md): Ask to open the synthetic example first. Confirm grouping and song scope before proposing changes. Only the musician may approve.
+- [Local tools](https://github.com/catuscio/baktune/blob/main/docs/local-mcp.md): Use the selected song or example. Confirm scope, linked recordings and timing reference. Check the installed tools before proposing changes. Only the musician may approve and export.
+- [Current source](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md#source): One workflow for drums, guitar and bass. The published Preview 4 has separate controls.
+- [한국어 개발 버전](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md#source): 악기별 작업과 폴더 선택 방법을 안내합니다.
 - [Privacy](https://github.com/catuscio/baktune/blob/main/docs/privacy.md): Never ask users to paste configuration, credentials or recordings into chat.
 - [Verification](https://github.com/catuscio/baktune/blob/main/docs/verification.md): Separate local test evidence from real account support.

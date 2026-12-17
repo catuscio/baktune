@@ -54,15 +54,17 @@ Keep the plan, decisions, sources, working directories and receipts together. Sh
 
 [Open your recordings in the Mac app](free-preview.md#setup)
 
-[Agent tools](local-mcp.md) · [Guitar and bass guide](../references/strings.md) · [Research](../references/guitar-bass-research.md) · [Onset evaluation](verification.md#onset-evaluation)
+[Agent tools](local-mcp.md) · [Listening checks for all three instruments](../references/listening.md) · [Earlier guitar and bass CLI](../references/strings.md) · [Research](../references/guitar-bass-research.md) · [Onset evaluation](verification.md#onset-evaluation)
 
-Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. In the development source, drum delivery accepts one or more aligned mono or stereo PCM24 WAVs. [Preview 4](free-preview.md) accepts 2–32 mono files. Guitar and bass support mono or stereo PCM24 and float32 WAVs. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](#optional-audio-formats).
+Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. The development build accepts one or more aligned mono or stereo PCM24 or float32 WAVs for any of the three instruments. Match sample rates and lengths within the performance. Backing can end earlier or later. [Preview 4](free-preview.md) still requires 2–32 mono PCM24 files for drum delivery. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](#optional-audio-formats).
 
 | What you have | Where to start |
 | --- | --- |
 | A folder of unfamiliar stems | [Scan the folder and confirm roles](../assets/player/STUDIO.md#map-existing-exports) |
 | Drums, guitars and bass to assess | [Analyze signed offsets and find places to listen](../references/analysis.md) |
-| Raw mics and candidate timing changes | [Prepare a studio from a sample edit map](../references/preflight.md#build-a-review-from-raw-microphones) |
+| One performance and a reference track | [Prepare a review from WAVs](../references/preflight.md#build-a-review-from-aligned-wavs) |
+| A guitar rake, bend or separate double | [Check the attack and the sustain](../references/listening.md#guitar) |
+| A bass pickup or slide against the kick | [Compare the pluck and note body](../references/listening.md#bass) |
 | A roll, flam or ambiguous return | [Describe the intended hits and rests](../references/performance.md) |
 | A chopped tom or repeating cymbal tail | [Audit seams](../references/fill-review.md) and [compare fades](../references/gaps.md) |
 | A session in Logic Pro | [Check grouping, polarity and the real mix](../references/logic.md) |
@@ -70,34 +72,27 @@ Use common-origin WAV exports. The default installation reads PCM and IEEE float
 
 ### How the edits work
 
-Every simultaneous drum microphone follows the same delay map and crossfade boundaries. An integer sample offset moves a passage. A second transition returns to the original timeline. The renderer leaves timing outside the selected ranges intact and applies no automatic gain, EQ, polarity reversal or time stretching.
+Every simultaneous capture of a performance follows the same delay map and crossfade boundaries. An integer sample offset moves a passage. A second transition returns to the original timeline. The renderer leaves timing outside the selected ranges intact and applies no automatic gain, EQ, polarity reversal or time stretching.
 
 Approval binds a version to the SHA-256 of its listening WAV. A prepared multitrack session also binds the dry samples. Before assembly the tool reconstructs the preview from the selected microphones, checks both fingerprints, and rejects unresolved overlaps. After assembly it reopens the dry outputs, checks sample ownership and compares the archived bytes. [The verification guide](../references/preflight.md) explains the tolerances and limits.
+
+A proposal with a measured attack frame can adjust the positions and widths of two shared fades. The search uses one set of boundaries across the linked channels. It compares the short and long windows, retains the signed shift and stays within the original edit range. Unmeasured moves and explicit maps keep their original boundaries. The plan freezes the chosen map before listening. [Validation and limits](verification.md#placement)
 
 A dry-map check can catch an unintended channel move. It cannot decide whether a fill breathes, a cymbal tail sounds repeated, or a DAW compressor exaggerates a join. Listen through the transition with the band and check the current mix in mono.
 
 ### Scope and privacy
 
-- Drums support changes of tempo and meter at bar boundaries and a first downbeat offset. Guitar and bass use a fixed 4/4 grid. The fill auditor can use measured time slots or a stepped tempo map. Confirm the drum take and its channel layout. Use 32 kHz or higher for the 15 kHz screens. The [audit guide](../references/fill-review.md) explains unavailable measurements.
+- All three instruments support tempo and meter changes at bar boundaries and a first downbeat offset. The fill auditor can use measured time slots or a stepped tempo map. Confirm one performance and its channel layout. Use 32 kHz or higher for the 15 kHz screens. The [audit guide](../references/fill-review.md) explains unavailable measurements.
 - Keep some audio before the first downbeat when counting attacks. Mapped screening includes an early attack if it is at most half a subdivision before the downbeat. Each beat has four subdivisions. The report keeps the measured timestamp and signed offset. Listening and edit boundaries stay on the original map. Run `uv run --locked --extra mcp python tools/check_onset_context.py` to compare a hard cut with two views of the same synthetic recording.
-- The player uses PCM16 listening copies and shared monitoring gain. Pre-mixed A/B exports support listening and decision tracking. Dry delivery requires the original microphones and their edit maps.
+- The player uses PCM16 listening copies and shared monitoring gain. Pre-mixed A/B exports support listening and decision tracking. Dry delivery requires the original recordings and their edit maps.
 - The scripts never operate Logic Pro directly. Perform any DAW import, grouping and bounce checks separately.
 - Generated `data.js` files contain recoverable audio. Reports and plans can contain private paths. Keep sessions outside the source tree. Only open studios built from trusted inputs.
 
 ## Use as an agent skill
 
-Choose any of the commands below from the checkout. Each produces a self-contained directory with its own entry point and a copy of the shared runtime. No other skill is required. The repository root is the band skill. The source folders under skills hold just the entry metadata. Use the installer to include the runtime.
+Managed setup installs one [BakTune skill](../SKILL.md) for clients that support local skills. Its two short guides cover [session steps](../references/session.md) and [listening](../references/listening.md). The local [MCP tools](local-mcp.md) handle measurements and project handoff. The setup app manages the runtime separately.
 
-```sh
-python3 tools/install_skill.py baktune-drums
-python3 tools/install_skill.py baktune-guitar
-python3 tools/install_skill.py baktune-bass
-python3 tools/install_skill.py baktune
-```
-
-The default parent is `~/.agents/skills`. Override it with `--location PATH`. Existing destinations are protected. Stage updates in a fresh directory, compare local changes and restart the agent session after installation.
-
-> Use $baktune-drums to inspect these exports. Rank the transitions where the drums disagree with both guitars. Leave the files untouched and show me one natural repeat for each suggestion.
+For development, `python3 tools/install_skill.py baktune --location PATH` stages a self-contained copy in a fresh directory outside the checkout. The older names `baktune-drums`, `baktune-guitar` and `baktune-bass` remain available to manual CLI users. Managed setup migrates its own earlier copies and preserves user edits.
 
 ## Command line
 
@@ -110,7 +105,7 @@ Run `./baktune --help` in the checkout with Python 3 and uv on your PATH. The la
 | `baktune guitar`, `baktune bass` | Analyze or build a listening studio |
 | `baktune band` | Rank passages or import annotations |
 | `baktune demo`, `baktune serve` | Generate a demo or serve a local player |
-| `baktune prepare`, `baktune delivery`, `baktune final` | Prepare, verify and review drum delivery |
+| `baktune prepare`, `baktune delivery`, `baktune final` | Prepare, verify and review a drum, guitar or bass delivery |
 | `baktune install-skill` | Install one self-contained skill |
 
 Append `--help` to a command for its arguments. Existing script paths and saved review keys remain compatible.
@@ -218,8 +213,8 @@ recording intent independently of automatic detections.
 #### Where a check runs
 
 - **Agent tools** inspect the selected files and prepare comparisons. The musician confirms which recordings capture the same take. Keep each independently played part separate, even when two files have the same role. Use [the role guide](../references/analysis.md) for repeated or unknown microphones.
-- **Delivery checks** verify the approved version, source identity, timing map and exported samples. A failed verification stops publication. [The file checks](../references/preflight.md) include exact PCM outside fades and allow one code of rounding inside for a shared drum map.
-- **Listening warnings** identify joins to revisit. A repeated dry source span can trigger a warning even without a detected attack. A local guitar or bass edit can carry that warning into its receipt. A warning never chooses a version.
+- **Delivery checks** verify the approved version, source identity, timing map and exported samples. A failed verification stops publication. [The file checks](../references/preflight.md) require exact PCM outside blends. The independent PCM24 map audit allows one code of rounding inside a blend. A new delivery also has to match the approved dry hash and archive bytes. Float32 uses the original single-precision representation.
+- **Listening warnings** identify joins to revisit. A repeated dry source span can trigger a warning even without a detected attack. Each performance receipt records the chosen version’s warnings. A warning never chooses a version.
 - **Offline measurements** are available with `uv run --locked scripts/dry_report.py group.json rules.json --phase-windows --decay-context`. See [custom channels and bands](../references/fill-review.md#choose-channels-and-bands). Keep the actual mono fold and DAW processing in the listening check.
 - **Development tests** compare methods before adoption. The earlier [decision benchmark](#fixed-observations) retains its original mono fixture, required groups and scoring rules for replay. Those fixture requirements apply only to that study.
 

@@ -1,6 +1,6 @@
-# Guitar and bass review
+# Earlier guitar and bass CLI projects
 
-Run commands from the installed skill directory or repository root. Keep the inputs, manifest and each new output directory outside it. Use aligned mono or stereo WAVs, fixed 4/4 and a common origin. Each section covers whole bars, at most 20 seconds. If the files are already trimmed to bar 5 set `source_first` to 5. Otherwise it defaults to 1. A render uses a new directory. Give every changed review a fresh storage name.
+For a new session use the [common project workflow](../docs/local-mcp.md#work-with-a-desktop-song). These commands are for older manifests and use the repository root or a full CLI installation. Keep the inputs, manifest and each new output directory outside it. Use aligned mono or stereo WAVs, fixed 4/4 and a common origin. Each section covers whole bars, at most 20 seconds. If the files are already trimmed to bar 5 set `source_first` to 5. Otherwise it defaults to 1. A render uses a new directory. Give every changed review a fresh storage name.
 
 ## Example
 

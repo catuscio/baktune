@@ -2,6 +2,114 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+<a id="placement"></a>
+
+## Drums, guitar and bass in one workflow
+
+December 18, 2026. Development source through `de32385` on Apple silicon,
+macOS 27.2.1, Python 3.12.13, NumPy 2.5.5 and SciPy 1.18.1. [Preview 4](free-preview.md)
+uses the earlier workflow. All examples below use generated signals.
+
+### Does moving the fades protect the notes?
+
+For a measured note the [renderer](../scripts/prepare.py) compares a fixed
+pair of fades with a [search inside the same edit](../scripts/adaptive_joins.py).
+Both versions use the same recordings, requested displacement and phase-linked
+map across channels. The search may keep the original placement. The selected
+map is saved before listening and reused for delivery. Existing explicit maps
+and grid-only moves keep their joins.
+
+The test supplied known attacks to separate placement from detection.
+For every attack, the source interval from 2 ms before to 12 ms after had to
+appear intact, once and outside the fades. The requested note had to arrive
+at its destination. Every other attack had to stay in place. A case fails this
+measure if any interval is affected. A second screen compared energy on the
+two source arms with the result over 12 and 36 ms at each join. A drop of at
+least 4.5 dB on any channel with reference above −60 dBFS counted once per case.
+These are engineering screens. A musician may prefer the movement of two
+nearby attacks together.
+
+We froze the generator, input hashes, baseline and scoring code before the
+final comparison. The three instruments each used 56 synthetic layouts with
+separately seeded audio, one to eight channels, 22.05–96 kHz, eight meters
+and shifts from −96 to +95.75 ms. Waveforms included transients, ringing
+strings, reflections, noise and polarity differences. Each cell shows
+**fixed → selected** cases. Lower is better.
+
+| Instrument | Affected attack window | Large energy drop | Listen again | Inconclusive |
+| --- | ---: | ---: | ---: | ---: |
+| Drums | 39 → 18 | 23 → 10 | 52 → 32 | 1 → 1 |
+| Guitar | 38 → 17 | 18 → 8 | 51 → 32 | 2 → 2 |
+| Bass | 39 → 19 | 36 → 15 | 52 → 40 | 2 → 2 |
+| Total · 168 | 116 → 54 | 77 → 33 | 155 → 104 | 5 → 5 |
+
+- The intended sample landed exactly once in all 168 cases. Placement
+  changed in 104. The primary measure improved in 62 and worsened in none.
+  Across all cases 344 → 209 individual attack windows were affected.
+  No new full-scale contacts or boundary steps met the screen.
+- Eleven already flagged cases gained a spacing warning. One guitar case
+  lost another 0.009 dB. All 42 stress cases still required listening.
+  An exact two-sided paired sign test gives *p* ≈ 4.34 × 10⁻¹⁹ on these
+  synthetic pairs. Repeated layouts cannot establish generalization to songs.
+- Placement took 34.88 ms median and 58.94 ms at the 95th percentile,
+  excluding scanning, detection and playback. The serial and parallel
+  checkers agreed on all 272 distinct fixed and selected renders and reports.
+- The decision required no failures or new overloads or steps, fewer affected
+  cases overall and for at least two instruments, no per-instrument increase
+  in affected attacks, displaced or repeated neighbors, large drops,
+  warnings or inconclusive cases, and p95 under 100 ms. A previous 90-case
+  variant raised inconclusive results from 3 to 9. A second variant on
+  120 different cases took 101.75 ms at p95. Neither qualified. The final
+  manifest retained a reference to 120 in a descriptive field. Its frozen
+  case list, generator assertion, hashes and scoring all cover 168.
+- The table records `ca17bf6`. A subsequent check in `aaed305` tests the
+  whole attack window against both fade arms after placement. It can add a
+  listening warning without changing the samples. We kept the original
+  results sealed. See [replay and boundary tests](../scripts/test_adaptive_joins.py).
+  The research fixtures are separate from the public regression tests.
+
+File integrity and listening evidence have different consequences. An
+altered signal, invalid map or movement mismatch stops the operation.
+Acoustic warnings and weak evidence stay visible for the musician. Scores
+cannot approve a take, predict preference or establish an advantage over
+an unassisted model.
+
+### Local setup and client checks
+
+- `make check check-formats check-benchmark` passed Ruff, ty, the lock
+  and export checks, 72 tool tests, 250 script tests and 23 player tests.
+  Three player cases need the optional formats environment. The 41 benchmark
+  cases are included in the tool suite. The six desktop state tests and
+  two Rust release tests passed.
+- [The Mac probe](../desktop/check-mac.sh) used an isolated profile in
+  WKWebView. It exercised Korean and English, failed writes, restart after
+  a forced exit, song notes, a changed selection, previous-project access,
+  A/B listening, simulated approvals and verified WAV and ZIP delivery for
+  all three instruments. Steady stereo monitor RMS error stayed under
+  0.000011 per side outside switches. The release build still warns about
+  the 638 kB main JS chunk, about 210 kB compressed.
+- [The client probe](../tools/check-client-local.py) reached Claude Code
+  over stdio. The Codex app server called the tools directly, including
+  analysis, proposals and previews for each instrument. No model turn,
+  paid API, live Claude Desktop account or hosted chat was used.
+- [TLC](../formal/README.md) checked eleven bounded models and 65 deliberate
+  faults. Performance and Sharing explored 1,011 and 171 distinct states.
+  Symbolic file identities do not prove acoustic properties.
+- Five paired local runs after one warm-up compared managed Codex skill
+  setup with `10d102e`. The managed skills directory went from 4 skills,
+  652 files and 5,862,410 bytes to 1 skill, 6 files and 31,105 bytes.
+  Median configuration time was 150.53 → 3.96 ms. This excludes the app,
+  runtime, network and client startup. The test used disposable profiles.
+- We compared the optional MCP `workflow` text against `629a1ee` under
+  Korean and English locale tags. Default and band responses were identical
+  (806 tokens). Explicit instrument requests kept the full shared guidance
+  and the chosen section, yielding 590 tokens for drums, 596 for guitar and
+  578 for bass. Counts use local tiktoken 0.14.0 with `o200k_base`. The
+  predeclared threshold was at least 20% fewer tokens per named request.
+  Protocol costs, conversation length and answer quality were not measured.
+
+The sections below retain earlier results and the tool names of their builds.
+
 ## Recording layouts and listening checks
 
 December 18, 2026. Local source through `3de9feb`, Apple silicon, macOS 27.2.1,
@@ -14,7 +122,7 @@ The fixtures included unknown roles, repeated kicks, ambient-only takes,
 mixed stereo and mono inputs and independent backing parts. Roles and
 membership were **explicit**. These tests measure preservation after mapping.
 
-| End-to-end requirement | `b7ecf5d` | Current |
+| End-to-end requirement | `b7ecf5d` | `3de9feb` |
 | --- | ---: | ---: |
 | Retain the selected recordings in the analysis input | 4/20 | 20/20 |
 | Export the correct files and match the independent PCM24 calculation | 8/20 | 20/20 |

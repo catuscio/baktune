@@ -22,6 +22,8 @@ The installed recording connection exposes **11 tools**. The example exposes onl
 | `suggest_song_note` | Offer a short observation for confirmation. |
 | `request_cancel` | Request cancellation of the current shared job. |
 
+The optional `workflow` prompt returns the shared rules and listening checks. Pass `instrument=drums`, `instrument=guitar` or `instrument=bass` to read only the relevant instrument section. Omit it or choose `band` to keep all three.
+
 ## Small, precise requests
 
 1. Call `inventory(compact=true)`. Rows contain `[@ID, relative filename, format index]`. Formats contain `[Hz, frames, channels, encoding]`. A null index means unreadable. Recheck chosen IDs with `inventory(check=[...])`. An ID depends on the path and file metadata. Refresh after a change.
@@ -66,7 +68,7 @@ For `preview_performance` use the passage inputs plus `bar`, `beat`, signed `ms`
 
 ## Work with a desktop song
 
-Use **Proposals → Analyze and share** or **Share snapshot**. The player checks the connected folder, project ID, revision, instrument and ordered targets before sharing. The snapshot contains song and track names, roles, timing data and choices. Read `current_project` each time. After edits, use **Refresh snapshot**. **Stop sharing** revokes the snapshot exchange. Disconnect in BakTune settings to revoke recording-folder access.
+Use **Proposals → Analyze and share** or **Share snapshot**. The player checks the connected folder, project ID, revision, instrument and ordered targets before sharing. The snapshot contains song and track names, roles, timing data and choices. Read `current_project` each time. Switching folders or projects, replacing sources, preparing a new version or changing a choice invalidates that snapshot. Use **Share snapshot** or **Analyze and share** again. A delayed proposal or stop cannot affect a newer share. **Stop sharing** revokes the snapshot exchange. Disconnect in BakTune settings to revoke recording-folder access.
 
 Send `propose_sections` with the current `token`, `language` and 1–100 ordered, non-overlapping sections. Each needs integer `first`, `last` and `bar`, a one-based `beat` and a finite nonzero `ms`. Negative moves earlier. Keep each passage within 20 seconds including lead-in and leave room for both fades.
 

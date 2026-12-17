@@ -14,12 +14,14 @@ Ask the musician to analyze and share in the player. Use `current_project` and t
 
 ## Evidence and proposals
 
-Use existing measurements first. Use `screen_performance` and `performance_events` for a whole performance, or `measure_window` and `window_events` for a passage. Page only when needed. Separate target minus reference from target minus grid in milliseconds. Positive is late. Missing matches remain unknown. See [listening checks](listening.md).
+Use existing measurements first. For a passage, call `measure_window` with first and last bars. For several passages, use `screen_performance` once and read `performance_events(id, first, last)`. Use `window_events(id, offset=next)` to continue a passage only if needed.
 
-Send `propose_sections` with the current token and language. Each section needs first and last bars, bar, beat and signed ms. Beats count denominator units from one. A negative move advances the audio. Use an absolute sample from a measured event only when it identifies the requested note. Keep the same reference for each comparison. Use at most 20 seconds per window, including any lead-in.
+Both measurements take `instrument`, quarter-note `bpm` and ordered `recordings` @IDs. Put the main capture first. Set `confirmed=true` for multiple files only after confirming one take. Keep `reference` separate. Match `roles` to the file order. Preserve `tempo_changes` and `downbeat_frame` when present. Read the returned columns. Both offsets are target minus baseline in milliseconds. Positive is late. Missing matches stay unknown. See [listening checks](listening.md).
+
+Send `propose_sections` with the current token and language. Each section needs first and last bars, bar, beat and signed ms. Beats count denominator units from one. A negative move advances the audio. Use the zero-based WAV frame in `sample` only when a measured attack identifies the intended note. This keeps the requested displacement and lets the player place shared fades around nearby attacks. Omit `sample` for a grid position. Keep the same reference for each comparison. Use at most 20 seconds per window, including any lead-in.
 
 Use `preview_performance` only for a requested temporary listening link. Its choices stay separate from the saved project. On older versions, use only the operations the client lists. Older names include `screen_drums`, `drum_hits`, `review_drums`, `strings` and `string_notes`.
 
 ## Handoff
 
-Describe A and each candidate. Listen in context through both joins. Explain which checks ran, which need listening and which could not be measured. A flagged or unresolved passage blocks output. Ask the musician to select and approve each passage in the player and export from the same project. Keep the originals and prior deliveries.
+Describe A and each candidate. Listen in context through both joins. Explain which checks ran, which need listening and which could not be measured. A failed integrity check stops the operation. Missing approvals and musician-set revisit flags block output. A listening warning leaves the decision to the musician. Ask the musician to select and approve each passage in the player and export from the same project. Keep the originals and prior deliveries.

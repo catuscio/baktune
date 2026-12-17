@@ -25,12 +25,14 @@
 
 ### AI 도구와 측정값
 
+`workflow` 프롬프트에서 `instrument`를 `drums`, `guitar`, `bass` 중 하나로 지정하면 공통 규칙과 해당 악기의 청취 기준만 받는다. 생략하거나 `band`를 지정하면 세 악기의 기준을 모두 받는다.
+
 개발 버전을 설치하고 녹음을 연결하면 도구 11개가 보인다. 예제 곡에 연결하면 `open_player`와 선택을 읽는 `demo_decisions`만 보인다. [연결 방식별 안내](free-preview.ko.md#clients) · [영문 도구 명세](local-mcp.md)
 
 | 목적 | 도구 |
 | --- | --- |
 | 폴더와 플레이어 | `inventory(compact=true)`로 파일 목록을 읽고 `inventory(check=[...])`로 선택한 @ID를 재확인한다. `open_player`로 연결된 플레이어를 연다. |
-| 공유 상태 | `current_project`로 마지막에 공유한 곡, 연주, 분석, 선택과 작업 상태를 읽는다. 편집 뒤에는 **다시 공유**를 누른다. |
+| 공유 상태 | `current_project`로 마지막에 공유한 곡, 연주, 분석, 선택과 작업 상태를 읽는다. 폴더나 프로젝트를 바꾸거나 원본, 버전, 선택 내역이 달라지면 이전 공유가 해제된다. 다음 제안을 받으려면 **현재 상태 공유** 또는 **분석하고 공유**를 누른다. |
 | 곡 전체 또는 한 구간 | `screen_performance` → `performance_events(id,first,last)`로 필요한 마디를 읽는다. 한 구간만 볼 때는 `measure_window`부터 호출하고 추가 행은 `window_events(id,offset)`로 읽는다. |
 | 비교와 제안 | 저장할 제안은 `propose_sections`로 보낸다. 요청한 경우에만 `preview_performance`로 임시 청취 링크를 만든다. 링크에서 고른 버전은 프로젝트에 반영되지 않는다. |
 | 곡 메모와 취소 | 동의를 받은 뒤 `suggest_song_note`로 메모를 제안한다. **곡 메모 → 맞아요**로 확인한 내용만 연주 의도로 쓴다. `request_cancel`은 요청이 있을 때 현재 공유한 작업의 토큰과 작업 ID로 호출한다. |
