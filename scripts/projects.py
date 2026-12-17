@@ -562,12 +562,13 @@ def _run_engine(spec, folder, job):
                 "beat": int(row["beat"]),
                 "sub": row["sub"],
                 "source": row["source"],
-                "sample": round(float(row["seconds"]) * report_data["sample_rate"]),
+                "sample": int(row["sample"])
+                if "sample" in row
+                else round(float(row["seconds"]) * report_data["sample_rate"]),
                 "ms": float(row["vs_grid_ms"]),
                 "flags": row["flags"],
             }
             if pitched:
-                event["sample"] = int(row["sample"])
                 for field in ("reference_ms", "hold_ms", "gap_ms", "attack_db_rel"):
                     value = row["vs_reference_ms" if field == "reference_ms" else field]
                     event[field] = float(value) if value else None

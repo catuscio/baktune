@@ -1,4 +1,4 @@
-"""Translate bar-based drum proposals to the common delay map used for rendering."""
+"""Translate bar and sample proposals to the common delay map used for rendering."""
 
 import math
 
@@ -20,17 +20,43 @@ def number(value):
     return value
 
 
-def _mapped_target(grid, option, row, first):
+def _target(option, row, first, base, bpm, rate, grid):
+    """Resolve the dry position. A measured start can lead its displayed beat."""
+    measured = "sample" in option or "sample" in row
     if "at" in option or "at" in row:
+        _require(not measured, "Specify a sample or an elapsed time, not both")
         at = number(option.get("at", row.get("at")))
         _require(0 <= at <= 20, "구간 안의 초 단위 위치를 지정하세요.")
-        return grid.sample(first) + round(at * grid.rate)
+        if grid:
+            return base + round(at * rate)
+        return round(((first - 1) * 240 / bpm + at) * rate)
     bar = integer(option.get("bar", row.get("bar", first)))
     beat = number(option.get("beat", row.get("beat", 1)))
-    return grid.sample(bar, beat)
+    _require(first <= bar <= row["last"], "구간 안에서 대상 마디를 선택하세요.")
+    if grid:
+        position = grid.sample(bar, beat)
+    else:
+        _require(1 <= beat < 5, "4/4박자의 1~4박을 선택하세요.")
+        at = ((bar - first) * 4 + beat - 1) * 60 / bpm
+        position = round(((first - 1) * 240 / bpm + at) * rate)
+    if not measured:
+        return position
+    sample = integer(option.get("sample", row.get("sample")))
+    _require(
+        sample >= (grid.offset if grid else 0), "선택한 음의 시작 위치를 확인하세요."
+    )
+    # Each displayed slot is a quarter of a denominator beat. Use the
+    # sounding side of a tempo change for an early pickup on a downbeat.
+    step = float(grid.measure(grid.locate(sample))[1]) if grid else rate * 60 / bpm
+    _require(
+        abs(sample - position) <= step / 8 + 1,
+        "감지한 음과 마디·박이 달라요. 다시 분석하고 음을 선택하세요.",
+    )
+    return sample
 
 
-def _variant(option, row, first, start, end, bpm, rate, grid=None):
+def _variant(option, position, start, end, rate):
+    intent = None
     if "edits" in option:
         edits = option["edits"]
         _require(
@@ -51,25 +77,9 @@ def _variant(option, row, first, start, end, bpm, rate, grid=None):
         _require(abs(ms) < (end - start) * 1000 / rate, "이동량이 구간 길이를 넘어요.")
         delay = round(ms * rate / 1000)
         _require(delay, "최소 한 샘플 이상 이동해 주세요.")
-        if grid:
-            target = _mapped_target(grid, option, row, first) - start
-            _require(
-                grid.sample(first) - start <= target < end - start,
-                "선택한 구간 안에서 타격을 지정하세요.",
-            )
-        else:
-            if "at" in option or "at" in row:
-                at = number(option.get("at", row.get("at")))
-            else:
-                bar = integer(option.get("bar", row.get("bar", first)))
-                beat = number(option.get("beat", row.get("beat", 1)))
-                _require(1 <= beat < 5, "4/4박자의 1~4박을 선택하세요.")
-                at = ((bar - first) * 4 + beat - 1) * 60 / bpm
-            target = round(((first - 1) * 240 / bpm + at) * rate) - start
-            _require(
-                at >= 0 and target < end - start,
-                "선택한 구간 안에서 타격을 지정하세요.",
-            )
+        target = position - start
+        _require(0 <= target < end - start, "선택한 구간 안에서 타격을 지정하세요.")
+        intent = {"source": position, "destination": position + delay}
         # Keep the complete attack and both of its shifted positions between fades.
         margin = round(rate * 0.065) + abs(delay)
         fade = round(rate * 0.025)
@@ -82,7 +92,7 @@ def _variant(option, row, first, start, end, bpm, rate, grid=None):
         edits = [[left, delay, fade, "linear_sum"], [right, 0, fade, "linear_sum"]]
     delta = [f"{e[1] * 1000 / rate:+.2f}" for e in edits if e[1]]
     label = ", ".join(dict.fromkeys(delta)) + " ms"
-    return edits, (str(option.get("label", ""))[:48] + " " + label).strip()
+    return edits, (str(option.get("label", ""))[:48] + " " + label).strip(), intent
 
 
 def sections(items, bpm, rate, frames, locale, grid=None):
@@ -130,20 +140,22 @@ def sections(items, bpm, rate, frames, locale, grid=None):
                 default=0,
             ),
         )
+        positions = []
+        for option in variants:
+            if "edits" in option:
+                _require(
+                    not {"sample", "at", "ms"}.intersection(option)
+                    and "sample" not in row,
+                    "Use an explicit edit map or a movement",
+                )
+                positions.append(None)
+            else:
+                positions.append(_target(option, row, first, base, bpm, rate, grid))
+        earliest = min([base] + [p for p in positions if p is not None])
         pad = (
             first > 1
-            and not any("edits" in opt for opt in variants)
-            and any(
-                _mapped_target(grid, opt, row, first) - base < lead * rate
-                if grid
-                else (
-                    opt.get("at", row.get("at", 1)) < lead
-                    if "at" in opt or "at" in row
-                    else opt.get("bar", row.get("bar", first)) == first
-                    and opt.get("beat", row.get("beat", 1)) < 1 + lead * bpm / 60
-                )
-                for opt in variants
-            )
+            and None not in positions
+            and any(p - base < lead * rate for p in positions)
         )
         start = (
             (grid.sample(first - 1) if grid else round((first - 2) * unit))
@@ -154,7 +166,7 @@ def sections(items, bpm, rate, frames, locale, grid=None):
             end - start <= 20 * rate,
             "앞 마디를 포함해 20초 이하가 되도록 구간을 줄여 주세요.",
         )
-        take = max(start, base - round(rate * lead)) if pad else base
+        take = max(start, earliest - round(rate * lead)) if pad else base
         if sections:
             previous = sections[str(ix - 1)]
             _require(
@@ -163,9 +175,12 @@ def sections(items, bpm, rate, frames, locale, grid=None):
             previous["take"][1] = min(previous["end"], take)
         versions = {"A": []}
         labels = {"A": "원본" if locale == "ko" else "Original"}
-        for num, opt in enumerate(variants, 1):
+        intents = {}
+        for num, (opt, position) in enumerate(zip(variants, positions, strict=True), 1):
             key = chr(65 + num)
-            edits, label = _variant(opt, row, first, start, end, bpm, rate, grid)
+            edits, label, intent = _variant(opt, position, start, end, rate)
+            if intent:
+                intents[key] = intent
             _require(edits not in versions.values(), "동일한 보정안이 있어요.")
             versions[key] = edits
             labels[key] = label
@@ -177,6 +192,7 @@ def sections(items, bpm, rate, frames, locale, grid=None):
             "title": str(row.get("title", ""))[:100],
             "versions": versions,
             "labels": labels,
+            **({"intents": intents} if intents else {}),
         }
     for row in sections.values():
         left, right = row["take"]

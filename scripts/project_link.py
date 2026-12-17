@@ -15,9 +15,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from core.tracks import performance
+from group_edits import sections as build_sections
 from measurement_view import render
 from platform_io import acquire, check_running, lock_file
-from timing_map import meter_changes
+from timing_map import meter_changes, song_grid
 from ui_language import preferences, tag
 
 if TYPE_CHECKING:
@@ -207,7 +208,7 @@ def _exchange(req, home, base):
         return {}
     reply = read(base / "reply.json")
     if data and reply.get("token") == data["token"] and "sections" in reply:
-        validate(reply["sections"], data.get("tempoChanges"))
+        _preflight(reply["sections"], data)
         lang = preferences(data)["language"]
         reply["view"] = render(
             reply.get("layout", ""), reply["sections"], language=lang
@@ -249,8 +250,12 @@ def validate(sections, changes=None):
     if not 1 <= len(sections) <= 100:
         raise ValueError("Provide 1–100 sections")
     for row in sections:
-        if set(row) != {"first", "last", "bar", "beat", "ms"}:
-            raise ValueError("Expected first, last, bar, beat, ms only")
+        if set(row) - {"sample"} != {"first", "last", "bar", "beat", "ms"}:
+            raise ValueError("Expected first, last, bar, beat, ms and optional sample")
+        if "sample" in row and (
+            type(row["sample"]) is not int or not 0 <= row["sample"] < 2**53
+        ):
+            raise ValueError("Use a zero-based sample from the source WAV")
         if (
             not all(type(row[k]) is int for k in ("first", "last", "bar"))
             or not 1 <= row["first"] <= row["bar"] <= row["last"]
@@ -266,6 +271,17 @@ def validate(sections, changes=None):
             or row["ms"] == 0
         ):
             raise ValueError("Check beat and nonzero movement")
+    return sections
+
+
+def _preflight(sections, data):
+    validate(sections, data.get("tempoChanges"))
+    if any("sample" in row for row in sections):
+        if not {"rate", "frames", "bpm"} <= data.keys():
+            raise ValueError("Share updated song measurements to target a sample")
+        rate, frames = data["rate"], data["frames"]
+        grid = song_grid(data, rate, frames)
+        build_sections(sections, data["bpm"], rate, frames, "en", grid)
     return sections
 
 
@@ -351,7 +367,7 @@ def register_project(server: FastMCP, home: Path, root: Path):
     def propose_sections(
         token: str, sections: list[dict], layout: str = "", language: str | None = None
     ) -> dict[str, Any]:
-        """Send a proposal to the musician. Use current_project token and rows with first,last,bar (integers), beat (1-based denominator units in the current tempoChanges map) and signed ms. User must preview and approve. Write the optional explanation natively in current_project.language and pass that tag as language. Keep names and labels intact. Static layout can use p, strong, em, h3, ol, ul, li, small, section (no attributes) and <move 1> for the first proposal."""
+        """Send a proposal to the musician. Use current_project token and rows with first,last,bar (integers), beat (1-based denominator units in the current tempoChanges map) and signed ms. Optionally include the exact zero-based source sample for that beat. User must preview and approve. Write the optional explanation natively in current_project.language and pass that tag as language. Keep names and labels intact. Static layout can use p, strong, em, h3, ol, ul, li, small, section (no attributes) and <move 1> for the first proposal."""
         with _locked(base):
             data = active()
             if token != data["token"]:
@@ -364,7 +380,7 @@ def register_project(server: FastMCP, home: Path, root: Path):
                 layout = ""
             reply(
                 data,
-                sections=validate(sections, data.get("tempoChanges")),
+                sections=_preflight(sections, data),
                 layout=layout if len(layout) <= 4096 else "",
                 language=expected,
             )
