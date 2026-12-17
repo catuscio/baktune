@@ -19,3 +19,7 @@ strip=true
 probe=[]
 default=["custom-protocol"]
 custom-protocol=["tauri/custom-protocol"]
+
+[[example]]
+name="baktune-demo"
+path="../../tools/chatgpt/server.rs"
