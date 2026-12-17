@@ -77,7 +77,7 @@ def song_status(
 if __name__ == "__main__":
     choice = sys.argv[1] if len(sys.argv) > 1 else None
     asyncio.run(probe(demo=choice == "--demo"))
-    if choice and choice not in {"--demo", "--update"}:
+    if choice and choice not in {"--demo", "--update", "--connect"}:
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
         state = song_status(
             Path(choice),

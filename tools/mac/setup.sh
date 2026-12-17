@@ -18,6 +18,27 @@ if [[ "$1" = --engine || ( "$1" != --update && "$#" -lt 2 ) ]]; then
   exit 1
 fi
 mkdir -p "$root"
+# A repeated Start click should not rebuild the audio environment or replace
+# a running session. Only reuse the exact local package that was verified.
+if [[ "$1" = --connect && $# = 2 && -f "$root/active" && ! -L "$root/active" ]]; then
+  active=$(cat "$root/active")
+  if [[ "$active" =~ ^"$root"/runtime\.[a-zA-Z0-9]{8}$ && ! -L "$active" && -x "$active/.venv/bin/python" && -f "$active/scripts/agent_session.py" ]]; then
+    if "$active/.venv/bin/python" -EsB - "$active" "$resources/../MacOS/BakTune" <<'CHECK'
+import hashlib, json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+player = Path(sys.argv[2]).resolve(strict=True)
+with player.open("rb") as f:
+    expected = {"player": str(player), "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
+raise SystemExit(json.loads((root / ".player.json").read_bytes()) != expected)
+CHECK
+    then
+      cd "$active"
+      [[ ! -f "${BAKTUNE_CANCEL:-}" ]] || exit 75
+      exec .venv/bin/python -EsB tools/connect.py "$@"
+    fi
+  fi
+fi
 release=$(mktemp -d "$root/runtime.XXXXXXXX")
 # Keep a failed staged runtime out of the activation path.
 cleanup() {

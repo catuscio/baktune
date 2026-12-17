@@ -45,7 +45,9 @@ def apply_settings(pending):
         raise
 
 
-def configure(home, folder, clients, *, remove=False):
+def configure(home, folder, clients, *, remove=False, chat=False):
+    if chat and (remove or folder is not None or len(clients) != 1):
+        raise ValueError("Choose one assistant without a recording folder")
     root = home / "Library/Application Support/BakTune"
     if root.is_symlink():
         raise ValueError("Linked BakTune support directory")
@@ -62,7 +64,8 @@ def configure(home, folder, clients, *, remove=False):
         )
     ):
         raise ValueError("Choose a dedicated recording folder")
-    entry = {"command": str(root / "launch"), "args": []}
+    entry = {"command": str(root / "launch"), "args": ["--chat"] if chat else []}
+    previous = {**entry, "args": [] if chat else ["--chat"]}
     configs = {
         "codex": home / ".codex/config.toml",
         "desktop": home
@@ -83,23 +86,37 @@ def configure(home, folder, clients, *, remove=False):
         if path.is_symlink():
             raise ValueError(f"Linked configuration: {path.name}")
         old = path.read_bytes() if path.exists() else None
+        existing = (
+            tomllib.loads(old.decode()).get("mcp_servers", {})
+            if old is not None and client == "codex"
+            else json.loads(old).get("mcpServers", {})
+            if old is not None
+            else {}
+        ).get("baktune")
+        managed = previous if existing == previous else entry
         if remove:
             if old is not None:
-                new = disconnect(path, old, entry)
+                new = disconnect(path, old, managed)
                 if new != old:
                     pending[path] = (old, new)
             continue
+        source = old
+        if existing == previous and old:
+            # Only migrate the managed launch command, never a custom server.
+            source = disconnect(path, old, previous)
         if client == "codex":
-            text = (old or b"").decode()
+            text = (source or b"").decode()
             table = tomllib.loads(text).get("mcp_servers", {})
             new = (
                 text
                 + "\n[mcp_servers.baktune]\ncommand = "
                 + json.dumps(entry["command"], ensure_ascii=False)
-                + "\nargs = []\n"
+                + "\nargs = "
+                + json.dumps(entry["args"])
+                + "\n"
             ).encode()
         else:
-            data = json.loads(old if old is not None else b"{}")
+            data = json.loads(source if source is not None else b"{}")
             table = data.setdefault("mcpServers", {})
             new = json.dumps(
                 {**data, "mcpServers": {**table, "baktune": entry}},
@@ -113,6 +130,7 @@ def configure(home, folder, clients, *, remove=False):
         if client == "codex":
             tomllib.loads(new.decode())
         pending[path] = (old, new)
+    registered = bool(pending)
     backups = root / "Backups" / uuid4().hex
     for path, (old, _) in pending.items():
         if old is not None:
@@ -120,6 +138,9 @@ def configure(home, folder, clients, *, remove=False):
     release = Path(__file__).resolve().parents[1]
     if not remove:
         state = {"folder.txt": b"" if folder is None else os.fsencode(folder)}
+        if chat and (root / "folder.txt").is_file():
+            # Never read or grant an earlier client's recording folder on launch.
+            state.clear()
         if __name__ == "__main__":
             state["launch"] = (release / "tools/mac/launch").read_bytes()
             state["active"] = os.fsencode(release)
@@ -128,7 +149,7 @@ def configure(home, folder, clients, *, remove=False):
             if path.is_symlink():
                 raise ValueError(f"Linked installation setting: {name}")
             before = path.read_bytes() if path.exists() else None
-            if name != "folder.txt" or before != content:
+            if before != content:
                 pending[path] = (before, content)
     if remove or root / "folder.txt" in pending:
         # Remove proposals and snapshots. Local notes and their musician
@@ -140,7 +161,7 @@ def configure(home, folder, clients, *, remove=False):
             path = link / name
             if path.is_file() and not path.is_symlink():
                 pending[path] = (path.read_bytes(), b"{}")
-    if not installed and (remove or folder is not None):
+    if not installed and (chat or remove or folder is not None):
         skills(
             home, root, clients, remove, write, activate=lambda: apply_settings(pending)
         )
@@ -152,10 +173,12 @@ def configure(home, folder, clients, *, remove=False):
             if path.is_file() and not path.is_symlink():
                 retire(home, path)
         retire_runtimes(home, root)
-        return
-    (root / "player-ready").unlink(missing_ok=True)
-    if __name__ == "__main__":
+        return None
+    if not chat or registered or root / "active" in pending:
+        (root / "player-ready").unlink(missing_ok=True)
+    if __name__ == "__main__" and root / "active" in pending:
         retire_runtimes(home, root, release)
+    return registered or root / "active" in pending
 
 
 if __name__ == "__main__":
@@ -174,7 +197,11 @@ if __name__ == "__main__":
             root / ".setup.lock", os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600
         )
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    if sys.argv[1] == "--update":
+    if sys.argv[1] == "--connect":
+        changed = configure(home, None, sys.argv[2:], chat=True)
+        if changed:
+            print("BAKTUNE_REGISTERED")
+    elif sys.argv[1] == "--update":
         previous = (home / "Library/Application Support/BakTune/folder.txt").read_text()
         configure(home, Path(previous) if previous else None, [])
     elif sys.argv[1] == "--web":

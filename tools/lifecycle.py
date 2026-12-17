@@ -147,7 +147,9 @@ def disconnect(path, old, entry):
         block = (
             "\n[mcp_servers.baktune]\ncommand = "
             + json.dumps(entry["command"], ensure_ascii=False)
-            + "\nargs = []\n"
+            + "\nargs = "
+            + json.dumps(entry["args"])
+            + "\n"
         ).encode()
         new = old.replace(block, b"", 1)
         if not table:

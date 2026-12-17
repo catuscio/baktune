@@ -129,7 +129,9 @@ def verify(folder):
         info = plistlib.loads((contents / "Info.plist").read_bytes())
         require(
             info["CFBundleIdentifier"] == identity
-            and info["CFBundleExecutable"] == exe,
+            and info["CFBundleExecutable"] == exe
+            and info["CFBundleVersion"] == "6"
+            and info["BakTunePreview"] is True,
             "Wrong preview application",
         )
         require(info.get("BakTuneSourceCommit") == sha, "Stale preview")

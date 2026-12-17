@@ -29,6 +29,18 @@ test ! -e "$root/active"
 test -z "$(find "$root" -name 'runtime.*' -print -quit)"
 offline=0
 if setup --engine; then exit 1; fi
+setup --connect codex
+chat="$(cat "$root/active")"
+grep -q '^BAKTUNE_REGISTERED$' "$home/log"
+grep -q -- --chat "$home/.codex/config.toml"
+test ! -f "$home/.claude.json"
+test ! -f "$home/Library/Application Support/Claude/claude_desktop_config.json"
+offline=1
+setup --connect codex
+test "$(cat "$root/active")" = "$chat"
+test "$(grep -c '^BAKTUNE_REGISTERED$' "$home/log")" = 1
+python3 "$(dirname "$0")/check-player.py" "$home" --chat
+cmp "$root/active" "$root/player-ready"
 setup --demo codex
 test -x "$root/launch"
 test -f "$home/.codex/config.toml"
@@ -47,6 +59,13 @@ cmp "$root/active" "$root/player-ready"
 old="$(cat "$root/active")"
 test -f "$old/scripts/desktop_worker.py"
 test "$(cat "$root/folder.txt")" = "$song"
+setup --connect desktop
+grep -q -- --chat "$home/Library/Application Support/Claude/claude_desktop_config.json"
+if grep -q -- --chat "$home/.codex/config.toml"; then exit 1; fi
+test "$(cat "$root/folder.txt")" = "$song"
+test "$(cat "$root/active")" = "$old"
+# A chat-enabled client must not inherit another client's preconnected song.
+python3 "$(dirname "$0")/check-player.py" "$home" --chat
 if setup --web "$song"; then exit 1; fi
 test "$(cat "$root/active")" = "$old"
 setup --update
@@ -65,4 +84,4 @@ for config in "$home/.codex/config.toml" "$home/.claude.json" "$home/Library/App
 done
 test ! -e "$res/source/relay"
 codesign --verify --deep --strict "$1"
-echo "PASS: offline failure, retry, agent-only demo, three profiles, update, removal, retention, local-only packaging, bundle integrity"
+echo "PASS: offline failure, retry, chat lifecycle, isolated legacy demo and folder, three profiles, update, removal, retention, local-only packaging, bundle integrity"

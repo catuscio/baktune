@@ -10,6 +10,46 @@ from connect import apply_settings, configure
 
 
 class Setup(unittest.TestCase):
+    def test_start_connects_only_the_requested_client_and_preserves_legacy_scope(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        song = home / "song"
+        song.mkdir()
+        configure(home, song, ["codex", "desktop", "claude"])
+        root = home / "Library/Application Support/BakTune"
+        codex = home / ".codex/config.toml"
+        desktop = home / "Library/Application Support/Claude/claude_desktop_config.json"
+        other = desktop.read_bytes()
+        prior = (root / "folder.txt").stat()
+        self.assertTrue(configure(home, None, ["codex"], chat=True))
+        self.assertEqual(
+            tomllib.loads(codex.read_text())["mcp_servers"]["baktune"]["args"],
+            ["--chat"],
+        )
+        self.assertEqual(desktop.read_bytes(), other)
+        self.assertEqual((root / "folder.txt").stat().st_ino, prior.st_ino)
+        self.assertFalse(configure(home, None, ["codex"], chat=True))
+        self.assertTrue(configure(home, None, ["desktop"], chat=True))
+        self.assertFalse(configure(home, None, ["desktop"], chat=True))
+        self.assertEqual(
+            json.loads(desktop.read_bytes())["mcpServers"]["baktune"]["args"],
+            ["--chat"],
+        )
+        configure(home, song, ["codex"])
+        self.assertEqual(
+            tomllib.loads(codex.read_text())["mcp_servers"]["baktune"]["args"], []
+        )
+        configure(home, None, [], remove=True)
+        self.assertNotIn("baktune", json.loads(desktop.read_bytes())["mcpServers"])
+
+    def test_start_does_not_override_a_custom_command(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        path = home / ".claude.json"
+        old = b'{"mcpServers":{"baktune":{"command":"custom","args":[]}}}'
+        path.write_bytes(old)
+        with self.assertRaises(ValueError):
+            configure(home, None, ["claude"], chat=True)
+        self.assertEqual(path.read_bytes(), old)
+
     def test_reconnect_expires_snapshot_and_reply_but_preserves_song_notes(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         root = home / "Library/Application Support/BakTune"

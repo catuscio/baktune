@@ -11,7 +11,8 @@ home = Path(sys.argv[1]).resolve()
 if home.parent != Path("/private/tmp") or not home.name.startswith("bktune-install."):
     raise ValueError("Use a disposable install test home")
 root = home / "Library/Application Support/BakTune"
-mode = "folder" if (root / "folder.txt").read_text() else "demo"
+chat = sys.argv[2:] == ["--chat"]
+mode = "folder" if not chat and (root / "folder.txt").read_text() else "demo"
 env = {
     "HOME": str(home),
     "CFFIXED_USER_HOME": str(home),
@@ -19,7 +20,7 @@ env = {
     "LANG": "en_US.UTF-8",
 }
 with subprocess.Popen(
-    [str(root / "launch")],
+    [str(root / "launch"), *(["--chat"] if chat else [])],
     cwd=home,
     env=env,
     stdin=subprocess.PIPE,
@@ -41,7 +42,7 @@ with subprocess.Popen(
         return None
 
     try:
-        signal.alarm(35)
+        signal.alarm(65)
         request(
             "initialize",
             {
@@ -54,12 +55,50 @@ with subprocess.Popen(
         request("notifications/initialized", {}, 0)
         names = {item["name"] for item in request("tools/list", {}, 2)["tools"]}
         assert "open_player" in names
-        assert ("inventory" in names) == (mode == "folder")
-        if mode == "demo":
+        if chat:
+            assert {
+                "connection_status",
+                "choose_recordings",
+                "inventory",
+                "suggest_setup",
+                "inspect_passage",
+                "demo_decisions",
+                "propose_sections",
+            } <= names
+            assert "approve" not in names
+            status = request(
+                "tools/call", {"name": "connection_status", "arguments": {}}, 4
+            )
+            assert status["structuredContent"] == {"mode": "unselected"}
+            denied = request("tools/call", {"name": "inventory", "arguments": {}}, 5)
+            assert denied.get("isError")
+            choice = request(
+                "tools/call",
+                {"name": "choose_recordings", "arguments": {"source": "example"}},
+                6,
+            )
+            assert choice["structuredContent"] == {"mode": "example"}
+            assert not request(
+                "tools/call", {"name": "demo_decisions", "arguments": {}}, 7
+            ).get("isError")
+        elif mode == "demo":
             assert names == {"demo_decisions", "open_player"}
+        else:
+            assert "inventory" in names
         reply = request("tools/call", {"name": "open_player", "arguments": {}}, 3)
         assert reply.get("structuredContent") == {"opened": True, "mode": mode}, reply
-        print("PASS agent → native player", mode)
+        if chat:
+            revoke = request(
+                "tools/call",
+                {"name": "choose_recordings", "arguments": {"source": "disconnect"}},
+                8,
+            )
+            assert revoke["structuredContent"] == {"mode": "unselected"}
+            assert request(
+                "tools/call", {"name": "open_player", "arguments": {}}, 9
+            ).get("isError")
+            assert not list((root / "Connections").iterdir())
+        print("PASS agent → native player", "chat" if chat else "legacy", mode)
     finally:
         signal.alarm(0)
         # Only stop the isolated player child started by this test server.

@@ -20,7 +20,7 @@ plutil -insert LSMinimumSystemVersion -string 13.0 "$app/Contents/Info.plist"
 info="$app/Contents/Info.plist"
 plutil -replace CFBundleName -string 'BakTune' "$info"
 plutil -insert CFBundleIdentifier -string com.catuscio.baktune "$info"
-plutil -insert CFBundleVersion -string 5 "$info"
+plutil -insert CFBundleVersion -string 6 "$info"
 plutil -insert CFBundleShortVersionString -string 0.1.0 "$info"
 plutil -insert BakTunePreview -bool true "$info"
 mkdir -p "$res/source"
@@ -29,7 +29,7 @@ plutil -replace CFBundleIconFile -string AppIcon "$info"
 cp "$uvroot"/{bin/uv,LICENSE-MIT,LICENSE-APACHE} tools/mac/setup.sh "$res/"
 git ls-files -z -- .python-version LICENSE README.md README.ko.md SKILL.md pyproject.toml requirements.txt uv.lock scripts assets references docs agents skills tools | tar --null -T - -cf - | tar -xf - -C "$res/source"
 test ! -e "$res/source/relay"
-for script in desktop_worker projects project_link song_review agent_player track_index mcp_server ui_language platform_io group_edits string_sessions; do
+for script in desktop_worker projects project_link song_review agent_player agent_session connection session_setup live_review track_index mcp_server ui_language platform_io group_edits string_sessions; do
   test -f "$res/source/scripts/$script.py" || { echo "Stage scripts/$script.py before packaging" >&2; exit 1; }
 done
 codesign --force --sign - "$app"
