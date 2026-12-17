@@ -15,13 +15,13 @@ class JoinTests(unittest.TestCase):
         # Derive frame IDs independently. A blend interrupts a dry sequence.
         for delay, second, offset in product(range(-3, 6), range(-3, 6), (0, 1, 4)):
             edits = [
-                [7, delay, 2, "power"],
-                [9 + offset, second, 2, "half"],
-                [16, 0, 2, "linear_sum"],
+                (7, delay, 2, "power"),
+                (9 + offset, second, 2, "half"),
+                (16, 0, 2, "linear_sum"),
             ]
             x = np.repeat(np.arange(8), 3)[:, None] / 10
             z = render(x, edits)
-            ids = list(range(len(x)))
+            ids: list[int | None] = list(range(len(x)))
             for j, new, n, _ in edits:
                 ids[j : j + n] = [None] * n
                 ids[j + n :] = [i - new for i in range(j + n, len(x))]
