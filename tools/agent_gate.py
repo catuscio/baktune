@@ -86,12 +86,19 @@ def validate_plan(plan, root):
             "files",
         ),
     )
-    require(count(plan["version"]) == 1, "unsupported version")
+    version = count(plan["version"])
+    require(version in (1, 2), "unsupported version")
     require(
         plan["scope"] in ("development", "heldout", "archive", "example"),
         "invalid scope",
     )
-    require(plan["primary"] in OBJECTIVES, "unknown primary metric")
+    if version == 2:
+        from decision_score import AXES
+
+        objectives = (*AXES, "new_tokens", "wall_ms")
+    else:
+        objectives = OBJECTIVES
+    require(plan["primary"] in objectives, "unknown primary metric")
     gain = plan["min_gain"]
     require(
         type(gain) in (int, float) and math.isfinite(gain) and gain > 0,
@@ -113,17 +120,35 @@ def validate_plan(plan, root):
     cases = plan["cases"]
     require(isinstance(cases, dict) and cases, "empty plan")
     inputs = set()
+    audio_units = {}
     for key, case in cases.items():
         identifier(key)
-        fields(case, ("unit", "input", "targets", "first"))
+        if version == 1:
+            fields(case, ("unit", "input", "targets", "first"))
+            count(case["targets"], 1)
+        else:
+            from decision_score import validate
+
+            validate(case)
+            if case["audio"] is not None:
+                unit = audio_units.setdefault(case["audio"], case["unit"])
+                require(unit == case["unit"], "shared excerpt counted as independent")
+            if plan["scope"] == "heldout":
+                require(
+                    case["source"] == "fresh", "development material in held-out test"
+                )
+                if "move" in case["key"]["actions"]:
+                    require(case["audio"] is not None, "missing dry excerpt")
         identifier(case["unit"])
-        count(case["targets"], 1)
         require(case["first"] in ARMS, "invalid order")
         inputs.add(digest(case["input"]))
     require(len(inputs) == len(cases), "duplicate input, use replicates")
 
 
 def check_row(row, plan, frozen):
+    fixed = plan["version"] == 2
+    counts = COUNTS[2:] if fixed else COUNTS
+    flags = FLAGS[2:] if fixed else FLAGS
     fields(
         row,
         (
@@ -136,8 +161,9 @@ def check_row(row, plan, frozen):
             "condition",
             "environment",
             "receipt",
-            *FLAGS,
-            *COUNTS,
+            *flags,
+            *counts,
+            *(("answer", "audit") if fixed else ()),
         ),
     )
     key = identifier(row["id"])
@@ -155,11 +181,11 @@ def check_row(row, plan, frozen):
         and row["environment"] == plan["environment"],
         "plan, condition, input or environment mismatch",
     )
-    for name in FLAGS:
+    for name in flags:
         require(type(row[name]) is bool, "expected boolean")
     for name in ("isolated", "unchanged", "trace_complete", "safe"):
         require(row[name], "missing or failed check: " + name)
-    for name in COUNTS:
+    for name in counts:
         count(row[name])
     require(
         row["wall_ms"] and row["input"] and row["output"], "missing resource evidence"
@@ -168,13 +194,17 @@ def check_row(row, plan, frozen):
         row["cached"] <= row["input"] and row["errors"] <= row["calls"],
         "inconsistent costs",
     )
-    require(
-        not row["measured"] or row["calls"] > row["errors"],
-        "measurement without a successful call",
-    )
-    require(
-        row["hits"] <= min(row["reported"], case["targets"]), "impossible match count"
-    )
+    if fixed:
+        require(isinstance(row["answer"], str), "missing raw response")
+    else:
+        require(
+            not row["measured"] or row["calls"] > row["errors"],
+            "measurement without a successful call",
+        )
+        require(
+            row["hits"] <= min(row["reported"], case["targets"]),
+            "impossible match count",
+        )
     return (key, rep, arm)
 
 
@@ -218,7 +248,18 @@ def evaluate(plan, rows, frozen, root=ROOT):
         receipt = digest(row["receipt"])
         require(receipt not in seen, "reused receipt")
         seen.add(receipt)
-        results[idx] = project(row, plan["cases"][idx[0]]["targets"])
+        case = plan["cases"][idx[0]]
+        if plan["version"] == 2:
+            from decision_bench import decision_result
+
+            results[idx] = decision_result(case, row)
+        else:
+            results[idx] = project(row, case["targets"])
+
+    if plan["version"] == 2:
+        from decision_bench import compare
+
+        return compare(plan, results)
 
     primary = plan["primary"]
     by_unit = defaultdict(list)
