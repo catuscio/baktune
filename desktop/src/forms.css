@@ -18,12 +18,41 @@
 .session-form > p {
   margin: 4px 0 16px;
 }
+.session-form .sf-instruments {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+.session-form .sf-instruments > * {
+  min-width: 0;
+}
+.session-form > .group + .sf-title {
+  margin-top: 24px;
+}
+.session-form .sf-title > [role="status"] {
+  margin: 0;
+}
+.sf-others,
+.sf-confirm {
+  margin-block: 12px;
+}
+.sf-confirm {
+  padding-block: 8px;
+}
+.sf-file strong {
+  font-weight: 600;
+  color: var(--color-text-info);
+}
 .session-form [data-issue],
 .sf-item [data-choice="revisit"] {
   color: var(--color-text-warning);
 }
 .sf-item [data-choice="chosen"] {
   color: var(--color-text-success);
+}
+.sf-item small {
+  display: block;
 }
 .sf-settings,
 .sf-item,
@@ -48,11 +77,12 @@
   padding: 16px 20px;
 }
 .sf-settings {
-  grid-template-columns: 140px minmax(0, 1fr) auto;
+  margin-top: 20px;
+  grid-template-columns: 140px minmax(0, 1fr) 180px;
   align-items: end;
 }
-.sf-settings > :last-child {
-  padding-block: 6px;
+.sf-settings > :nth-child(2):last-child {
+  grid-column: 2/-1;
 }
 .sf-title,
 .sf-actions {
@@ -70,7 +100,7 @@
   border-top: 1px solid var(--color-border);
 }
 .session-form .sf-track {
-  grid-template-columns: minmax(0, 1fr) auto 168px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) 184px;
   padding: 12px;
   margin: 0;
   border-bottom: 1px solid var(--color-border);
@@ -85,6 +115,9 @@
 .sf-name label {
   overflow-wrap: anywhere;
   word-break: normal;
+}
+.sf-name :is(label, span) {
+  white-space: normal;
 }
 .sf-actions {
   margin-top: 16px;
@@ -156,7 +189,7 @@
   .sf-settings {
     grid-template-columns: 124px minmax(0, 1fr);
   }
-  .sf-settings > :last-child {
+  .sf-settings > :nth-child(3) {
     grid-column: 1/-1;
   }
   .sf-fields {
@@ -179,6 +212,9 @@
   .sf-settings,
   .session-form .sf-track {
     grid-template-columns: 1fr;
+  }
+  .sf-settings > :nth-child(2):last-child {
+    grid-column: 1;
   }
   .sf-track > :last-child {
     grid-column: 1;

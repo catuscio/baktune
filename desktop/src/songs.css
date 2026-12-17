@@ -98,6 +98,15 @@
 }
 .hit-meta small {
   font-size: 13px;
+  display: block;
+}
+.hit-meta summary {
+  font-size: 13px;
+  cursor: pointer;
+}
+.hit-meta summary:focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
 }
 .deviation {
   height: 4px;
@@ -148,13 +157,6 @@
   cursor: pointer;
   margin-block: 8px;
 }
-.take-note-list {
-  max-height: 260px;
-  overflow: auto;
-}
-.take-note-list .setting {
-  padding-block: 12px;
-}
 .take-view .setting {
   overflow-wrap: anywhere;
 }
@@ -201,10 +203,18 @@
 .manual > .cluster {
   margin-top: 12px;
 }
+.manual > summary:focus-visible,
+.track-summary > summary:focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: -2px;
+}
 .track-summary {
   max-height: 280px;
   overflow: auto;
 }
 .track-summary .recent {
   padding: 12px 0;
+}
+.track-summary.quality > summary {
+  color: var(--color-text-warning);
 }

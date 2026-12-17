@@ -141,8 +141,21 @@ pub async fn engine(request: Value) -> Result<Value, String> {
             }
         })
 }
+
+fn project_name(suggestion: &str) -> String {
+    // This is only a basename suggestion for the native Save panel. The
+    // musician still chooses the destination and the engine refuses overwrite.
+    let safe: String = suggestion
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " -–_()".contains(*c))
+        .take(60)
+        .collect();
+    let stem = safe.trim();
+    format!("{}.baktune", if stem.is_empty() { "Song" } else { stem })
+}
+
 #[tauri::command]
-pub async fn pick(kind: String) -> Option<PathBuf> {
+pub async fn pick(kind: String, suggested_name: Option<String>) -> Option<PathBuf> {
     #[cfg(feature = "probe")]
     if let Some(home) = super::fixture() {
         // Exercise the complete export UI with a deterministic file picker.
@@ -153,10 +166,11 @@ pub async fn pick(kind: String) -> Option<PathBuf> {
             ("folder", "studio"),
             ("json", "snapshot.json"),
             ("folder", "output"),
-            ("wav", "0.wav"),
             ("folder", "output"),
-            ("wav", "1.wav"),
             ("folder", "output"),
+            ("save", "Drums.baktune"),
+            ("save", "Guitar.baktune"),
+            ("save", "Bass.baktune"),
         ];
         let (expected, path) = picks.get(INDEX.fetch_add(1, Ordering::SeqCst))?;
         return (kind == *expected).then(|| home.join("strings").join(path));
@@ -167,7 +181,7 @@ pub async fn pick(kind: String) -> Option<PathBuf> {
         "wav" => dialog.add_filter("WAV", &["wav"]).pick_file().await,
         "save" => {
             dialog
-                .set_file_name("Song.baktune")
+                .set_file_name(project_name(suggested_name.as_deref().unwrap_or_default()))
                 .add_filter("BakTune", &["baktune"])
                 .save_file()
                 .await
@@ -198,4 +212,20 @@ pub fn reveal(folder: PathBuf) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::project_name;
+
+    #[test]
+    fn save_panel_receives_one_short_component() {
+        assert_eq!(project_name("노래 – 기타"), "노래 – 기타.baktune");
+        assert_eq!(project_name(" ../\n:\\ "), "Song.baktune");
+        assert_eq!(
+            project_name("/tmp/../Tune – Bass"),
+            "tmpTune – Bass.baktune"
+        );
+        assert!(project_name(&"𐐀".repeat(100)).len() <= 255);
+    }
 }

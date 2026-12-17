@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  adjustSection,
+  canLink,
+  canReference,
+  instrumentLabel,
+  instruments,
+  layoutFor,
+  mainTrack,
+  referenceDelta,
+  sectionFromCandidate,
+  selectedCheck,
+} from "./src/sessionTypes.ts";
+
+const source = (id, role, props) => ({
+  id,
+  name: id + ".wav",
+  role,
+  channels: 1,
+  frames: 480000,
+  rate: 48000,
+  ...props,
+});
+
+test("every performance can start from unnamed mono or stereo tracks", () => {
+  assert.deepEqual(
+    instruments.map((i) => instrumentLabel(i, (ko) => ko)),
+    ["드럼", "기타", "베이스"],
+  );
+  assert.deepEqual(
+    instruments.map((i) => instrumentLabel(i, (_, en) => en)),
+    ["Drums", "Guitar", "Bass"],
+  );
+  for (const instrument of instruments) {
+    assert.ok(canLink(instrument, "other"));
+    for (const role of ["vocal", "skip", "backing", "unrecognized"])
+      assert.equal(canLink(instrument, role), false);
+    for (const role of ["other", "skip", "unrecognized"])
+      assert.equal(canReference(instrument, role), false);
+    assert.ok(canReference(instrument, "vocal"));
+    assert.ok(
+      canLink(instrument, instrument === "drums" ? "kick" : instrument),
+    );
+    const tracks = [
+      source("ignore", "other", { rate: 96000 }),
+      source("peripheral", "other"),
+      source("primary", "other", { channels: 2 }),
+    ];
+    const microphones = ["primary", "peripheral"];
+    const plan = layoutFor(instrument, tracks, microphones);
+    assert.equal(plan.roles.ignore, "skip");
+    assert.equal(plan.incompatible, undefined);
+    assert.equal(plan.anchor, tracks[2]);
+    assert.equal(mainTrack({ tracks, microphones }), tracks[2]);
+  }
+});
+
+test("only an explicitly selected take moves, another take can be the reference", () => {
+  for (const instrument of ["guitar", "bass"]) {
+    const tracks = [
+      source("A", instrument),
+      source("A-amp", instrument),
+      source("double", instrument),
+      source("guide", "kick"),
+    ];
+    const plan = layoutFor(instrument, tracks, ["A", "A-amp"]);
+    assert.deepEqual(
+      plan.backing.map((x) => x.id),
+      ["double", "guide"],
+    );
+  }
+  assert.ok(canLink("guitar", "lead"));
+  assert.ok(canLink("guitar", "rhythm"));
+  assert.equal(canLink("guitar", "bass"), false);
+  assert.equal(canLink("bass", "guitar"), false);
+  assert.equal(canLink("drums", "guitar"), false);
+  assert.equal(canReference("drums", "room"), false);
+});
+
+test("only linked targets need an identical end, all monitored takes must share rate", () => {
+  for (const instrument of instruments) {
+    const tracks = [
+      source("guide", "vocal", { frames: 420000 }),
+      source("a", "other"),
+      source("b", "other", { frames: 481000 }),
+    ];
+    const one = layoutFor(instrument, tracks, ["a"]);
+    assert.equal(one.incompatible, undefined);
+    assert.equal(one.differentEnds, true);
+    assert.equal(
+      layoutFor(instrument, tracks, ["a", "b"]).incompatible,
+      tracks[2],
+    );
+    tracks[0].rate = 44100;
+    assert.equal(layoutFor(instrument, tracks, ["a"]).incompatible, tracks[0]);
+    tracks[0].role = "skip";
+    assert.equal(layoutFor(instrument, tracks, ["a"]).incompatible, undefined);
+  }
+});
+
+test("exact reference data, including zero and unknown, takes precedence over role estimates", () => {
+  const lead = source("guide", "lead");
+  const c = { lead: "-11", ms: 19 };
+  assert.equal(referenceDelta(c), null);
+  assert.equal(referenceDelta(c, lead), -11);
+  assert.equal(referenceDelta({ ...c, lead: "" }, lead), null);
+  assert.equal(referenceDelta({ ...c, reference_ms: null }, lead), null);
+  assert.equal(referenceDelta({ ...c, reference_ms: 0 }, lead), 0);
+  assert.equal(
+    referenceDelta({ ...c, reference_ms: 12 }, source("kick", "kick")),
+    12,
+  );
+});
+
+test("preserve the measured sample until the target moves, never invent one", () => {
+  const row = sectionFromCandidate(
+    { bar: 7, beat: 3, sub: "a", sample: 677899 },
+    -12.4,
+  );
+  assert.deepEqual(row, {
+    bar: 7,
+    first: 7,
+    last: 7,
+    beat: 3.75,
+    sample: 677899,
+    ms: 12.4,
+  });
+  for (const [key, value] of [
+    ["ms", 9],
+    ["first", 6],
+    ["last", 8],
+    ["beat", 3.75],
+  ]) {
+    assert.equal(adjustSection(row, key, value).sample, 677899);
+  }
+  assert.ok(!("sample" in adjustSection(row, "beat", 3.5)));
+  assert.ok(!("sample" in adjustSection(row, "bar", 8)));
+  assert.ok(
+    !("sample" in sectionFromCandidate({ bar: 1, beat: 1, sub: "1" }, 10)),
+  );
+});
+
+test("report only checks for the selected edit and distinguish missing checks", () => {
+  const warning = { status: "REVIEW", warnings: ["reuse"] };
+  const quality = { 1: { B: warning, C: { status: "PASS", warnings: [] } } };
+  assert.equal(selectedCheck(quality, "1", "B"), warning);
+  assert.equal(selectedCheck(quality, "1", "C"), undefined);
+  assert.equal(selectedCheck(quality, "1", "A"), undefined);
+  assert.equal(selectedCheck(quality, "1", null), undefined);
+  assert.equal(selectedCheck(quality, "2", "B")?.status, "UNKNOWN");
+  assert.equal(selectedCheck(undefined, "1", "B")?.status, "UNKNOWN");
+});

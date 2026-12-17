@@ -101,7 +101,14 @@
         b.click();
         await wait(80);
       };
-      await click("Guitar / bass");
+      const recover = async () => {
+        const details = await until(() =>
+          document.querySelector(".workspace > .manual"),
+        );
+        if (!details.open) details.querySelector("summary").click();
+        await click("Recover earlier reviews");
+      };
+      await recover();
       await click("Export external review");
       for (let i = 0; i < 3; i++) await click("Choose");
       const exportLabel = "Choose folder and export";
@@ -117,25 +124,27 @@
       await click("‹ Sessions");
       await log("Strings confirmation, linked export and receipt OK");
       for (const instrument of ["guitar", "bass"]) {
-        await click("Guitar / bass");
-        await until(() => document.querySelector(".take-view .timing-row"));
-        if (instrument === "bass") {
-          const selector = document.querySelector(
-            ".take-view .timing-row [role=combobox],.take-view .timing-row button",
-          );
-          if (!selector) throw Error("Missing instrument control");
-          selector.click();
-          const bass = await until(() =>
-            Array.from(document.querySelectorAll("[role=option]")).find(
-              (o) => o.textContent.trim() === "Bass",
-            ),
-          );
-          bass.click();
-        }
-        await click("Choose performance");
-        await click("Analyze notes");
-        await click("Select note");
-        await click("Prepare comparison");
+        // Seed a review from the previous format, then reopen it through recovery.
+        const options = {
+          instrument,
+          target: home + "/strings/" + (instrument === "bass" ? 1 : 0) + ".wav",
+          first: 1,
+          last: 1,
+          bpm: 120,
+          locale: "en",
+        };
+        const { notes } = await call("take_analyze", options);
+        await call("take_prepare", {
+          ...options,
+          sections: [{ first: 1, last: 1, sample: notes[0].sample, ms: -10 }],
+        });
+        await recover();
+        await click("Open");
+        (
+          await until(() =>
+            document.querySelector(".take-view .listen-button button"),
+          )
+        ).click();
         const frame = await until(() => document.querySelector(".live iframe"));
         const get = (q) => frame.contentDocument?.querySelector(q);
         await until(
@@ -148,20 +157,22 @@
         await until(() => window.songHost.read(1)?.approved === "B");
         await click("‹ Session");
         await click("Export WAVs");
-        await until(() => document.body.innerText.includes("Verified"));
+        await until(() =>
+          document.body.innerText.includes("Exported WAVs verified"),
+        );
         await click("‹ Sessions");
         await log(instrument + " native analysis, approval and export OK");
       }
       const folder = home + "/paper-v1/raw";
       const ids = (await call("scan", { folder })).tracks.map((t) => t.id);
       const roles = Object.fromEntries(
-        ids.map((id, i) => [id, ["kick", "snare", "oh", "oh"][i]]),
+        ids.map((id, i) => [id, ["kick", "snare", "oh", "oh"][i] ?? "skip"]),
       );
       const p = await call("create", {
         folder,
         bpm: 120,
         roles,
-        microphones: ids,
+        microphones: ids.slice(0, 4),
       });
       await call("analyze");
       if (!(await call("analyze")).cached) throw Error("cache");
@@ -334,6 +345,139 @@
       if (!out.verified || data.player.mode !== "final" || !data.audio)
         throw Error("delivery");
       await log("Live C/A delivery verified");
+      await clickLabel("‹ Session");
+      await clickLabel("‹ Sessions");
+      const folder = home + "/paper-v1/raw";
+      const performanceFiles = {
+        Drums: ["01 Kick", "02 Snare", "03 Overhead L", "04 Overhead R"],
+        Guitar: ["05 Guitar DI", "06 Guitar Amp"],
+        Bass: ["08 Bass DI", "09 Bass Amp"],
+      };
+      for (const [name, names] of Object.entries(performanceFiles)) {
+        await until(() => document.querySelector(".library-title"));
+        window.acceptFolder(folder);
+        const inputs = await until(() => {
+          const items = document.querySelectorAll(
+            '.sf-instruments input[type="radio"]',
+          );
+          return items.length === 3 && items;
+        });
+        if ([...inputs].some((i) => i.checked))
+          throw Error("Preselected performance");
+        const instrument = name.toLowerCase();
+        const choose = [...inputs].find((i) => i.value === instrument);
+        choose.focus();
+        if (document.activeElement !== choose) throw Error("Instrument focus");
+        choose.click();
+        const file = async (label) =>
+          until(() =>
+            [...document.querySelectorAll(".sf-name")]
+              .find((el) => el.textContent.includes(label))
+              ?.querySelector("input"),
+          );
+        const save = await until(() =>
+          [...document.querySelectorAll("button")].find(
+            (el) => el.innerText.trim() === "Save project",
+          ),
+        );
+        if (document.querySelector(".sf-track[data-picked]"))
+          throw Error("Files selected automatically");
+        for (const label of names) (await file(label)).click();
+        const confirmation = await until(() =>
+          document.querySelector(".sf-confirm input"),
+        );
+        if (!save.disabled && save.getAttribute("aria-disabled") !== "true")
+          throw Error("Group without consent");
+        confirmation.click();
+        await until(
+          () => !save.disabled && save.getAttribute("aria-disabled") !== "true",
+        );
+        const last = await file(names.at(-1));
+        last.click();
+        await wait(30);
+        last.click();
+        await wait(30);
+        if (
+          confirmation.checked ||
+          document.querySelector(".sf-confirm input").checked
+        )
+          throw Error("Consent retained after membership change");
+        document.querySelector(".sf-confirm input").click();
+        if (document.documentElement.scrollWidth > innerWidth)
+          throw Error("Import layout");
+        await clickLabel("Save project");
+        await until(() =>
+          document.querySelector('[data-tab-value="ai"][aria-selected=true]'),
+        );
+        const path = home + "/strings/" + name + ".baktune";
+        const load = (action) => call(action, { project: path });
+        const created = await load("open");
+        const targets = created.microphones.map(
+          (k) => created.tracks.find((t) => t.id === k).name,
+        );
+        if (
+          created.instrument !== instrument ||
+          targets.join() !== names.map((n) => n + ".wav").join()
+        )
+          throw Error(name + " group");
+        await clickLabel("Analyze and share");
+        await until(() => document.body.innerText.includes("Refresh snapshot"));
+        if ((await call("inbox")).id !== created.id)
+          throw Error("Wrong sharing scope");
+        await clickLabel("Stop sharing");
+        await until(() => document.body.innerText.includes("Sharing stopped."));
+        document.querySelector("[data-tab-value=analysis]").click();
+        await until(() => document.querySelector(".hit-row"));
+        const measured = await load("analyze");
+        const i = measured.candidates.findIndex(
+          (c) =>
+            c.bar === 1 &&
+            c.beat === (instrument === "bass" ? 3 : 4) &&
+            c.sub === "1" &&
+            c.ms > 0,
+        );
+        if (i < 0 || !measured.cached) throw Error(name + " measured event");
+        document
+          .querySelectorAll(".hit-row")
+          [i].querySelector("button")
+          .click();
+        await until(() =>
+          document
+            .querySelector(".sf-range")
+            ?.innerText.includes("Detected start"),
+        );
+        await clickLabel("Prepare takes");
+        const take = await until(() => document.querySelector(".live iframe"));
+        const el = (q) => take.contentDocument?.querySelector(q);
+        await until(
+          () => el("#B") && !el("#done").disabled && !el("main").hidden,
+        );
+        if (
+          (window.songHost.player.instrument ?? "drums") !== instrument ||
+          window.songHost.read(1)?.approved
+        )
+          throw Error("Wrong take");
+        el("#B").click();
+        el("#done").click();
+        await until(() => window.songHost.read(1)?.approved === "B");
+        await clickLabel("‹ Session");
+        document.querySelector("[data-tab-value=export]").click();
+        await clickLabel("Export in project");
+        await until(() => document.body.innerText.includes(name + ".zip"));
+        if (!(await load("song_open")).delivery?.verified)
+          throw Error("Unverified final");
+        await clickLabel("Listen to final");
+        await until(
+          () =>
+            document
+              .querySelector(".live iframe")
+              ?.contentDocument?.querySelector("main")?.hidden === false &&
+            window.songHost.player.mode === "final",
+        );
+        await clickLabel("‹ Session");
+        await clickLabel("‹ Sessions");
+        await log(name + " project and approved export OK");
+      }
     } else if (state.revision === 5) {
       if (
         !el("#ab").textContent.includes("Relaxed") ||

@@ -1,6 +1,8 @@
 import { choiceLabel } from "./locale";
 import { ListenButton } from "./ListenButton";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Group } from "./Workspace";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
@@ -9,9 +11,21 @@ import "./forms.css";
 
 type Obj = Record<string, any>;
 import {
-  referenceRoles,
+  adjustSection,
+  canLink,
+  canReference,
+  checkLabel,
+  instruments,
+  instrumentLabel,
+  layoutFor,
+  mainTrack,
+  type Instrument,
+  type Performance,
+  techniques,
+  techniqueLabel,
   roleLabel,
   roleNames,
+  selectedCheck,
   type Track,
   type Section,
 } from "./sessionTypes";
@@ -36,18 +50,17 @@ type ImportProps = Common & {
   setDownbeat: (v: number) => void;
   bpm: number;
   setBpm: (v: number) => void;
-  reference: string;
-  setRef: (v: string) => void;
-  embed: boolean;
-  setEmbed: (v: boolean) => void;
   tracks: Track[];
   setTracks: (v: Track[]) => void;
-  mics: string[];
-  setMics: (v: string[]) => void;
-  create: () => unknown;
+  create: (selection: ImportSelection) => unknown;
 };
-const isReference = (role: string) => referenceRoles.includes(role);
-const isMic = (role: string) => !isReference(role) && role !== "skip";
+
+export type ImportSelection = Performance & {
+  roles: Record<string, string>;
+  microphones: string[];
+  reference: string | null;
+  embed: boolean;
+};
 
 export function ImportTracks({
   t,
@@ -57,47 +70,238 @@ export function ImportTracks({
   setChanges,
   downbeat,
   setDownbeat,
-  reference,
-  setRef,
-  embed,
-  setEmbed,
   tracks,
   setTracks,
-  mics,
-  setMics,
   btn,
   create,
 }: ImportProps) {
+  const [instrument, choose] = useState<Instrument>();
+  const [style, setStyle] = useState("");
+  const [mics, setMics] = useState<string[]>([]);
+  const [reference, setRef] = useState("");
+  const [embed, setEmbed] = useState(false);
+  const [confirmed, confirm] = useState(false);
+
+  const question = t(
+    "어떤 악기의 타이밍을 맞출까요?",
+    "Which instrument do you want to adjust?",
+  );
+  const picker = (
+    <Group title={question}>
+      <RadioList
+        label={question}
+        isLabelHidden
+        orientation="horizontal"
+        controlClassName="sf-instruments"
+        value={instrument || ""}
+        onChange={(id) => {
+          const value = instruments.find((i) => i === id);
+          if (!value || value === instrument) return;
+          choose(value);
+          setStyle(value === "drums" ? "" : techniques[value][0]);
+          setMics([]);
+          setRef("");
+          confirm(false);
+        }}
+      >
+        {instruments.map((value) => (
+          <RadioListItem
+            key={value}
+            value={value}
+            label={instrumentLabel(value, t)}
+          />
+        ))}
+      </RadioList>
+      {!instrument && (
+        <p>
+          {t(
+            "연주마다 승인과 출력을 따로 저장해요. 파일이 헷갈리면 AI에게 “박튠 녹음 목록을 같이 봐 줘”라고 말하세요.",
+            "Each performance has its own choices and exports. Unsure which files to pick? Ask your assistant to check the BakTune recording list with you.",
+          )}
+        </p>
+      )}
+    </Group>
+  );
+  if (!instrument)
+    return (
+      <div className="session-form">
+        {picker}
+        <details className="track-summary">
+          <summary>{t("녹음 목록", "Recordings")}</summary>
+          {tracks.map((x) => (
+            <div key={x.id} className="recent">
+              <b>{x.name}</b>
+              <span data-issue={!!x.error || undefined}>
+                {x.error
+                  ? t("다시 내보내기", "Re-export")
+                  : roleLabel(x.role, t)}
+              </span>
+            </div>
+          ))}
+        </details>
+      </div>
+    );
   const roleOptions = Object.keys(roleNames).map((value) => ({
     value,
     label: roleLabel(value, t),
   }));
-  const references = tracks
-    .filter((x) => isReference(x.role))
-    .map((x) => ({ value: x.id, label: x.name }));
-  function changeRole(x: Track, role: string) {
+  const {
+    anchor,
+    backing,
+    roles,
+    incompatible: incompatibleSource,
+    differentEnds,
+  } = layoutFor(instrument, tracks, mics);
+  const references = backing.map((x) => ({ value: x.id, label: x.name }));
+  const candidates = tracks.filter((x) => canLink(instrument, x.role));
+  const otherFiles = tracks.filter((x) => !canLink(instrument, x.role));
+
+  const changeRole = (x: Track, role: string) => {
     setTracks(tracks.map((y) => (y.id === x.id ? { ...y, role } : y)));
-    if (!isMic(role)) setMics(mics.filter((id) => id !== x.id));
-    if (!isReference(role) && x.id === reference) setRef("");
-  }
-  const anchor = tracks.find((x) => x.id === mics[0]);
-  const incompatibleSource =
-    anchor &&
-    tracks.find(
-      (x) =>
-        x.role !== "skip" &&
-        (x.frames !== anchor.frames ||
-          x.rate !== anchor.rate ||
-          ![1, 2].includes(x.channels)),
+    confirm(false);
+    if (mics.includes(x.id) && !canLink(instrument, role))
+      setMics(mics.filter((id) => id !== x.id));
+    if (x.id === reference && !canReference(instrument, role)) setRef("");
+  };
+  const row = (x: Track) => {
+    const checked = mics.includes(x.id);
+    const candidate = canLink(instrument, x.role);
+    const incompatible = candidate && !x.eligible;
+    const main = x.id === mics[0] && instrument !== "drums";
+    return (
+      <div
+        key={x.id}
+        className="track sf-track"
+        data-picked={checked || undefined}
+      >
+        <div className="sf-name">
+          {candidate ? (
+            <CheckboxInput
+              label={x.name}
+              value={checked}
+              isDisabled={!x.eligible}
+              onChange={(v) => {
+                setMics(v ? [...mics, x.id] : mics.filter((id) => x.id !== id));
+                if (v && x.id === reference) setRef("");
+                confirm(false);
+              }}
+            />
+          ) : (
+            x.name
+          )}
+        </div>
+        <span
+          className="sf-file"
+          data-issue={
+            !!x.error || incompatible || x === incompatibleSource || undefined
+          }
+        >
+          {main && <strong>{t("분석 트랙", "Analysis track")} · </strong>}
+          {x.error
+            ? t("WAV를 다시 내보내세요", "Re-export this WAV")
+            : incompatible && (x.rate < 22050 || x.rate > 384000)
+              ? t("22.05~384 kHz 필요", "Requires 22.05–384 kHz")
+              : incompatible
+                ? t(
+                    "편집용은 모노·스테레오 24비트 PCM 또는 32비트 float",
+                    "To edit, use mono/stereo 24-bit PCM or 32-bit float",
+                  )
+                : `${x.format.replace("_", " ")} · ${x.rate / 1000} kHz · ${x.channels === 1 ? t("모노", "Mono") : x.channels === 2 ? t("스테레오", "Stereo") : x.channels + "ch"}`}
+        </span>
+        <Selector
+          label={t(x.name + " 역할", "Role for " + x.name)}
+          isLabelHidden
+          value={x.role}
+          options={roleOptions}
+          isDisabled={!!x.error}
+          onChange={(role) => changeRole(x, role)}
+          width="100%"
+        />
+      </div>
     );
-  const count = t(
-    `드럼 마이크 ${mics.length}개 선택`,
-    mics.length === 1
-      ? "1 drum mic selected"
-      : `${mics.length} drum mics selected`,
-  );
+  };
+  const requireConfirmation = mics.length > 1 || differentEnds;
+  const needsConfirmation = requireConfirmation && !confirmed;
   return (
     <div className="session-form">
+      {picker}
+      <div className="sf-title">
+        <Heading level={4} accessibilityLevel={3}>
+          {t("옮길 파일 선택", "Select files to adjust")}
+        </Heading>
+        <span role="status">
+          {t(`${mics.length}개 선택`, `${mics.length} selected`)}
+        </span>
+      </div>
+      <p>
+        {instrument === "drums"
+          ? t(
+              "같은 연주를 담은 드럼 마이크만 모두 선택하세요. 오버헤드와 룸도 포함해요.",
+              "Select all drum mics from this performance, including overheads and room mics.",
+            )
+          : t(
+              "분석할 파일을 먼저 선택하세요. 같은 연주의 DI와 앰프는 함께, 따로 연주한 더블은 따로 작업해요.",
+              "Select the track to analyze first. Link its DI and amp recordings. Work on separately played doubles one at a time.",
+            )}
+      </p>
+      {!!candidates.length && (
+        <div className="sf-tracks">{candidates.map(row)}</div>
+      )}
+      {!!otherFiles.length && (
+        <details
+          className="sf-others"
+          open={
+            !candidates.length ||
+            (!!incompatibleSource &&
+              !canLink(instrument, incompatibleSource.role))
+          }
+        >
+          <summary>
+            {t("다른 파일 보기 · 역할 변경", "Other files · change roles")} (
+            {otherFiles.length})
+          </summary>
+          <p>
+            {t(
+              "파일명으로 추정한 역할을 확인하세요. 찾는 파일의 역할을 바꾸면 위에서 선택할 수 있어요.",
+              "Check the roles suggested from filenames. Change a file’s role to select it above.",
+            )}
+          </p>
+          <div className="sf-tracks">{otherFiles.map(row)}</div>
+        </details>
+      )}
+      <p>
+        {t(
+          "체크하지 않은 미지정 파일은 제외해요. 반주는 함께 들을 수 있어요.",
+          "Unselected, unassigned files are excluded. Backing tracks stay available for listening.",
+        )}
+      </p>
+      {differentEnds && !incompatibleSource && (
+        <p role="status" data-issue>
+          {t(
+            "반주 길이가 달라요. 짧은 반주가 끝나면 그 트랙만 조용해져요.",
+            "Backing tracks end at different times. Shorter tracks fall silent when they end.",
+          )}
+        </p>
+      )}
+      {requireConfirmation && (
+        <div className="sf-confirm">
+          <CheckboxInput
+            label={
+              mics.length > 1
+                ? t(
+                    `선택한 ${mics.length}개 파일은 같은 연주를 동시에 녹음했고, 반주와 시작점이 같아요.`,
+                    `The ${mics.length} selected files capture one performance together. All tracks start at the same point.`,
+                  )
+                : t(
+                    "연주와 반주 파일의 시작점이 같아요.",
+                    "The performance and backing tracks start at the same point.",
+                  )
+            }
+            value={confirmed}
+            onChange={confirm}
+          />
+        </div>
+      )}
       <div className="sf-settings">
         <NumberInput
           label={t("템포 (BPM)", "Tempo (BPM)")}
@@ -119,17 +323,24 @@ export function ImportTracks({
           onChange={(v) => setRef(v === "grid" ? "" : v)}
           width="100%"
         />
-        <CheckboxInput
-          label={t("원본도 프로젝트에 복사", "Copy sources into project")}
-          value={embed}
-          onChange={setEmbed}
-        />
+        {instrument !== "drums" && (
+          <Selector
+            label={t("주요 주법", "Playing style")}
+            width="100%"
+            value={style}
+            options={techniques[instrument].map((value) => ({
+              value,
+              label: techniqueLabel(value, t),
+            }))}
+            onChange={setStyle}
+          />
+        )}
       </div>
       <details className="sf-panel">
         <summary>
           {t(
-            "첫 마디 위치 · 템포와 박자 변화",
-            "First downbeat · tempo and meter changes",
+            "첫 마디 위치 · 템포와 박자 변화 · 원본 복사",
+            "First downbeat · tempo and meter changes · copy sources",
           )}
         </summary>
         <NumberInput
@@ -207,98 +418,70 @@ export function ImportTracks({
               : "1:" + bpm + ":4/4",
           ]),
         )}
+        <div className="sf-confirm">
+          <CheckboxInput
+            label={t("원본도 프로젝트에 복사", "Copy sources into project")}
+            value={embed}
+            onChange={setEmbed}
+          />
+        </div>
       </details>
-      <div className="sf-title">
-        <Heading level={4} accessibilityLevel={3}>
-          {t("드럼 마이크 묶기", "Group drum microphones")}
-        </Heading>
-        <span role="status">{count}</span>
-      </div>
-      <p>
-        {t(
-          "이름으로 추정한 역할을 확인하세요. 같은 연주를 녹음한 드럼 트랙만 체크하세요. 반주는 체크하지 않아도 들려요.",
-          "Check the suggested roles. Select only drum tracks from the same take. Leave backing tracks unchecked.",
-        )}
-      </p>
-      <div className="sf-tracks">
-        {tracks.map((x) => {
-          const checked = mics.includes(x.id);
-          const mic = isMic(x.role);
-          const incompatible = mic && !x.eligible;
-          return (
-            <div
-              key={x.id}
-              className="track sf-track"
-              data-picked={checked || undefined}
-            >
-              <div className="sf-name">
-                <CheckboxInput
-                  label={x.name}
-                  value={checked}
-                  isDisabled={!mic || !x.eligible}
-                  onChange={(v) =>
-                    setMics(
-                      v ? [...mics, x.id] : mics.filter((id) => x.id !== id),
-                    )
-                  }
-                />
-              </div>
-              <span
-                className="sf-file"
-                data-issue={!!x.error || incompatible || undefined}
-              >
-                {x.error
-                  ? t("WAV를 다시 내보내세요", "Re-export this WAV")
-                  : incompatible
-                    ? t(
-                        "모노·스테레오 PCM24 필요",
-                        "Requires mono or stereo PCM24",
-                      )
-                    : `${x.format.replace("_", " ")} · ${x.rate / 1000} kHz · ${x.channels === 1 ? t("모노", "Mono") : x.channels === 2 ? t("스테레오", "Stereo") : x.channels + "ch"}`}
-              </span>
-              <Selector
-                label={t(x.name + " 역할", "Role for " + x.name)}
-                isLabelHidden
-                value={x.role}
-                options={roleOptions}
-                isDisabled={!!x.error}
-                onChange={(role) => changeRole(x, role)}
-                width="100%"
-              />
-            </div>
-          );
-        })}
-      </div>
       {incompatibleSource && anchor && (
         <p role="alert">
           {incompatibleSource.name} ·{" "}
-          {t(
-            "같은 시작과 끝, " +
-              anchor.rate +
-              "Hz의 모노 또는 스테레오 WAV로 다시 내보내거나 제외하세요.",
-            "Use mono or stereo WAVs with the same start and end at " +
-              anchor.rate +
-              " Hz, or exclude this track.",
-          )}
+          {mics.includes(incompatibleSource.id) &&
+          incompatibleSource.frames !== anchor.frames
+            ? t(
+                "같이 옮길 파일은 시작과 끝이 같아야 해요.",
+                "Files moved together need the same start and end.",
+              )
+            : t(
+                `${anchor.rate} Hz의 모노 또는 스테레오 WAV로 다시 내보내거나 제외하세요.`,
+                `Use mono or stereo WAVs at ${anchor.rate} Hz, or exclude this file.`,
+              )}
         </p>
       )}
       <div className="sf-actions sf-save">
         <span>
-          {embed
+          {!mics.length
             ? t(
-                "원본을 복사해 함께 저장해요.",
-                "Originals will be copied into the project.",
+                "위에서 작업할 파일을 선택하세요.",
+                "Select a performance above.",
               )
-            : t(
-                "원본은 현재 위치에서 불러와요.",
-                "Originals stay in their current folder.",
-              )}
+            : incompatibleSource
+              ? t(
+                  "파일 길이와 형식을 확인하세요.",
+                  "Check the file lengths and formats.",
+                )
+              : needsConfirmation
+                ? t(
+                    "녹음과 시작점을 확인해 주세요.",
+                    "Confirm the recordings and their start point.",
+                  )
+                : embed
+                  ? t(
+                      "원본을 복사해 함께 저장해요.",
+                      "Originals will be copied into the project.",
+                    )
+                  : t(
+                      "원본은 현재 위치에 그대로 둬요.",
+                      "Originals stay in their current folder.",
+                    )}
         </span>
         {btn(
           t("작업 저장", "Save project"),
-          create,
+          () =>
+            create({
+              instrument,
+              roles,
+              ...(style ? { style } : {}),
+              confirmed,
+              microphones: mics,
+              reference: reference || null,
+              embed,
+            }),
           true,
-          !mics.length || !!incompatibleSource,
+          !mics.length || needsConfirmation || !!incompatibleSource,
         )}
       </div>
     </div>
@@ -389,10 +572,14 @@ export function ComparePanel({
 }: CompareProps) {
   const saved = Object.entries<Obj | null>(review?.saved ?? {});
   const done = saved.filter(([, r]) => r?.approved && !r.flag).length;
-  const fields: [keyof Section, string][] = [
+  const track = mainTrack({
+    tracks: project.tracks,
+    microphones: project.microphones,
+  });
+  const fields: [Exclude<keyof Section, "sample">, string][] = [
     ["first", t("첫 마디", "Start bar")],
     ["last", t("끝 마디", "End bar")],
-    ["bar", t("대상 마디", "Hit bar")],
+    ["bar", t("대상 마디", "Target bar")],
     ["beat", t("박", "Beat")],
     ["ms", t("이동 (ms)", "Shift (ms)")],
   ];
@@ -400,14 +587,13 @@ export function ComparePanel({
     if (row.first > row.last || row.bar < row.first || row.bar > row.last)
       return t(
         "대상 마디가 구간 안에 있어야 해요.",
-        "The hit must fall within the range.",
+        "The target bar must fall within the range.",
       );
     if (i > 0 && rows[i - 1].last >= row.first)
       return t(
         "앞 구간이 끝난 다음 마디부터 지정하세요.",
         "Start after the previous range ends.",
       );
-    const track = project.tracks[0];
     if (
       !project.tempoChanges &&
       !project.downbeatFrame &&
@@ -483,6 +669,7 @@ export function ComparePanel({
             />
           </div>
           {saved.map(([i, r]) => {
+            const check = selectedCheck(review.quality, i, r?.approved);
             const range = t(
               review.player.ranges[+i - 1] + "마디",
               "Bars " + review.player.ranges[+i - 1],
@@ -500,6 +687,9 @@ export function ComparePanel({
                     : r?.approved
                       ? `✓ ${r.approved}  ${choiceLabel(review.labels?.[i]?.[r.approved] ?? "")}`
                       : t("미선택", "Pending")}
+                  {check && !r?.flag && (
+                    <small data-issue>{checkLabel(check, t)}</small>
+                  )}
                 </span>
                 <div role="group" aria-label={range}>
                   <ListenButton
@@ -517,8 +707,8 @@ export function ComparePanel({
       </Heading>
       <p>
         {t(
-          "구간마다 한 타격을 골라 원본과 전체·절반 이동을 비교해요. 음수는 앞당기고 양수는 늦춰요.",
-          "Choose one hit per range. Compare the original, full and half shifts. Negative shifts play earlier.",
+          "구간마다 한 음을 골라 원본과 전체·절반 이동을 비교해요. 음수는 앞당기고 양수는 늦춰요.",
+          "Compare the original, full and half shifts for one note per passage. Negative shifts move earlier, positive shifts later.",
         )}
       </p>
       {chart && (
@@ -554,7 +744,9 @@ export function ComparePanel({
                 width="100%"
                 onChange={(value) =>
                   setRows(
-                    rows.map((r, n) => (n === i ? { ...r, [k]: value } : r)),
+                    rows.map((r, n) =>
+                      n === i ? adjustSection(r, k, value) : r,
+                    ),
                   )
                 }
               />
@@ -566,6 +758,14 @@ export function ComparePanel({
               rows.length === 1,
             )}
           </div>
+          {row.sample != null && track && (
+            <p>
+              {t(
+                `감지한 음의 시작 ${(row.sample / track.rate).toFixed(3)}초 · 대상 마디나 박을 바꾸면 눈금을 사용해요.`,
+                `Detected start at ${(row.sample / track.rate).toFixed(3)} s. Changing the target bar or beat switches to the grid.`,
+              )}
+            </p>
+          )}
           {errors[i] && <p role="alert">{errors[i]}</p>}
         </div>
       ))}

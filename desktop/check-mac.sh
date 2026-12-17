@@ -40,7 +40,7 @@ run_probe(){
     HOME="$h" CFFIXED_USER_HOME="$h" "$binary" >"$log" 2>&1 &
     pid=$!
     trap 'kill -TERM "$pid" 2>/dev/null || true' EXIT
-    for _ in {1..240}; do
+    for _ in {1..600}; do
         if [[ "$1" = song && ! -f "$h/.note" && -s "$support/DesktopLink/shared.json" ]]; then
             suggest_note
             touch "$h/.note"
@@ -70,7 +70,21 @@ PYTHONPATH=../scripts "$py" - "$h" <<'PYFIXTURE'
 import json
 import sys
 from pathlib import Path
+import numpy as np
+from demo import RATE, synth
+from studio import audio_io
 from test_strings_export import IsolatedTests
+
+# Same song, independent performances. Exercise mixed formats and backing tails.
+raw = Path(sys.argv[1]) / "paper-v1/raw"
+_, band, _ = synth()
+for i, name in enumerate(("Guitar", "Bass")):
+    signal = np.roll(band[:, i], round(RATE * 0.018))
+    source = np.column_stack((signal, 0.8 * signal)) if not i else signal
+    audio_io.write(raw / f"{5 + 3*i:02} {name} DI.wav", source, RATE, subtype="FLOAT" if not i else "PCM_24")
+    audio_io.write(raw / f"{6 + 3*i:02} {name} Amp.wav", np.roll(signal, 3) * 0.7, RATE, subtype="PCM_24")
+    audio_io.write(raw / f"{7 + 3*i:02} {name} Double.wav", band[:-1700, i] * 0.5, RATE, subtype="PCM_24")
+
 case = IsolatedTests()
 case.setUp()
 try:
@@ -93,6 +107,10 @@ printf '%s' "$h/paper-v1/raw" > "$support/folder.txt"
 export BAKTUNE_SONG_PROBE=1
 run_probe song 5
 grep -q "PROBE Song notes confirmed, restored and forgotten" "$h/song.log"
+for instrument in Drums Guitar Bass; do
+    grep -q "PROBE $instrument project and approved export OK" "$h/song.log"
+    test "$(find "$h/strings/$instrument.baktune/exports" -name "$instrument.zip" | wc -l)" -eq 1
+done
 test "$(find "$h/strings/output" -name '*.wav' | wc -l)" -eq 4
 test "$(find "$h/strings/output" -name receipt.json | wc -l)" -eq 3
 grep -q "PROBE English OK" "$h/language.log"

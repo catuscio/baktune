@@ -94,7 +94,12 @@ export default function StringsExport({ t, run, api, pick, btn }: Props) {
     return (
       <Group
         title={t("개별 WAV 내보내기 완료", "Individual WAVs exported")}
-        action={<Status done label={t("검증 완료", "Verified")} />}
+        action={
+          <Status
+            done
+            label={t("출력 WAV 확인 완료", "Exported WAVs verified")}
+          />
+        }
       >
         <div className="setting">
           <div>

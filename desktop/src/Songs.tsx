@@ -1,6 +1,15 @@
 import { language, locale as uiLocale, choiceLabel } from "./locale";
 import { ListenButton } from "./ListenButton";
-import { referenceRoles, roleLabel } from "./sessionTypes";
+import {
+  checkLabel,
+  instrumentLabel,
+  mainTrack,
+  selectedCheck,
+  techniqueLabel,
+  type Instrument,
+  type Timing,
+} from "./sessionTypes";
+import type { ImportSelection } from "./SessionForms";
 import {
   useEffect,
   useEffectEvent,
@@ -24,6 +33,7 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Group, Status, Completion } from "./Workspace";
 const ProjectNav = lazy(() => import("./ProjectNav"));
+const TimingPanel = lazy(() => import("./TimingPanel"));
 const ImportTracks = lazy(() =>
   import("./SessionForms").then((m) => ({ default: m.ImportTracks })),
 );
@@ -36,7 +46,6 @@ const RelinkTracks = lazy(() =>
 import {
   FolderOpen,
   AudioLines,
-  ChartNoAxesColumn,
   HardDrive,
   MessagesSquare,
   Download,
@@ -61,9 +70,11 @@ declare global {
   }
 }
 const invoke = window.__TAURI__.core.invoke;
-const pick = (kind: string) => invoke<string | null>("pick", { kind });
-const api = async (action: string, args: Obj = {}) => {
-  const result = await invoke<Obj>("engine", {
+const pick = (kind: string, suggestedName?: string) =>
+  invoke<string | null>("pick", { kind, suggestedName });
+const basename = (path: string) => path.split(/[\\/]/).pop() || "";
+const api = async <T extends Obj = Obj>(action: string, args: Obj = {}) => {
+  const result = await invoke<T>("engine", {
     request: { locale: uiLocale, ...args, action },
   });
   if (result.error) throw Error(result.error);
@@ -82,7 +93,12 @@ type SongNote = {
   first?: number;
   last?: number;
 };
-type Recent = { name: string; path: string; pending?: number };
+type Recent = {
+  name: string;
+  path: string;
+  instrument?: Instrument;
+  pending?: number;
+};
 function recent(): Recent[] {
   try {
     return JSON.parse(localStorage.getItem(key) || "[]");
@@ -101,19 +117,16 @@ export function Songs({
   initialFolder,
 }: Props & { initialFolder: string | null }) {
   const [archive, setArchive] = useState<Obj>();
-  const [strings, setStrings] = useState(false);
+  const [legacy, setLegacy] = useState<Obj[]>();
   const [items, remember] = useState(recent);
   const [folder, setFolder] = useState("");
   const [tracks, setTracks] = useState<Track[]>([]);
-  const [mics, setMics] = useState<string[]>([]);
   const [changes, setChanges] = useState<string[]>([]);
   const [downbeat, setDownbeat] = useState(0);
   const [bpm, setBpm] = useState(120);
-  const [ref, setRef] = useState("");
-  const [embed, setEmbed] = useState(false);
   const [project, setProject] = useState<Obj>();
   const [review, setReview] = useState<Obj>();
-  const [analysis, setAnalysis] = useState<Obj>();
+  const [analysis, setAnalysis] = useState<Timing>();
   const [storage, setStorage] = useState<Obj>();
   const [rows, setRows] = useState<Section[]>([defaults]);
   const [listening, listen] = useState("");
@@ -125,15 +138,34 @@ export function Songs({
   const [confirmed, acknowledge] = useState(false);
   const [inspecting, inspect] = useState(false);
   const [shared, share] = useState("");
+  const [sharedRevision, setSharedRevision] = useState("");
+  const stateRevision = JSON.stringify([
+    project?.id,
+    project?.revision,
+    review?.review,
+    review?.revision,
+  ]);
+  const stale = !!shared && stateRevision !== sharedRevision;
   const [songNotes, setSongNotes] = useState<SongNote[]>([]);
   const [tab, select] = useState("compare");
   const job = useRef("");
   const lock = useRef(false);
   const path = project?.project;
+  const instrument: Instrument = project?.instrument ?? "drums";
+  const name = instrumentLabel(instrument, t);
+  const archiveName = {
+    drums: "Drums.zip",
+    guitar: "Guitar.zip",
+    bass: "Bass.zip",
+  }[instrument];
+  const targets = project?.microphones.map(
+    (id: string) => project.tracks.find((x: Track) => x.id === id)?.name,
+  );
   function saveList(p: Obj, r?: Obj) {
     const entry = {
       name: p.name,
       path: p.project,
+      instrument: p.instrument ?? "drums",
       pending: r
         ? Object.values<Obj | null>(r.saved).filter(
             (x) => !x?.approved || x.flag,
@@ -149,20 +181,20 @@ export function Songs({
   }
   function clear() {
     setArchive(undefined);
+    setLegacy(undefined);
     setChanges([]);
     setDownbeat(0);
     inspect(false);
     setFolder("");
     setTracks([]);
-    setMics([]);
-    setRef("");
-    setEmbed(false);
+    setBpm(120);
     setAnalysis(undefined);
     setReview(undefined);
     setProject(undefined);
     setStorage(undefined);
     setChart("");
     setRows([defaults]);
+    setSharedRevision("");
     share("");
     setSongNotes([]);
     acknowledge(false);
@@ -281,8 +313,14 @@ export function Songs({
       },
     );
   }
-  async function create() {
-    let dest = await pick("save");
+  async function create(selection: ImportSelection) {
+    const title = Array.from(basename(folder).normalize("NFC"))
+      .slice(0, 48)
+      .join("");
+    let dest = await pick(
+      "save",
+      `${title} – ${instrumentLabel(selection.instrument, t)}`,
+    );
     if (!dest) return;
     if (!dest.endsWith(".baktune")) dest += ".baktune";
     await run(
@@ -293,15 +331,14 @@ export function Songs({
           project: dest,
           job,
           bpm,
-          roles: Object.fromEntries(tracks.map((x) => [x.id, x.role])),
-          reference: ref || null,
-          microphones: mics,
-          embed,
+          ...selection,
           ...(changes.length ? { tempoChanges: changes } : {}),
           ...(downbeat
             ? {
                 downbeatFrame: Math.round(
-                  downbeat * (tracks.find((x) => x.id === mics[0])?.rate || 0),
+                  downbeat *
+                    (tracks.find((x) => x.id === selection.microphones[0])
+                      ?.rate || 0),
                 ),
               }
             : {}),
@@ -349,7 +386,11 @@ export function Songs({
         }
       },
     };
-    listen("/demo/live-" + locale + ".html?" + n);
+    const template =
+      r.player.instrument === "guitar" || r.player.instrument === "bass"
+        ? r.player.instrument
+        : "drums";
+    listen(`/demo/${template}-${locale}.html?${n}`);
   }
   const compare = () =>
     run(
@@ -361,7 +402,7 @@ export function Songs({
           sections: rows,
           locale,
           job,
-          token: shared,
+          token: stale ? "" : shared,
         });
         const p = {
           ...project!,
@@ -377,16 +418,20 @@ export function Songs({
       },
       true,
     );
+  async function measure(job: string) {
+    const data = await api<Timing>("analyze", {
+      project: path,
+      job,
+      token: stale ? "" : shared,
+    });
+    setAnalysis(data);
+    return data;
+  }
   const analyze = () =>
     run(
-      t("타격 분석 중", "Analyzing hits"),
+      t("타이밍 분석 중", "Analyzing timing"),
       async (job) => {
-        const data = await api("analyze", {
-          project: path,
-          job,
-          token: shared,
-        });
-        setAnalysis(data);
+        await measure(job);
         select("analysis");
       },
       true,
@@ -403,7 +448,7 @@ export function Songs({
           revision: review!.revision,
           output,
           job,
-          token: shared,
+          token: stale ? "" : shared,
         });
         setReview({ ...review, delivery: result });
       },
@@ -415,16 +460,25 @@ export function Songs({
       if (action !== "storage") await api(action, { ...args, project: path });
       setStorage(await api("storage", { project: path }));
     });
-  async function connect() {
+  async function connect(job: string) {
+    const target = mainTrack({
+      tracks: project!.tracks,
+      microphones: project!.microphones,
+    });
+    const measured = analysis ?? (await measure(job));
     const token = uid();
     const snapshot = await api("share", {
+      project: path,
       summary: {
         id: project!.id,
         token,
         name: project!.name,
+        instrument,
+        style: project!.style,
+        targets,
         bpm: project!.bpm,
-        rate: project!.tracks[0]?.rate,
-        frames: project!.tracks[0]?.frames,
+        rate: target?.rate,
+        frames: target?.frames,
         locale,
         language,
         tempoChanges: project!.tempoChanges,
@@ -437,18 +491,20 @@ export function Songs({
           name: x.name,
           role: x.role,
         })),
-        analysis: analysis?.candidates?.slice(0, 32),
+        analysis: measured.candidates.slice(0, 32),
         choices: Object.entries<Obj | null>(review?.saved ?? {}).map(
           ([section, x]) => ({
             section,
             selected: x?.approved,
             revisit: x?.flag,
+            quality: selectedCheck(review?.quality, section, x?.approved),
           }),
         ),
         complete: review?.complete ?? false,
       },
     });
     share(token);
+    setSharedRevision(stateRevision);
     setSongNotes(snapshot.song_notes || []);
     acknowledge(false);
     note(
@@ -537,19 +593,16 @@ export function Songs({
         <iframe src={listening} title={project?.name} />
       </div>
     );
-  if (strings)
+  if (legacy)
     return (
       <div className="workspace">
         <div className="session-head">
           {btn(t("‹ 곡 목록", "‹ Sessions"), () => {
-            setStrings(false);
-            if (!folder) {
-              clear();
-              show(false);
-            }
+            clear();
+            show(false);
           })}
           <div className="session-name">
-            <h1>{t("기타·베이스", "Guitar and bass")}</h1>
+            <h1>{t("이전 비교 복원", "Recover earlier reviews")}</h1>
           </div>
           <Status
             flag
@@ -566,7 +619,7 @@ export function Songs({
           }
         >
           <div inert={!!busy}>
-            <StringsPanel {...{ t, run, api, pick, btn, locale }} />
+            <StringsPanel {...{ t, run, api, pick, btn, locale, legacy }} />
           </div>
         </Suspense>
       </div>
@@ -578,21 +631,33 @@ export function Songs({
           <div>
             <h1>{t("내 작업", "My sessions")}</h1>
             <p>
-              {t(
-                "WAV 폴더나 .baktune 작업을 여기에 끌어 놓으세요.",
-                "Drop a WAV folder or a .baktune session here.",
-              )}
+              {initialFolder
+                ? t(
+                    `연결한 폴더 · ${basename(initialFolder)}`,
+                    `Connected folder · ${basename(initialFolder)}`,
+                  )
+                : t(
+                    "WAV 폴더나 .baktune 작업을 여기에 끌어 놓으세요.",
+                    "Drop a WAV folder or a .baktune session here.",
+                  )}
             </p>
+            {initialFolder && (
+              <p>
+                {t(
+                  "AI와 다른 곡을 작업하려면 박튠에서 그 곡의 폴더를 연결하세요.",
+                  "For a different song, connect its folder in BakTune first.",
+                )}
+              </p>
+            )}
           </div>
           <div className="cluster">
-            {btn(t("기타·베이스", "Guitar / bass"), () => {
-              clear();
-              setStrings(true);
-              show(true);
-            })}
             <Button
-              label={t("녹음 또는 작업 열기", "Open recording or project")}
-              variant="primary"
+              label={
+                initialFolder
+                  ? t("작업 열기", "Open project")
+                  : t("녹음 또는 작업 열기", "Open recording or project")
+              }
+              variant={initialFolder ? "secondary" : "primary"}
               icon={<FolderOpen />}
               size="lg"
               isDisabled={!!busy}
@@ -600,6 +665,12 @@ export function Songs({
                 void browse();
               }}
             />
+            {initialFolder &&
+              btn(
+                t("다른 연주 시작", "New performance"),
+                () => browse(initialFolder),
+                true,
+              )}
           </div>
         </div>
         {msg}
@@ -609,6 +680,9 @@ export function Songs({
               <div className="recent" key={e.path}>
                 <AudioLines aria-hidden size={20} />
                 <b title={e.path}>{e.name}</b>
+                {e.instrument && (
+                  <span>{instrumentLabel(e.instrument, t)}</span>
+                )}
                 <Status
                   done={e.pending === 0}
                   label={
@@ -627,6 +701,19 @@ export function Songs({
             ))}
           </div>
         )}
+        <details className="manual">
+          <summary>
+            {t("이전 버전에서 작업했나요?", "Using an earlier version?")}
+          </summary>
+          {btn(t("이전 비교 복원", "Recover earlier reviews"), () =>
+            run(t("목록 확인 중", "Finding reviews"), async () => {
+              const previous = await api("take_list");
+              clear();
+              setLegacy(previous.items);
+              show(true);
+            }),
+          )}
+        </details>
       </div>
     );
   const navigate = (next: string) => {
@@ -645,6 +732,12 @@ export function Songs({
   );
   const pending = review?.pending?.length ?? 0;
   const total = review?.player.ranges.length ?? 0;
+  const listenAgain = Object.entries<Obj | null>(review?.saved ?? {}).flatMap(
+    ([section, row]) => {
+      const check = selectedCheck(review?.quality, section, row?.approved);
+      return check ? [{ section, check, code: row?.approved }] : [];
+    },
+  );
   return (
     <div className="workspace">
       <div className="session-head">
@@ -655,25 +748,31 @@ export function Songs({
         <div className="session-name">
           <h1>
             {project?.name ||
-              folder.split(/[\\/]/).pop() ||
+              basename(folder) ||
               t("녹음 불러오기", "Import tracks")}
           </h1>
           <p>
             {project
               ? [
+                  project.style
+                    ? `${name} (${techniqueLabel(project.style, t)})`
+                    : name,
                   project.bpm + " BPM",
                   project.tempoChanges?.length
                     ? project.tempoChanges
                         .map((x: string) => x.split(":")[2])
                         .join(" → ")
                     : "4/4",
-                  project.microphones.length + t("개 마이크", " mics"),
+                  t(
+                    `파일 ${project.microphones.length}개`,
+                    `${project.microphones.length} ${project.microphones.length === 1 ? "file" : "files"}`,
+                  ),
                   t("기준 ", "Reference ") +
                     (selected?.name || t("박자 눈금", "Grid")),
                 ].join(" · ")
               : t(
-                  `WAV ${tracks.length}개 · 대화창에서 AI에게 분석을 요청하세요.`,
-                  `${tracks.length} WAVs · Ask your assistant to analyze them in chat.`,
+                  `WAV ${tracks.length}개`,
+                  `${tracks.length} ${tracks.length === 1 ? "WAV" : "WAVs"}`,
                 )}
           </p>
         </div>
@@ -705,39 +804,36 @@ export function Songs({
         >
           {!project ? (
             <>
-              <Group
-                icon={MessagesSquare}
-                title={t("이제 AI와 작업하세요", "Continue in your chat")}
-              >
-                <p className="group-caption">
-                  {t(
-                    "“박튠으로 이 곡의 드럼과 기타가 잘 맞는지 확인하고, 비교할 구간을 추천해 줘.”",
-                    "“Use BakTune to check the drums against the guitars and suggest passages to compare.”",
-                  )}
-                </p>
-                <details className="track-summary">
-                  <summary>{t("녹음 목록", "Recordings")}</summary>
-                  {tracks.map((track) => (
-                    <div key={track.id} className="recent">
-                      <b>{track.name}</b>
-                      <Status
-                        flag={!!track.error}
-                        label={
-                          track.error
-                            ? t("다시 내보내기", "Re-export")
-                            : roleLabel(track.role, t)
-                        }
-                      />
-                    </div>
-                  ))}
-                </details>
-              </Group>
+              <ImportTracks
+                key={folder}
+                {...{
+                  t,
+                  bpm,
+                  setBpm: (v: number) => {
+                    setArchive(undefined);
+                    setBpm(v);
+                  },
+                  changes,
+                  setChanges: (v: string[]) => {
+                    setArchive(undefined);
+                    setChanges(v);
+                  },
+                  downbeat,
+                  setDownbeat: (v: number) => {
+                    setArchive(undefined);
+                    setDownbeat(v);
+                  },
+                  tracks,
+                  setTracks,
+                  btn,
+                  create,
+                }}
+              />
               <details className="manual">
-                <summary>{t("직접 설정하기", "Manual setup")}</summary>
+                <summary>
+                  {t("작업 이어서 열기", "Continue a saved project")}
+                </summary>
                 <div className="cluster">
-                  {btn(t("기타·베이스", "Guitar / bass"), () =>
-                    setStrings(true),
-                  )}
                   {btn(t("기존 작업 열기", "Open a session"), () => browse())}
                 </div>
                 <details className="archive-import">
@@ -746,8 +842,8 @@ export function Songs({
                   </summary>
                   <p>
                     {t(
-                      "아래에서 원래 템포와 첫 박을 맞춘 뒤 이전 출력의 group.json을 고르세요. 마이크 순서는 기록에서 가져와요.",
-                      "Set the original tempo and downbeat below, then choose the previous group.json. Mic order comes from the archive.",
+                      "위에서 드럼을 선택하고 원래 템포와 첫 박을 맞춘 뒤 이전 출력의 group.json을 고르세요. 마이크 순서는 기록에서 가져와요.",
+                      "Select Drums above, set the original tempo and downbeat, then choose the previous group.json. Mic order comes from the archive.",
                     )}
                   </p>
                   {btn(t("편집 기록 확인", "Check archive"), restoreArchive)}
@@ -777,36 +873,6 @@ export function Songs({
                     </div>
                   )}
                 </details>
-                <ImportTracks
-                  {...{
-                    t,
-                    bpm,
-                    setBpm: (v: number) => {
-                      setArchive(undefined);
-                      setBpm(v);
-                    },
-                    changes,
-                    setChanges: (v: string[]) => {
-                      setArchive(undefined);
-                      setChanges(v);
-                    },
-                    downbeat,
-                    setDownbeat: (v: number) => {
-                      setArchive(undefined);
-                      setDownbeat(v);
-                    },
-                    reference: ref,
-                    setRef,
-                    embed,
-                    setEmbed,
-                    tracks,
-                    setTracks,
-                    mics,
-                    setMics,
-                    btn,
-                    create,
-                  }}
-                />
               </details>
             </>
           ) : !project.ready ? (
@@ -832,140 +898,32 @@ export function Songs({
                   }}
                 />
               )}
-              {tab === "analysis" &&
-                (!analysis ? (
-                  !busy && btn(t("다시 확인", "Recheck"), analyze)
-                ) : (
-                  <Group
-                    title={t("타이밍 후보", "Timing candidates")}
-                    icon={ChartNoAxesColumn}
-                    action={
-                      <div className="cluster">
-                        {analysis.cached && (
-                          <Status label={t("저장한 분석", "Cached")} />
-                        )}
-                        {btn(t("다시 확인", "Recheck"), analyze)}
-                      </div>
-                    }
-                    description={t(
-                      "눈금에서 멀리 떨어진 타격부터 보여줘요. 박자보다 빠르면 왼쪽, 늦으면 오른쪽에 표시돼요.",
-                      "Largest grid differences first. Early hits sit to the left, late hits to the right.",
-                    )}
-                  >
-                    {!analysis.candidates.length && (
-                      <p>
-                        {t(
-                          "감지된 타격이 없어요. 선택한 트랙과 역할을 확인하세요.",
-                          "No hits detected. Check the selected tracks and roles.",
-                        )}
-                      </p>
-                    )}
-                    {analysis.candidates.map((c: Obj, i: number) => {
-                      const role = c.source.replace(/\d+$/, "");
-                      const matched =
-                        selected &&
-                        referenceRoles.includes(selected.role) &&
-                        c[selected.role] !== "" &&
-                        c[selected.role] != null;
-                      const delta = matched ? Number(c[selected.role]) : c.ms;
-                      return (
-                        <div className="hit-row" key={i}>
-                          <b>
-                            {t(
-                              c.bar + "마디 " + c.beat + "박",
-                              "Bar " + c.bar + " · " + c.beat,
-                            )}{" "}
-                            {c.sub === "1" ? "" : c.sub}
-                          </b>
-                          <span title={analysis.sources?.[c.source]}>
-                            {roleLabel(role, t)} {c.source.replace(role, "")}
-                          </span>
-                          <div className="deviation" aria-hidden>
-                            <i
-                              style={{
-                                left:
-                                  Math.max(2, Math.min(98, 50 + c.ms)) + "%",
-                              }}
-                            />
-                          </div>
-                          <strong>
-                            {c.ms > 0 ? "+" : ""}
-                            {c.ms} ms
-                          </strong>
-                          <div className="hit-meta">
-                            {selected && !matched && (
-                              <small>
-                                {t(
-                                  "기준음 없음 · 눈금 사용",
-                                  "No reference hit · using grid",
-                                )}
-                              </small>
-                            )}
-                            {referenceRoles.map(
-                              (r) =>
-                                c[r] !== "" &&
-                                c[r] != null && (
-                                  <small key={r}>
-                                    {roleLabel(r, t)} {c[r]} ms
-                                  </small>
-                                ),
-                            )}
-                            {c.flags && (
-                              <small title={c.flags}>
-                                {c.flags.includes("cymbal_only")
-                                  ? t("심벌만 감지", "Cymbal only")
-                                  : t("직접 확인", "Check by ear")}
-                              </small>
-                            )}
-                          </div>
-                          {btn(
-                            t("비교안에 담기", "Use in comparison"),
-                            () => {
-                              setChart("");
-                              setRows([
-                                {
-                                  first: c.bar,
-                                  last: c.bar,
-                                  bar: c.bar,
-                                  beat:
-                                    +c.beat +
-                                    Math.max(
-                                      0,
-                                      ["1", "e", "&", "a"].indexOf(c.sub),
-                                    ) *
-                                      0.25,
-                                  ms: -delta,
-                                },
-                              ]);
-                              note(
-                                (!matched ? t("눈금", "Grid") : selected.name) +
-                                  " · " +
-                                  delta +
-                                  " ms",
-                              );
-                              select("compare");
-                            },
-                            false,
-                            !Number.isFinite(delta) || delta === 0,
-                          )}
-                        </div>
-                      );
-                    })}
-                  </Group>
-                ))}
+              {tab === "analysis" && (
+                <TimingPanel
+                  {...{ t, btn, analysis, selected, busy, analyze }}
+                  useCandidate={(row, source, delta) => {
+                    setChart("");
+                    setRows([row]);
+                    note(`${source} · ${delta} ms`);
+                    select("compare");
+                  }}
+                />
+              )}
               {tab === "ai" && (
                 <Group
                   title={t("AI와 작업하기", "Work with AI")}
                   icon={MessagesSquare}
                   action={
                     <Status
-                      done={confirmed}
+                      done={confirmed && !stale}
                       label={
-                        confirmed
-                          ? t("호출 확인됨", "Call verified")
-                          : shared
-                            ? t("응답 대기 중", "Awaiting response")
-                            : t("공유 전", "Ready to share")
+                        stale
+                          ? t("변경 사항 있음", "Changes to share")
+                          : confirmed
+                            ? t("AI가 확인했어요", "Seen by your assistant")
+                            : shared
+                              ? t("응답 대기 중", "Awaiting response")
+                              : t("공유 전", "Ready to share")
                       }
                     />
                   }
@@ -974,23 +932,32 @@ export function Songs({
                     <div>
                       <b>
                         {t(
-                          "1. 현재 선택과 분석 공유",
-                          "1. Share choices and analysis",
+                          "1. 현재 연주를 분석해 AI와 공유",
+                          "1. Share timing with your assistant",
                         )}
                       </b>
                       <p>
                         {t(
-                          "연결한 앱에 곡명, 트랙명, 역할, 분석, 선택과 곡 메모를 전달해요. 진행 중인 작업을 확인하고 취소할 수도 있어요.",
-                          "Connected clients can see song and track names, roles, measurements, choices and song notes, and check or cancel jobs started here.",
+                          "녹음은 이 Mac에 두고 곡명, 파일명, 역할, 분석, 선택과 메모를 연결한 AI에 공유해요. AI에서 진행 중인 작업을 확인하거나 취소할 수 있어요.",
+                          "Audio stays on this Mac. Connected assistants can read song and file names, roles, timing, choices and notes, and check or cancel running tasks.",
                         )}
                       </p>
                     </div>
                     {btn(
                       shared
                         ? t("다시 공유", "Refresh snapshot")
-                        : t("현재 상태 공유", "Share snapshot"),
-                      () => run(t("공유 중", "Sharing"), connect),
-                      !shared,
+                        : analysis
+                          ? t("현재 상태 공유", "Share snapshot")
+                          : t("분석하고 공유", "Analyze and share"),
+                      () =>
+                        run(
+                          analysis
+                            ? t("공유 중", "Sharing")
+                            : t("분석 후 공유 중", "Analyzing and sharing"),
+                          connect,
+                          !analysis,
+                        ),
+                      !shared || stale,
                     )}
                   </div>
                   <div className="setting">
@@ -1000,8 +967,8 @@ export function Songs({
                       </b>
                       <p>
                         {t(
-                          "“박튠에서 공유한 곡을 확인하고 스네어가 늦은 구간을 제안해 줘.”",
-                          "“Check my shared BakTune song and suggest sections with late snare hits.”",
+                          `“박튠에서 공유한 곡의 ${name} 타이밍을 보고, 함께 들어볼 구간을 플레이어로 보내 줘.”`,
+                          `“Check the ${name.toLowerCase()} timing in my shared BakTune project and send passages to the player so I can compare them.”`,
                         )}
                       </p>
                     </div>
@@ -1032,11 +999,19 @@ export function Songs({
                           note(
                             reply.source === "web"
                               ? t("웹 제안 가져옴", "Web proposal imported")
-                              : t("✓ 도구 호출 확인", "✓ Tool call confirmed"),
+                              : reply.sections
+                                ? t(
+                                    "비교안이 도착했어요. 비교에서 구간을 확인하세요.",
+                                    "Your proposal is ready in Compare.",
+                                  )
+                                : t(
+                                    "AI가 공유한 곡을 확인했어요.",
+                                    "Your assistant has seen the shared song.",
+                                  ),
                           );
                         }),
-                      !!shared,
-                      !shared,
+                      !!shared && !stale,
+                      !shared || stale,
                     )}
                   </div>
                   {shared && songNotes.length > 0 && (
@@ -1223,22 +1198,28 @@ export function Songs({
               )}
               {tab === "export" && (
                 <Group
-                  title={t("믹싱용 드럼 내보내기", "Export drums for mixing")}
+                  title={t(
+                    `믹싱용 ${name} 내보내기`,
+                    `Export ${name.toLowerCase()} for mixing`,
+                  )}
                   icon={Download}
                   action={
-                    review?.delivery ? (
-                      <Status done label={t("검증 완료", "Verified")} />
+                    review?.delivery?.verified ? (
+                      <Status
+                        done
+                        label={t(
+                          "출력 시 WAV 대조 완료",
+                          "WAVs verified at export",
+                        )}
+                      />
                     ) : undefined
                   }
                 >
                   {review && (
                     <div className="metrics">
                       <div>
-                        <p>{t("드럼 WAV", "Drum WAVs")}</p>
-                        <b>
-                          {review.channels}
-                          {t("채널", " channels")}
-                        </b>
+                        <p>{t("출력 WAV 파일", "WAV files")}</p>
+                        <b>{targets.length}</b>
                       </div>
                       <div>
                         <p>{t("구간 선택", "Chosen sections")}</p>
@@ -1251,6 +1232,47 @@ export function Songs({
                         <b>{size(review.estimatedBytes)}</b>
                       </div>
                     </div>
+                  )}
+                  <details className="track-summary">
+                    <summary>
+                      {t("출력할 파일 확인", "Review files to export")}
+                    </summary>
+                    {targets.map((file: string) => (
+                      <p key={file}>{file}</p>
+                    ))}
+                    <p>
+                      {t(
+                        "반주와 플레이어 음량은 내보내기에 반영되지 않아요.",
+                        "Backing tracks and player volume settings stay out of the export.",
+                      )}
+                    </p>
+                  </details>
+                  {review && listenAgain.length > 0 && (
+                    <details className="track-summary quality" open>
+                      <summary>
+                        {t(
+                          `직접 확인을 권하는 구간 ${listenAgain.length}개`,
+                          `Listen again · ${listenAgain.length} ${listenAgain.length === 1 ? "passage" : "passages"}`,
+                        )}
+                      </summary>
+                      {listenAgain.map(({ section, check, code }) => {
+                        const range = review.player.ranges[Number(section) - 1];
+                        const label = t(
+                          `${range}마디 · ${code}`,
+                          `Bars ${range} · ${code}`,
+                        );
+                        return (
+                          <div className="recent" key={section}>
+                            <b>{label}</b>
+                            <Status flag label={checkLabel(check, t)} />
+                            <ListenButton
+                              label={label + t(" 듣기", " · Listen")}
+                              open={() => openTake(review, +section)}
+                            />
+                          </div>
+                        );
+                      })}
+                    </details>
                   )}
                   {!review?.complete ? (
                     <div className="setting">
@@ -1278,12 +1300,12 @@ export function Songs({
                           <div>
                             <div className="cluster">
                               <CheckCircle2 size={16} />
-                              <b>{t("완성본", "Verified files")}</b>
+                              <b>{t("완성본", "Exported files")}</b>
                             </div>
                             <p title={review.delivery.export}>
                               {t(
-                                "개별 WAV와 Drums.zip",
-                                "Individual WAVs and Drums.zip",
+                                `개별 WAV와 ${archiveName}`,
+                                `Individual WAVs and ${archiveName}`,
                               )}
                             </p>
                           </div>
