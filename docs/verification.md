@@ -2,6 +2,45 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Decisions after detection
+
+December 17, 2026. Local development study on Apple silicon, macOS 27.2.1,
+Python 3.12.13. The [fixed-observation protocol](developer.md#fixed-observations)
+compared the same structured request with and without the drum skill text.
+The model received numeric observations and explicit constraints. The owner
+kept audio, approval history and scoring keys local. Tools and automatic
+skill loading were off. Each study used two counterbalanced repetitions of
+14 questions from one recording and six separate synthetic controls.
+
+| Frozen scorer | Evidence | Real diagnosis | Design | Reference | All three | Control diagnosis |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `da96961` | Requested differences | 28 → 28 | 28 → 28 | 26 → 26 | 26 → 26 | 12 → 12 |
+| `40fb8c9` | Agent-selected pairs | 28 → 28 | 26 → 26 | 27 → 27 | 25 → 26 | 12 → 11 |
+
+Counts read from baseline to added text, out of 28 real or 12 control
+attempts per condition. Replaying all 160 responses with the frozen sources
+reproduced both reports. **HOLD** in both studies. Diagnosis needed at least
+seven percentage points of improvement with no paired regressions. Baseline
+diagnosis was already perfect on these structured inputs. The second study
+added a median 282 uncached-plus-output tokens per real pair. Two design
+losses in each arm came from choosing review when the key required keep.
+Both left the audio untouched. Original scores stand. Future trials can
+predeclare equivalent cues and accepted actions.
+
+We rendered 83 eligible real proposals including repeats. All met the
+linked PCM24 map checks. Of 26 distinct renders, 17 raised listening
+warnings. A denser fade search with additional energy checks cleared one
+of seven flagged renders unique to the second study. No production change
+followed. This study cannot establish listening preference, performance on
+new recordings or end-to-end plugin behavior.
+
+Source `f10554f` passed `make check-benchmark` (31 tests) and `make check`
+(229 passed, three optional skips). `make check-formats` passed all 23
+player tests including those three. `make check-tla` checked six bounded
+models and 29 expected counterexamples. The evidence model explored 2,049
+states and caught all nine guard removals. Its scope is the decision rule.
+PCM integrity is checked separately on the rendered samples.
+
 ## Agent evidence gate
 
 December 17, 2026. Apple silicon, macOS 27.2.1, Python 3.12.13. Local source
