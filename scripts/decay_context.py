@@ -4,10 +4,12 @@ import numpy as np
 from scipy.ndimage import uniform_filter1d
 from scipy.signal import butter, sosfiltfilt
 
+from check_group import channel_sources
 from core.audio import envelope
-from phase_windows import group_reader, source_arms, source_table
+from core.tracks import checked_groups
+from phase_windows import check_band, group_reader, source_arms, source_table
 
-BANDS = {"tom": (45, 180), "oh": (5000, 15000)}
+BANDS = {"tom": (45, 180), "oh": (5000, 15000), "room": (45, 15000)}
 WINDOWS = (12, 60)
 ACTIVE = 10 ** (-65 / 10)
 
@@ -52,15 +54,20 @@ def _overlap(signal, arms, start, curve, sos, offset, width):
     }
 
 
-def measure_tails(rate, edits, read, frames, groups):
+def measure_tails(rate, edits, read, frames, groups, *, bands=None):
     """Compare local channel energy to a mapped reference on both sides of a fade."""
-    if rate < 32000:
-        raise ValueError("Expected at least 32 kHz")
+    if rate < 22050:
+        raise ValueError("Expected at least 22.05 kHz")
+    if bands is None:
+        bands = {k: v for k, v in BANDS.items() if v[1] < rate / 2}
     filters = {
-        role: butter(3, band, fs=rate, output="sos", btype="bandpass")
-        for role, band in BANDS.items()
-        if groups[role]
+        role: butter(3, check_band(band, rate), fs=rate, output="sos", btype="bandpass")
+        for role, band in bands.items()
+        if groups.get(role)
     }
+    if not filters:
+        return
+    selected = None
     table = source_table(edits)
     widths = {ms: round(ms * rate / 1000) for ms in WINDOWS}
     margin = max(widths.values())
@@ -80,10 +87,15 @@ def measure_tails(rate, edits, read, frames, groups):
             yield j, None
             continue
         start = max(0, first - guard)
-        x, y = read(start, min(frames, last + guard))
+        end = min(frames, last + guard)
+        x, y = read(start, end)
+        if x.ndim != 2 or x.shape != y.shape or len(x) != end - start:
+            raise ValueError("Mismatched linked sample arrays")
+        if selected is None:
+            selected = checked_groups(groups, x.shape[1])
         rows = []
         for role, sos in filters.items():
-            indices = groups[role]
+            indices = selected[role]
             source = sosfiltfilt(sos, x[:, indices], axis=0) ** 2
             output = (
                 sosfiltfilt(sos, y[:, indices], axis=0)[lo - start : hi - start] ** 2
@@ -155,9 +167,33 @@ def summarize_tails(measurements):
     return result
 
 
-def inspect_tails(path, spec):
+def inspect_tails(path, spec, *, probes=None):
+    """Use role presets or explicit channel lists and passbands for any source."""
+    count = len(channel_sources(path, spec))
+    rate = spec["rate"]
+    if probes is None:
+        groups = checked_groups(spec.get("groups", {}), count)
+        bands = {k: v for k, v in BANDS.items() if k in groups and v[1] < rate / 2}
+        if not bands:
+            return {**summarize_tails([]), "skipped": "no_applicable_band"}
+    else:
+        if (
+            not isinstance(probes, dict)
+            or not probes
+            or not all(
+                isinstance(p, dict) and set(p) == {"channels", "band"}
+                for p in probes.values()
+            )
+        ):
+            raise ValueError("Provide named decay_bands with channels and band")
+        groups = checked_groups({k: p["channels"] for k, p in probes.items()}, count)
+        if len(groups) != len(probes):
+            raise ValueError("Select channels for each decay band")
+        bands = {k: check_band(p["band"], rate) for k, p in probes.items()}
     with group_reader(path, spec) as read:
         rows = measure_tails(
-            spec["rate"], spec["edits"], read, spec["frames"], spec["groups"]
+            rate, spec["edits"], read, spec["frames"], groups, bands=bands
         )
-        return summarize_tails(rows)
+        result = summarize_tails(rows)
+    result["bands_hz"] = {k: list(v) for k, v in bands.items()}
+    return result

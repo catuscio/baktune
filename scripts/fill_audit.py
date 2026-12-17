@@ -9,16 +9,18 @@ import numpy as np
 from scipy.ndimage import uniform_filter1d
 from scipy.signal import butter, find_peaks, sosfilt
 
-from check_group import check
+from check_group import channel_at, channel_sources, check
 from patterns import describe
 from performance import clarity, review
 from studio import audio_io
 
 
-def peaks(path, role, rate, offset, n, reference=None, *, song_start=0):
+def peaks(path, role, rate, offset, n, reference=None, *, song_start=0, side=0):
     # Keep the same reference for both renders. Distinct high/low mics can
     # nominate the same time without implying that two notes were played.
     raw = audio_io.read(path, start=offset, frames=n, dtype="float32")[0]
+    if raw.ndim == 2:
+        raw = raw[:, side]
     hop = round(rate / 1000)
     lo, hi = role["band"]
     sig = sosfilt(butter(3, [lo, hi], fs=rate, btype="bandpass", output="sos"), raw)
@@ -101,7 +103,9 @@ def sequences(rows, rules):
     flags = []
     runs = []
     run = []
-    tempo = sorted(rules.get("tempo_ms", [[0, rules["bpm"]]]))
+    tempo = (
+        sorted(rules.get("tempo_ms") or [[0, rules["bpm"]]]) if len(events) > 1 else []
+    )
     for i, (p, q) in enumerate(pairwise(events)):
         pulse = 60000 / max((t for t in tempo if t[0] <= p[0]), key=lambda t: t[0])[1]
         a = q[0] - p[0]
@@ -145,6 +149,10 @@ def audit(path, config):
     spec = json.loads(path.read_text())
     if not check(path)["map_match"]:
         raise ValueError("Group map mismatch")
+    return _audit_verified(path, spec, config)
+
+
+def _audit_verified(path, spec, config):
     rate = spec["rate"]
     edits = [[v * 1000 / rate for v in row[:3]] for row in spec["edits"]]
     tracks = {}
@@ -153,24 +161,27 @@ def audit(path, config):
     detected = {}
     strength = {}
     weak = {}
-    for name, role in config["lanes"].items():
-        src, dst = spec["pairs"][role["index"]]
+    channels = channel_sources(path, spec)
+    for name, role in config.get("lanes", {}).items():
+        src, dst, side = channel_at(channels, role["index"])
         a, ref = peaks(
-            path.parent / src,
+            src,
             role,
             rate,
             spec["start"],
             spec["frames"],
             song_start=spec["start"],
+            side=side,
         )
         b, _ = peaks(
-            path.parent / dst,
+            dst,
             role,
             rate,
             0,
             spec["frames"],
             ref,
             song_start=spec["start"],
+            side=side,
         )
         detected[name] = [t for t, _ in b]
         if "candidate_floor" in role:
@@ -180,17 +191,18 @@ def audit(path, config):
             weak[name] = [
                 t
                 for t, _ in peaks(
-                    path.parent / dst,
+                    dst,
                     dict(role, floor=floor),
                     rate,
                     0,
                     spec["frames"],
                     ref,
                     song_start=spec["start"],
+                    side=side,
                 )[0]
             ]
         if name in config.get("clarity_ms", {}):
-            signal = audio_io.read(path.parent / dst)[0]
+            signal = audio_io.read(dst, always_2d=True)[0][:, side]
             strength[name] = clarity(
                 signal, rate, config["clarity_ms"][name], role["band"]
             )
@@ -207,7 +219,11 @@ def audit(path, config):
         if role.get("sequence", True):
             merged.extend(matched)
     combined = sequences(merged, config)
-    combined["patterns"] = describe(combined["events"], combined["runs"], config)
+    combined["patterns"] = (
+        describe(combined["events"], combined["runs"], config)
+        if combined["runs"]
+        else []
+    )
     patterns = []
     for pattern in config.get("performance", []):
         estimated = set(pattern.get("estimated", []))

@@ -9,6 +9,8 @@ import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
 from check_group import check
+from core.tracks import drum_groups
+from delivery import pcm24_info
 from studio import audio_io
 from tail_windows import windows
 
@@ -18,6 +20,26 @@ def runs(x):
     flags = (x >= 1 - 2**-23) | (x <= -1)
     bounds = np.flatnonzero(np.diff(flags.astype("int8"), prepend=0, append=0))
     return [[int(i), int(j - i)] for i, j in bounds.reshape(-1, 2)]
+
+
+def clipping_runs(path, start, frames):
+    """Scan a full take with bounded memory. Merge runs spanning read blocks."""
+    with audio_io.reader(path) as stream:
+        stream.seek(start)
+        found = [[] for _ in range(stream.channels)]
+        for offset in range(0, frames, 262144):
+            size = min(262144, frames - offset)
+            block = stream.read(size, dtype="float32", always_2d=True)
+            if len(block) != size:
+                raise ValueError("Short read during clipping check")
+            for side, channel in enumerate(found):
+                for index, count in runs(block[:, side]):
+                    pos = offset + index
+                    if channel and sum(channel[-1]) == pos:
+                        channel[-1][1] += count
+                    else:
+                        channel.append([pos, count])
+    return found
 
 
 def db(v):
@@ -48,26 +70,39 @@ def _ratios(A, B, f):
 def audit(path, *, reference_levels=False):
     path = Path(path)
     s = json.loads(path.read_text())
-    if not check(path)["map_match"]:
+    verified = check(path)
+    if not verified["map_match"]:
         raise ValueError("Check dry group first")
+    return _audit_verified(
+        path, s, verified["channels"], reference_levels=reference_levels
+    )
+
+
+def _audit_verified(
+    path, s, channels, *, reference_levels=False, allow_incomplete=False
+):
     r = s["rate"]
-    g = s["groups"]
+    g = drum_groups(s.get("groups", {}), channels)
     pairs = s["pairs"]
     N = s["frames"]
     pre = s["start"]
-    if r < 32000:
-        raise ValueError("Rate too low for high band")
+    if r < 22050:
+        raise ValueError("Expected at least 22.05 kHz")
     pa = [(path.parent / u, path.parent / v) for u, v in pairs]
     clipping = []
-    for i, (a, b) in enumerate(pa):
-        if any(
-            audio_io.info(p).subtype != "PCM_24" or audio_io.info(p).channels != 1
-            for p in (a, b)
-        ):
-            raise ValueError("Mono PCM24 required")
-        orig = runs(audio_io.read(a, start=pre, frames=N, dtype="float32")[0])
-        post = runs(audio_io.read(b, dtype="float32")[0])
-        clipping.append({"mic": i, "before": orig, "after": post})
+    for a, b in pa:
+        pcm24_info(a)
+        pcm24_info(b)
+        orig = clipping_runs(a, pre, N)
+        post = clipping_runs(b, 0, N)
+        for before, after in zip(orig, post, strict=True):
+            clipping.append(
+                {
+                    "mic": len(clipping),
+                    "before": before,
+                    "after": after,
+                }
+            )
 
     def chunk(col, a, b):
         return np.column_stack(
@@ -75,17 +110,21 @@ def audit(path, *, reference_levels=False):
         )
 
     out = []
+    incomplete = []
     prev = 0
+    source_length = min(audio_io.info(a).frames for a, b in pa)
     for entry in s["edits"]:
         j, d, L = entry[:3]
         pad = round(0.075 * r)
         end = j + L
-        if j - pad < 0 or end + pad > N:
-            raise ValueError("Need 75 ms context")
         start = pre + j - pad - max(prev, d)
         stop = pre + end + pad - min(prev, d)
-        if start < 0 or stop > min(audio_io.info(a).frames for a, b in pa):
-            raise ValueError("Missing handles")
+        if j - pad < 0 or end + pad > N or start < 0 or stop > source_length:
+            if not allow_incomplete:
+                raise ValueError("Need 75 ms context and both source handles")
+            incomplete.append(j)
+            prev = d
+            continue
         raw = chunk(0, start, stop)
         z = chunk(1, j - pad, end + pad)
         H = slice(pad, pad + L)
@@ -108,7 +147,7 @@ def audit(path, *, reference_levels=False):
         tails = {}
         left = pre + j - start - prev - pad
         right = pre + j - start - d - pad
-        for mic in g["tom"]:
+        for mic in g.get("tom", []):
             track = filterband(raw[:, mic], r, 45, 180)
             tails[str(mic)] = windows(
                 track[left : left + len(z)],
@@ -124,33 +163,36 @@ def audit(path, *, reference_levels=False):
             ("body", 130, 350),
             ("high", 5000, 15000),
         ]:
+            if upper >= r / 2:
+                continue
             band = filterband(raw, r, lower, upper)
             u, v = band[from_arm], band[to_arm]
             w = filterband(z, r, lower, upper)[H]
 
             energy = np.mean((1 - f) * u * u + f * v * v, axis=0)
-            idx = g[{"low": "tom", "body": "close", "high": "oh"}[name]]
-            drops[name] = round(
-                float(db(power(w)[idx].sum()) - db(energy[idx].sum())), 3
-            )
+            idx = g.get({"low": "tom", "body": "close", "high": "oh"}[name])
+            if idx:
+                drops[name] = round(
+                    float(db(power(w)[idx].sum()) - db(energy[idx].sum())), 3
+                )
 
             orig, den = _ratios(u, v, f)
             after, _ = _ratios(w, w, f)
             if reference_levels:
                 levels[name] = {
-                    "group": float(db(energy[idx].mean())),
+                    "group": float(db(energy[idx].mean())) if idx else None,
                     "channels": db(energy).tolist(),
                 }
             phase[name] = {
                 f"{i}-{k}": round(float(after[i, k] - orig[i, k]), 3)
-                for i, k in combinations(range(len(pa)), 2)
+                for i, k in combinations(range(channels), 2)
                 if den[i, k] > 1e-10
             }
         # Exact copied high-band tails are possible for positive shifts larger than the crossfade.
         overlap = d - prev - L
-        repeat = 0
+        repeat = 0 if overlap <= 0 else None
         repdb = None
-        if overlap > 0:
+        if overlap > 0 and g.get("oh") and r > 30000:
             hi = filterband(z[:, g["oh"]], r, 5000, 15000)
             length = min(overlap, pad)
             u = hi[pad - length : pad]
@@ -173,7 +215,10 @@ def audit(path, *, reference_levels=False):
             }
         )
         prev = d
-    return {"clipping": clipping, "seams": out}
+    result = {"clipping": clipping, "seams": out}
+    if incomplete:
+        result["incomplete"] = incomplete
+    return result
 
 
 if __name__ == "__main__":

@@ -15,9 +15,9 @@ from pathlib import Path
 
 import numpy as np
 
-from audition import render
 from check_group import check
-from core.audio import working_divisor
+from core.audio import render, working_divisor
+from core.tracks import checked_groups
 from platform_io import acquire, lock_file, relative_path
 from review_plan import boundaries, decode, ownership
 from studio import audio_io
@@ -199,6 +199,7 @@ def selection(plan_path, snapshot_path):
     for part in plan.get("parts", []):
         if sha(base / part["file"]) != part["sha256"]:
             raise ValueError("Backing source changed")
+    checked_groups(plan.get("groups", {}), channels)
     matrix = np.asarray(plan["matrix"], dtype=float)
     if (
         matrix.shape not in [(channels, 1), (channels, 2)]

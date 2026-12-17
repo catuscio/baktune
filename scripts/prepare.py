@@ -10,6 +10,7 @@ import numpy as np
 
 from audition import render as apply_map
 from core.join_review import attacks, risks
+from core.tracks import checked_groups
 from delivery import dry_hash, pcm24_info, safe_names, sha
 from group_edits import sections as build_sections
 from platform_io import relative_path
@@ -58,6 +59,7 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
         if row.get("sha256", h) != h:
             raise ValueError("Input digest changed")
         row.update(file=relative_path(path, dest.resolve()), sha256=h)
+    checked_groups(cfg.get("groups", {}), channels)
     matrix = np.asarray(cfg["matrix"], dtype=float)
     if (
         matrix.shape not in ((channels, 1), (channels, 2))

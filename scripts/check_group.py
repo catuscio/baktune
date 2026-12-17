@@ -9,6 +9,22 @@ import numpy as np
 from studio import audio_io
 
 
+def channel_sources(path, spec):
+    """Resolve zero-based column indices in file order, then L/R within a file."""
+    base = Path(path).parent
+    return [
+        (base / src, base / dst, side)
+        for src, dst in spec["pairs"]
+        for side in range(audio_io.info(base / dst).channels)
+    ]
+
+
+def channel_at(channels, index):
+    if type(index) is not int or not 0 <= index < len(channels):
+        raise ValueError("Invalid channel index")
+    return channels[index]
+
+
 def _source(stream, offset: int, frames: int):
     if offset < 0 or offset + frames > len(stream):
         raise ValueError("Edit outside source")
@@ -47,6 +63,7 @@ def check(path):
         raise ValueError("Last edit must return to zero delay")
     spans.append((last, length, delay, None))
     results = []
+    channels = 0
     seen = set()
     for src, dst in pairs:
         files = [(path.parent / p).resolve() for p in (src, dst)]
@@ -67,6 +84,7 @@ def check(path):
                 or x.subtype not in ("PCM_16", "PCM_24")
             ):
                 raise ValueError("Check format, rate and length: " + dst)
+            channels += y.channels
             unit = 2 ** (int(y.subtype[-2:]) - 1)
             errors = 0
             peak = 0
@@ -115,6 +133,7 @@ def check(path):
             )
     return {
         "map_match": not any(r["bad_frames"] for r in results),
+        "channels": channels,
         "fades": len(spec["edits"]),
         "tracks": results,
     }

@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
+from check_group import channel_sources
 from studio import audio_io
 
 BANDS = ((45, 180), (130, 350), (5000, 15000))
@@ -41,15 +42,30 @@ def source_arms(edits, frames):
     return left, right, weight
 
 
-def measure(rate, edits, read, frames, mics):
+def check_band(band, rate):
+    if (
+        not isinstance(band, (list, tuple))
+        or len(band) != 2
+        or any(type(f) not in (int, float) for f in band)
+        or not 0 < band[0] < band[1] < rate / 2
+    ):
+        raise ValueError("Expected a frequency band below Nyquist")
+    return tuple(band)
+
+
+def measure(rate, edits, read, frames, mics, *, bands=None):
     """Yield unrounded dB changes in upper-triangle order. Read only local audio."""
-    if rate < 32000 or mics < 2:
-        raise ValueError("Expected at least two microphones at 32 kHz or higher")
+    if rate < 22050 or mics < 2:
+        raise ValueError("Expected at least two channels at 22.05 kHz or higher")
     pairs = np.triu_indices(mics, 1)
-    filters = {
-        lo: butter(3, (lo, hi), fs=rate, btype="bandpass", output="sos")
-        for lo, hi in BANDS
-    }
+    ranges = [band for band in BANDS if band[1] < rate / 2] if bands is None else bands
+    filters = {}
+    for band in ranges:
+        bounds = check_band(band, rate)
+        key = bounds[0] if bands is None else bounds
+        filters[key] = butter(3, bounds, fs=rate, btype="bandpass", output="sos")
+    if not filters:
+        raise ValueError("Choose at least one frequency band")
     table = source_table(edits)
     pad = round(rate / 4)
     radius = round(rate * max(WINDOWS) / 2000)
@@ -69,6 +85,8 @@ def measure(rate, edits, read, frames, mics):
             yield frame, None
             continue
         original, edited = read(start, end)
+        if original.shape != (end - start, mics) or edited.shape != original.shape:
+            raise ValueError("Mismatched linked sample arrays")
         result = []
         for band, sos in filters.items():
             src = sosfiltfilt(sos, original, axis=0)
@@ -105,7 +123,9 @@ def summarize(measurements, mics):
                     {
                         "frame": frame,
                         "pair": [int(arr[i]) for arr in pairs],
-                        "band_hz": [band, limits[band]],
+                        "band_hz": list(band)
+                        if isinstance(band, tuple)
+                        else [band, limits[band]],
                         "window_ms": ms,
                         "change_db": round(float(delta[i]), 3),
                         "source_dbfs": round(float(10 * np.log10(level[i])), 2),
@@ -116,7 +136,7 @@ def summarize(measurements, mics):
 
 @contextmanager
 def group_reader(path, spec):
-    """Run after check_group and the mono PCM24 format checks in dry_report."""
+    """Run after check_group. Flatten in the same order as the renderer."""
     with ExitStack() as stack:
         tracks = [
             [stack.enter_context(audio_io.reader(Path(path).parent / p)) for p in pair]
@@ -136,8 +156,17 @@ def group_reader(path, spec):
         yield read
 
 
-def inspect_group(path, spec):
-    mics = len(spec["pairs"])
+def inspect_group(path, spec, *, bands=None):
+    mics = len(channel_sources(path, spec))
+    if mics < 2:
+        return {**summarize([], mics), "skipped": "single_channel"}
     with group_reader(path, spec) as read:
-        results = measure(spec["rate"], spec["edits"], read, spec["frames"], mics)
-        return summarize(results, mics)
+        results = measure(
+            spec["rate"], spec["edits"], read, spec["frames"], mics, bands=bands
+        )
+        data = summarize(results, mics)
+    if bands is None and any(hi >= spec["rate"] / 2 for _, hi in BANDS):
+        data["skipped_bands_hz"] = [
+            list(band) for band in BANDS if band[1] >= spec["rate"] / 2
+        ]
+    return data

@@ -71,3 +71,34 @@ def channel_groups(tracks):
         groups.setdefault(role, []).extend(range(offset, stop))
         offset = stop
     return groups
+
+
+def checked_groups(groups, channels):
+    """Check flat channel indices. A signal may support several measurements."""
+    if not isinstance(groups, dict):
+        raise ValueError("Expected channel groups")
+    result = {}
+    for key, indices in groups.items():
+        if (
+            not isinstance(key, str)
+            or not key.strip()
+            or not isinstance(indices, (tuple, list))
+            or any(type(c) is not int or not 0 <= c < channels for c in indices)
+            or len(indices) != len(set(indices))
+        ):
+            raise ValueError("Invalid channel group")
+        if indices:
+            result[key] = list(indices)
+    return result
+
+
+def drum_groups(groups, channels):
+    """Adapt confirmed roles to the legacy drum measurements, never file positions."""
+    out = checked_groups(groups, channels)
+    if "close" not in out:
+        close = {
+            c for key in ("kick", "snare", "bottom", "hat") for c in out.get(key, [])
+        }
+        if close:
+            out["close"] = sorted(close)
+    return out

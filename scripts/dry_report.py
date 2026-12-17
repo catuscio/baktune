@@ -7,8 +7,9 @@ import sys
 from pathlib import Path
 
 from check_group import check
-from fill_audit import audit as hits
-from seam_audit import audit as edges
+from core.tracks import drum_groups
+from fill_audit import _audit_verified as hits
+from seam_audit import _audit_verified as edges
 
 
 def fingerprint(path):
@@ -22,20 +23,33 @@ def fingerprint(path):
 
 
 def report(path, rules, *, phase_windows=False, decay_context=False):
-    spec = json.loads(Path(path).read_text())
+    path = Path(path)
+
+    def stamp(p):
+        st = p.stat()
+        return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+    # Check the PCM once for the whole report. Fail closed on input changes
+    # between verification, independent measurements and the final result.
+    stamps = {path: stamp(path)}
+    spec = json.loads(path.read_text())
+    for pair in spec["pairs"]:
+        for name in pair:
+            p = path.parent / name
+            stamps[p] = stamp(p)
     v = check(path)
     out = {
         "rate": spec["rate"],
         "frames": spec["frames"],
-        "channels": len(v["tracks"]),
+        "channels": v["channels"],
         "pcm": v,
         "outputs_sha256": fingerprint(path),
     }
     if not v["map_match"]:
         out["status"] = "pcm_mismatch"
         return out
-    a = edges(path)
-    f = hits(path, rules)
+    a = edges(path, spec, v["channels"], allow_incomplete=True)
+    f = hits(path, spec, rules)
     issues = {
         k: {i: t[i] for i in ("missing", "extra")}
         for k, t in f["tracks"].items()
@@ -46,14 +60,33 @@ def report(path, rules, *, phase_windows=False, decay_context=False):
         for e in a["seams"]
         if e["click_mics"] or e["fade_fullscale"] or e["repeat_ms"]
     ]
+    warnings.extend(a.get("incomplete", []))
+    groups = drum_groups(spec.get("groups", {}), v["channels"])
+    skipped = {
+        label: "no_assigned_channels"
+        for label, group in (("low", "tom"), ("body", "close"), ("high", "oh"))
+        if group not in groups
+    }
+    if spec["rate"] <= 30000:
+        skipped["high"] = "above_nyquist"
+    if not rules.get("lanes"):
+        skipped["attacks"] = "no_lanes"
+    if v["channels"] == 1:
+        skipped["pairs"] = "single_channel"
+    if skipped:
+        out["skipped"] = skipped
     out.update(
         status="review" if issues or warnings else "map_verified",
         attack_warnings=issues,
-        seam_warnings=warnings,
+        seam_warnings=sorted(warnings),
         tail_summary={
-            "low_min_db": min((e["fade_db"]["low"] for e in a["seams"]), default=None),
+            "low_min_db": min(
+                (e["fade_db"]["low"] for e in a["seams"] if "low" in e["fade_db"]),
+                default=None,
+            ),
             "high_min_db": min(
-                (e["fade_db"]["high"] for e in a["seams"]), default=None
+                (e["fade_db"]["high"] for e in a["seams"] if "high" in e["fade_db"]),
+                default=None,
             ),
             "tom_min_db": min(
                 (
@@ -75,18 +108,24 @@ def report(path, rules, *, phase_windows=False, decay_context=False):
         if (
             data["warnings"]
             or data["incomplete"]
-            or (spec["edits"] and not data["measured"])
+            or (spec["edits"] and not data["measured"] and not data.get("skipped"))
         ):
             out["status"] = "review"
 
     if phase_windows:
         from phase_windows import inspect_group
 
-        add_screen("phase_windows", inspect_group(path, spec))
+        add_screen(
+            "phase_windows", inspect_group(path, spec, bands=rules.get("phase_bands"))
+        )
     if decay_context:
         from decay_context import inspect_tails
 
-        add_screen("decay_context", inspect_tails(path, spec))
+        add_screen(
+            "decay_context", inspect_tails(path, spec, probes=rules.get("decay_bands"))
+        )
+    if any(stamp(p) != original for p, original in stamps.items()):
+        raise ValueError("Inputs changed during dry verification")
     return out
 
 
@@ -102,7 +141,7 @@ if __name__ == "__main__":
     cli.add_argument(
         "--decay-context",
         action="store_true",
-        help="Check tom and overhead energy after mapping nearby hits over 12 and 60 ms.",
+        help="Measure mapped energy over 12 and 60 ms using confirmed roles or decay_bands.",
     )
     args = cli.parse_args()
     result = report(
