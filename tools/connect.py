@@ -117,27 +117,30 @@ def configure(home, folder, clients, *, remove=False):
     for path, (old, _) in pending.items():
         if old is not None:
             write(backups / path.name, old)
+    release = Path(__file__).resolve().parents[1]
+    if not remove:
+        state = {"folder.txt": b"" if folder is None else os.fsencode(folder)}
+        if __name__ == "__main__":
+            state["launch"] = (release / "tools/mac/launch").read_bytes()
+            state["active"] = os.fsencode(release)
+        for name, content in state.items():
+            path = root / name
+            if path.is_symlink():
+                raise ValueError(f"Linked installation setting: {name}")
+            pending[path] = (path.read_bytes() if path.exists() else None, content)
     if not installed and (remove or folder is not None):
-        skills(home, root, clients, remove, write)
-    if remove:
+        skills(
+            home, root, clients, remove, write, activate=lambda: apply_settings(pending)
+        )
+    else:
         apply_settings(pending)
+    if remove:
         for name in ("launch", "folder.txt", "active", "player-ready", "web-only"):
             path = root / name
             if path.is_file() and not path.is_symlink():
                 retire(home, path)
         retire_runtimes(home, root)
         return
-    state = {"folder.txt": b"" if folder is None else os.fsencode(folder)}
-    release = Path(__file__).resolve().parents[1]
-    if __name__ == "__main__":
-        state["launch"] = (release / "tools/mac/launch").read_bytes()
-        state["active"] = os.fsencode(release)
-    for name, content in state.items():
-        path = root / name
-        if path.is_symlink():
-            raise ValueError(f"Linked installation setting: {name}")
-        pending[path] = (path.read_bytes() if path.exists() else None, content)
-    apply_settings(pending)
     (root / "player-ready").unlink(missing_ok=True)
     if __name__ == "__main__":
         retire_runtimes(home, root, release)

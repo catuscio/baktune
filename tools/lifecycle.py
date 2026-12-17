@@ -3,59 +3,135 @@
 import hashlib
 import json
 import re
+import tempfile
 import tomllib
+from contextlib import ExitStack
+from pathlib import Path
 from uuid import uuid4
 
-from install_skill import install
+from install_skill import NAMES, install
 
 
 def digest(folder):
+    if not folder.is_dir() or folder.is_symlink():
+        return None
     result = hashlib.sha256()
     for path in sorted(folder.rglob("*")):
-        if path.is_symlink():
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
             return None
         if (
             path.is_file()
-            and "__pycache__" not in path.parts
+            and not ("__pycache__" in path.parts and path.suffix == ".pyc")
             and path.name != ".DS_Store"
         ):
             result.update(path.relative_to(folder).as_posix().encode() + b"\0")
-            result.update(hashlib.sha256(path.read_bytes()).digest())
+            with path.open("rb") as stream:
+                result.update(hashlib.file_digest(stream, "sha256").digest())
     return result.hexdigest()
 
 
 def retire(home, path):
+    if (home / ".Trash").is_symlink():
+        raise ValueError("Linked Trash directory")
     trash = home / ".Trash" / ("BakTune-" + uuid4().hex)
     trash.mkdir(mode=0o700, parents=True)
-    path.rename(trash / path.name)
+    return path.rename(trash / path.name)
 
 
-def skills(home, root, clients, remove, write):
-    record = root / "installed-skills.json"
-    tracked = json.loads(record.read_bytes()) if record.exists() else {}
-    if not remove and not clients and not tracked:
-        return
-    for client, parent in [("codex", ".agents"), ("claude", ".claude")]:
-        location = home / parent / "skills"
-        for name in ("baktune", "baktune-bass", "baktune-drums", "baktune-guitar"):
-            path = location / name
-            key = str(path.relative_to(home))
-            if client not in clients and key not in tracked:
-                continue
-            if path.is_symlink() or location.resolve() != location:
-                continue
-            if path.exists():
-                if not tracked.get(key) or tracked[key] != digest(path):
-                    print(f"직접 설치하거나 수정한 스킬을 보존했어요 · {key}")
-                    continue
-                retire(home, path)
-            tracked.pop(key, None)
-            if not remove:
-                tracked[key] = digest(install(name, location))
-    if tracked:
-        write(record, json.dumps(tracked).encode())
-    elif record.exists():
+def _restore(source, destination, expected):
+    # Never roll an install back over an independently changed copy.
+    if (
+        not destination.exists()
+        and not destination.is_symlink()
+        and digest(source) == expected
+    ):
+        source.rename(destination)
+
+
+def _receipt(record):
+    if record.is_symlink():
+        raise ValueError("Linked skill receipt")
+    return record.read_bytes() if record.exists() else None
+
+
+def _record(write, record, expected, new):
+    if _receipt(record) != expected:
+        raise ValueError("Skill receipt changed during setup")
+    if new is None:
         record.unlink()
+    else:
+        write(record, new)
+
+
+def _stage(staging, location):
+    location.mkdir(parents=True, exist_ok=True)
+    temp = staging.enter_context(
+        tempfile.TemporaryDirectory(dir=location, prefix=".baktune-")
+    )
+    staged = install("baktune", Path(temp), managed=True)
+    current = digest(staged)
+    if current is None:
+        raise ValueError("Incomplete staged skill")
+    return staged, current
+
+
+def _change(home, path, tracked, wanted, staging, rollback):
+    key = str(path.relative_to(home))
+    if (not wanted and key not in tracked) or path.is_symlink():
+        return
+    previous = tracked.get(key)
+    if path.exists() and not previous:
+        print(f"직접 설치한 스킬을 보존했어요 · {key}")
+        return
+    candidate = _stage(staging, path.parent) if wanted else None
+    if path.exists():
+        if not previous or digest(path) != previous:
+            print(f"수정한 스킬을 보존했어요 · {key}")
+            return
+        if candidate and previous == candidate[1]:
+            return
+        backup = retire(home, path)
+        rollback.callback(_restore, backup, path, previous)
+    tracked.pop(key, None)
+    if candidate:
+        staged, current = candidate
+        if path.exists() or path.is_symlink():
+            raise ValueError("Skill changed during setup")
+        staged.rename(path)
+        rollback.callback(_restore, path, staged, current)
+        tracked[key] = current
+
+
+def skills(home, root, clients, remove, write, *, activate=None):
+    """Stage one skill per client, restoring old receipts and files on failure."""
+    record = root / "installed-skills.json"
+    old = _receipt(record)
+    tracked = json.loads(old) if old is not None else {}
+    if not isinstance(tracked, dict):
+        raise ValueError("Invalid skill receipt")
+    with ExitStack() as staging, ExitStack() as rollback:
+        for client, parent in [("codex", ".agents"), ("claude", ".claude")]:
+            location = home / parent / "skills"
+            if location.resolve() != location:
+                continue
+            known = any(str((location / n).relative_to(home)) in tracked for n in NAMES)
+            if client not in clients and not known:
+                continue
+            for name in NAMES:
+                wanted = not remove and name == "baktune"
+                path = location / name
+                _change(home, path, tracked, wanted, staging, rollback)
+                if remove:
+                    # A retained user edit must not cause an installation when
+                    # another client is connected after uninstalling.
+                    tracked.pop(str(path.relative_to(home)), None)
+        new = json.dumps(tracked).encode() if tracked else None
+        if old != new:
+            _record(write, record, old, new)
+            rollback.callback(_record, write, record, new, old)
+        if activate:
+            activate()
+        rollback.pop_all()
 
 
 def disconnect(path, old, entry):
