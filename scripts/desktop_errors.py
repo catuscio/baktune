@@ -5,6 +5,11 @@ import re
 
 # Only translate exact engine messages. Do not rewrite arbitrary filenames or values.
 _EN = {
+    "드럼, 기타, 베이스 중 작업할 악기를 선택하세요.": "Choose drums, guitar or bass.",
+    "이 악기의 연주 방식을 다시 선택하세요.": "Choose a playing style for this instrument.",
+    "작업할 연주를 한 트랙 이상 선택하세요.": "Select at least one recording to edit.",
+    "한 번의 연주를 동시에 녹음한 트랙끼리만 묶어 주세요.": "Link only recordings made at the same time from one performance.",
+    "작업할 악기와 선택한 트랙의 역할을 확인하세요.": "Check the instrument and the roles of the selected tracks.",
     "지원하지 않는 작업입니다.": "This action is unavailable.",
     "잘못된 작업 또는 버전 ID입니다.": "Check the job or version ID.",
     "캐시 드라이브를 다시 연결하거나 위치를 변경하세요.": "Reconnect the cache drive or choose a different location.",

@@ -8,6 +8,40 @@ MICS = {"kick", "snare", "bottom", "hat", "tom", "oh", "room", "drum"}
 REFERENCES = ("rhythm", "lead", "bass", "guitar", "backing", "vocal")
 BACKING = set(REFERENCES)
 ROLES = MICS | BACKING | {"other", "skip"}
+TARGETS = {
+    "drums": MICS | {"other"},
+    "guitar": {"guitar", "rhythm", "lead", "other"},
+    "bass": {"bass", "other"},
+}
+STYLES = {
+    "guitar": ("picked", "strum", "arpeggio", "legato", "slide"),
+    "bass": ("finger", "picked", "slap", "slide"),
+}
+
+
+def performance(data):
+    """Legacy projects without an instrument describe a single drum take."""
+    name = data.get("instrument", "drums")
+    if not isinstance(name, str) or name not in TARGETS:
+        raise ValueError("드럼, 기타, 베이스 중 작업할 악기를 선택하세요.")
+    return name
+
+
+def playing_style(data):
+    name = performance(data)
+    if name == "drums":
+        return None
+    options = STYLES[name]
+    style = data.get("style") or options[0]
+    if style not in options:
+        raise ValueError("이 악기의 연주 방식을 다시 선택하세요.")
+    return style
+
+
+def accompaniment(name):
+    """Return eligible listening roles. Never add any file to the edit group."""
+    return BACKING if name == "drums" else BACKING | MICS
+
 
 # These are suggestions for the import form, never a source of edit membership.
 _HINTS = {
@@ -61,13 +95,15 @@ def monitor_matrix(widths):
     return rows
 
 
-def channel_groups(tracks):
+def channel_groups(tracks, instrument="drums"):
     """Map chosen recordings to zero-based columns of the linked sample array."""
     groups = {}
     offset = 0
     for track in tracks:
         stop = offset + track["channels"]
-        role = track["role"] if track["role"] in MICS else "drum"
+        role = instrument
+        if instrument == "drums":
+            role = track["role"] if track["role"] in MICS else "drum"
         groups.setdefault(role, []).extend(range(offset, stop))
         offset = stop
     return groups
