@@ -3,11 +3,20 @@
 import json
 import tempfile
 import unittest
+from itertools import product
 from pathlib import Path
 
 from agent_gate import evaluate, sha
 from decision_controls import control
-from decision_score import AXES, agreement, fingerprint, frame, score, validate
+from decision_score import (
+    AXES,
+    agreement,
+    feasible,
+    fingerprint,
+    frame,
+    score,
+    validate,
+)
 from test_agent_gate import example
 
 
@@ -16,6 +25,36 @@ def update(raw, **edits):
 
 
 class Answers(unittest.TestCase):
+    def test_integer_feasibility_matches_exhaustive_search(self):
+        # At 1 kHz, one ms is one sample. Exhaust all shifts in a small box.
+        starts = [0, 2, 4]
+        for g1, g2, g3 in product(range(5), range(5), range(1, 8)):
+            key = {
+                "actions": ["move"],
+                "protected": [0],
+                "bounds": [
+                    [1, 1, -2, 2],
+                    [2, 2, -2, 2],
+                    [0, 1, g1, g1 + 1],
+                    [1, 2, g2, g2 + 1],
+                    [0, 2, g3, g3],
+                ],
+            }
+            expected = any(
+                (a or b)
+                and 0 < 2 + a < 4 + b
+                and g1 <= 2 + a <= g1 + 1
+                and g2 <= 2 + b - a <= g2 + 1
+                and 4 + b == g3
+                for a, b in product(range(-2, 3), repeat=2)
+            )
+            try:
+                feasible(starts, 1000, key)
+                actual = True
+            except ValueError:
+                actual = False
+            self.assertEqual(actual, expected, (g1, g2, g3))
+
     def test_one_factor_and_reference_swap(self):
         for args in [
             {"shift": -68},
@@ -172,6 +211,29 @@ def packet(n=5):
 
 
 class Decisions(unittest.TestCase):
+    def test_duplicate_audio_cannot_inflate_power(self):
+        plan, rows, pin = packet()
+        for case in plan["cases"].values():
+            case["audio"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "independent"):
+            self.read(plan, rows, pin)
+
+    def test_untested_move_never_qualifies(self):
+        plan, rows, pin = packet()
+        case = plan["cases"]["task0"]
+        case["key"].update(actions=["move"], bounds=[[1, 1, -20, -5]])
+        with self.assertRaisesRegex(ValueError, "dry excerpt"):
+            self.read(plan, rows, pin)
+        plan["scope"] = "development"
+        for row in rows:
+            if row["id"] == "task0":
+                row["answer"] = update(
+                    row["answer"], action="move", moves_ms=[0, -10, 0]
+                )
+        report = self.read(plan, rows, pin)
+        self.assertEqual(report["decision"], "HOLD")
+        self.assertEqual(report["summary"]["candidate"]["audio"]["untested"], 2)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

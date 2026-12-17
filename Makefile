@@ -8,7 +8,11 @@ check: lint test
 
 # Private, owner-scored comparisons. Tests of this gate also run in normal CI.
 # Pass the audited directory and two digests via the environment, never a shell command.
-.PHONY: check-evidence check-promotion
+.PHONY: check-benchmark check-evidence check-promotion
+check-benchmark:
+	$(RUN) python -m unittest discover -s tools -p 'test_agent_gate.py'
+	$(RUN) python -m unittest discover -s tools -p 'test_decision*.py'
+
 check-evidence:
 	$(RUN) python tools/agent_gate.py
 

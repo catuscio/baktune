@@ -147,8 +147,9 @@ No model calls are needed for ordinary development or CI.
    inputs. Alternate the first condition on each repetition. Keep rejected
    calls, invalid answers and every attempt. Compare source hashes before
    and after. Hide the key and other results from each session.
-3. An independent owner-side scorer matches each timestamp at most once
-   within a declared tolerance. Save `results.json` and independently pin
+3. For detection, match each timestamp at most once within a declared
+   tolerance. For [fixed observations](#fixed-observations), keep the raw
+   response and replay eligible moves. Save `results.json` and independently pin
    its SHA-256. Recompute each receipt against the raw log on the owner side.
    Keep the logs, inputs, private paths and credentials outside this repository.
 4. Export `EVIDENCE` (the directory with both files), `PLAN_SHA256` and
@@ -156,9 +157,8 @@ No model calls are needed for ordinary development or CI.
    For a new default, evaluate once on untouched independent recordings with
    `make check-promotion`. A pass also runs `make check` and `make check-tla`.
 
-The [executable example](../tools/test_agent_gate.py) builds synthetic records.
-Run `uv run --locked --extra mcp python -m unittest discover -s tools -p test_agent_gate.py`
-to exercise the decisions without a model or recordings.
+Run `make check-benchmark` for both versions with synthetic inputs. The
+[detection fixture](../tools/test_agent_gate.py) covers version 1.
 
 | Field in the private evidence | Meaning |
 | --- | --- |
@@ -191,6 +191,60 @@ It trusts the owner to select independent units, prevent leakage, verify raw
 receipts and declare every relevant file. It cannot establish those facts
 from counts. Keep exploratory comparisons separate. Do not reuse a held-out
 set for tuning. Neither command changes the product or approves an edit.
+
+#### Fixed observations
+
+Use version 2 to ask what a musician should try after locating the notes.
+Give both conditions the same measurements. Reserve the answer key,
+alternative renders, prior messages and approval history for the evaluator.
+The [synthetic controls](../tools/decision_controls.py) move just one onset,
+change the level, vary microphone lag or keep the signal unchanged. Changing
+only the requested reference tests whether a different plan follows from the
+same PCM.
+
+For example, the close mic in copy B peaks at 516 ms and the far mic at
+520 ms. The original close peak and lead cue are at 500 ms. Both close
+peaks have the same level. Ask for the change in close time, the far-to-close
+lag in B and the change in level. Keep the outer two hits fixed. One answer is
+
+```json
+{"finding":"timing","basis":"isolated","evidence":[16,4,0],
+ "test":"same_level_time_swap","reference":"lead",
+ "action":"move","moves_ms":[0,-16,0]}
+```
+
+- Use the v1 plan envelope with `version: 2`. Each case has `unit`, `first`,
+  `source` (control, history or fresh), `input` (canonical task hash),
+  `task`, private `key` and `audio` (source and guards hash or null).
+  Only send `task`. Shuffle options before freezing. State the requested
+  contrasts and timing constraints in the visible question.
+- Keep the common run IDs, hashes and costs. Replace `valid`, `measured`,
+  `hits` and `reported` with the raw `answer` string and `audit` object
+  or null. [The scorer](../tools/decision_score.py) derives the outcomes.
+  An invalid reply earns zero credit. Costs include failed attempts.
+- Choose one primary metric. `diagnosis`, `design` and `musical` measure
+  gains in percentage points. `new_tokens` and `wall_ms` measure savings
+  in percent. Pair within question and repetition, then average within each
+  recording and weight recordings equally. Keep synthetic and historical
+  results in separate packets. Only `fresh` cases qualify for held-out use.
+
+| Check | Rule |
+| --- | --- |
+| Diagnosis | Match one accepted combination of finding, certainty and discriminating test. Recompute every signed difference from the readings within its stated tolerance. Reserve `isolated` for interventions with known causes or their controlled null. Use `consistent` for a supported observation and `unresolved` for competing explanations the measurements cannot distinguish. |
+| Design | Choose move, keep or review. A move supplies one signed displacement per event. Positive is later. Keep and review require an empty vector. For each bound `[i,j,lo,hi]`, equal indices constrain a shift and different indices constrain the resulting gap. Snap to samples, nearest even. Reject contradictory or unanchored plans. |
+| Audio | [Dry-run](../tools/decision_audio.py) valid moves that meet the design and reference requirements. Check linked mono PCM24 files against one map. Require exact PCM outside fades, at most one code of rounding inside, one unchanged copy of each protected attack and zero terminal delay. Refuse insufficient handles. Flag clicks, repeats, band or pair losses of 6 dB and low-band tail dips of 3 dB. Level-based warnings use a reference above −65 dBFS. These are screening thresholds. Listen to flagged passages. |
+| Musical intent | Require the musician's reference and preserve the declared events. Report historical direction, moved-note error and false moves separately. A deferral contributes no historical agreement. Record its coverage. |
+| Efficiency | Compare cached and new tokens, calls, errors and turn time. A faster response cannot justify losing a paired success. Cost-based adoption requires joint success on every candidate attempt. |
+
+The [comparison](../tools/decision_bench.py) holds a proposal on any lost
+paired outcome, overclaim, changed protected hit, event inversion, missing
+exposure, incomplete candidate, extra errors or pending audio check. A
+required move needs a verified render. Missing or mismatched required
+receipts block evaluation. Every gaining recording needs an improved pair
+with all three outcomes correct. These are conservative development rules.
+The owner must verify reports against the raw traces and written audio.
+Model checking covers the [decision rules](../formal/README.md#agent-development-evidence).
+It cannot certify listening quality.
 
 ## Dependency maintenance
 
