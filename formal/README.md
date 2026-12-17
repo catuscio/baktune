@@ -7,6 +7,16 @@ No Java dependency is included in the app. On a Mac with the desktop build
 prerequisites installed, `make check-p0` also runs Python tests, the native
 WebKit scenario and Rust tests.
 
+[Launch.tla](Launch.tla) covers the [single Tauri host](../desktop/src-tauri/src/setup.rs)
+and the [agent handshake](../scripts/agent_player.py). Reconnecting to the
+same song after trying the example creates a new runtime. Opening the player
+requires the agent launch mode, that runtime and its selected scope. The
+launcher checks again under the setup lock before marking the player ready.
+TLC explored 15 distinct states. Four negative controls independently remove
+the mode, runtime, scope and readiness checks. This models cooperating
+processes and atomic activation. It does not authenticate the operating
+system user or model macOS dialogs.
+
 [Review.tla](Review.tla) describes two sections, four possible selections
 per section (including pending), independent revisit flags, one writer,
 one render and delayed requests from any prior revision. [Review.cfg](Review.cfg)

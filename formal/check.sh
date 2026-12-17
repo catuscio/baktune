@@ -12,7 +12,7 @@ jar="${TLA2TOOLS_JAR:-$HOME/.local/share/mise/installs/http-tla2tools/1.7.4/tla2
 if [[ ! -f "$jar" ]]; then echo "Set TLA2TOOLS_JAR to the absolute path of tla2tools.jar" >&2; exit 1; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp Inspection.* Evidence.* Authorization.* Review.* Projects.* Release.* Relay.* Reuse.* Layout.* Performance.* Sharing.* "$tmp/"
+cp Inspection.* Evidence.* Authorization.* Review.* Projects.* Release.* Relay.* Reuse.* Layout.* Performance.* Sharing.* Launch.* "$tmp/"
 cd "$tmp"
 run(){
     "$java_bin" -Xmx512m -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -metadir "$1" -config "$1.cfg" "${2:-Review}"
@@ -175,4 +175,17 @@ for guard in client return token project source decision stop reply; do
     fi
     if [[ "$expected" = Safety ]]; then grep -Fq "bad = \"$reason\"" "$name.log"; fi
     echo "Sharing $guard disabled: expected counterexample ($expected)"
+done
+
+run Launch Launch
+for guard in agent runtime folder recheck; do
+    expected=Authorized
+    if [[ "$guard" == recheck ]]; then expected=Current; fi
+    name=Launch_$guard
+    sed "s/Omit = \"none\"/Omit = \"$guard\"/" Launch.cfg >"$name.cfg"
+    if run "$name" Launch >"$name.log" 2>&1 || ! grep -Fq "Invariant $expected is violated" "$name.log"; then
+        cat "$name.log"
+        exit 1
+    fi
+    echo "Launch $guard disabled: expected counterexample ($expected)"
 done
