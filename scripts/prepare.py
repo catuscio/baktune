@@ -8,10 +8,15 @@ from pathlib import Path
 
 import numpy as np
 
-from audition import render as apply_map
 from core.join_review import attacks, risks
-from core.tracks import checked_groups
-from delivery import dry_hash, pcm24_info, safe_names, sha
+from core.tracks import checked_groups, performance, playing_style
+from delivery import (
+    performance_hash,
+    recording_info,
+    render_performance,
+    safe_names,
+    sha,
+)
 from group_edits import sections as build_sections
 from platform_io import relative_path
 from studio import StudioProject, audio_io, render, write_section
@@ -34,13 +39,16 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
     bpm = cfg["bpm"]
     if not 0 < bpm <= 400:
         raise ValueError("Invalid BPM")
+    instrument = performance(cfg)
+    playing_style(cfg)
     sources = cfg["sources"]
     safe_names([row["name"] for row in sources])
     all_rows = sources + cfg.get("parts", [])
     paths = [(config.parent / row["file"]).resolve(strict=True) for row in all_rows]
     if len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(paths):
         raise ValueError("Duplicate input")
-    anchor = pcm24_info(paths[0])
+    anchor = recording_info(paths[0])
+    fingerprint = performance_hash(paths[: len(sources)])
     rate, frames = anchor.samplerate, anchor.frames
     channels = 0
     grid = song_grid(cfg, rate, frames) if "tempoChanges" in cfg else None
@@ -49,11 +57,16 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
         bpm = cfg["bpm"]
     for i, (path, row) in enumerate(zip(paths, all_rows, strict=True)):
         if i < len(sources):
-            m = pcm24_info(path)
+            m = recording_info(path)
             channels += m.channels
         else:
             m = audio_io.info(path)
-        if m.samplerate != rate or m.frames != frames or m.channels not in (1, 2):
+        if (
+            m.samplerate != rate
+            or m.channels not in (1, 2)
+            or not m.frames
+            or (i < len(sources) and m.frames != frames)
+        ):
             raise ValueError("Unaligned tracks")
         h = digest(path)
         if row.get("sha256", h) != h:
@@ -73,6 +86,7 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
         raise ValueError("Unknown backing role")
     project = StudioProject(
         song=cfg["song"],
+        instrument=instrument,
         bpm=bpm,
         beats=4,
         locale=cfg.get("locale", "en"),
@@ -148,8 +162,8 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
                     len(e) != 4 or any(type(t) is not int for t in e[:3]) for e in edits
                 ):
                     raise ValueError("Check version ID and edit samples")
-                z = apply_map(x, edits) if edits else x
-                hashes[key] = dry_hash(z)
+                z = render_performance(x, edits)
+                hashes[key] = fingerprint(z)
                 cuts[key] = [
                     [j / rate, size / rate, d * 1000 / rate, curve]
                     for j, d, size, curve in edits
@@ -167,9 +181,13 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
                 layers.append((key, row.get("labels", {}).get(key, key), z @ matrix))
             backing = []
             for k, part in enumerate(parts):
-                pcm = audio_io.read(
-                    paths[len(sources) + k], start=start, stop=end, always_2d=True
-                )[0]
+                # Only monitoring layers can end at different times. Never pad
+                # a linked capture or count padded silence as reference evidence.
+                with audio_io.reader(paths[len(sources) + k]) as stream:
+                    stream.seek(min(start, stream.frames))
+                    pcm = stream.read(end - start, always_2d=True)
+                if len(pcm) < end - start:
+                    pcm = np.pad(pcm, ((0, end - start - len(pcm)), (0, 0)))
                 backing.append(
                     (
                         f"part{k}",

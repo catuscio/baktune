@@ -1,4 +1,4 @@
-"""Experimental isolated PCM24 and float32 export for one explicitly identified performance."""
+"""Legacy isolated PCM24 and float32 export for one explicitly identified performance."""
 
 import argparse
 import hashlib
@@ -10,8 +10,7 @@ import numpy as np
 
 from delivery import (
     _stamp,
-    codes,
-    dry_hash,
+    performance_hash,
     publication_lock,
     publish_directory,
     sha,
@@ -88,34 +87,6 @@ def _inputs(manifest, *, expected_hash=None):
     label = "비교 청취용" if spec.get("locale") == "ko" else "Comparison only"
     spec["song"] = f"{spec['song']} · {label}"
     return spec, paths, digests
-
-
-def performance_hash(paths):
-    """Bind the exact output representation of all linked tracks to the approval."""
-    formats = [audio_io.info(p) for p in paths]
-    if all(f.subtype == "PCM_24" for f in formats):
-        return dry_hash
-
-    def fingerprint(samples):
-        digest = hashlib.sha256(b"BakTune performance v1")
-        offset = 0
-        for meta in formats:
-            track = samples[:, offset : offset + meta.channels]
-            if meta.subtype == "FLOAT":
-                with np.errstate(over="ignore"):
-                    data = track.astype("<f4", copy=False)
-                if not np.isfinite(data).all():
-                    raise ValueError("Invalid float32 render")
-            else:
-                data = codes(track)
-            digest.update(f"{meta.subtype}/{meta.channels}/".encode("ascii"))
-            digest.update(data.tobytes())
-            offset += meta.channels
-        if offset != samples.shape[1]:
-            raise ValueError("Incorrect performance channel count")
-        return digest.hexdigest()
-
-    return fingerprint
 
 
 def _fresh(dest):

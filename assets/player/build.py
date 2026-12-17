@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent
 
 class _StudioOptions(TypedDict, total=False):
     mode: str
+    instrument: str
     locale: str
     roles: dict[str, str]
     pairs: list[dict[str, str]]

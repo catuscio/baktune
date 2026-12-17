@@ -10,39 +10,11 @@ from demo import make_demo
 from projects import dispatch
 
 
-class SongReview(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name).resolve()
-        make_demo(self.home / "seed")
-        folder = str(self.home / "seed/raw")
-        self.project = str(self.home / "Song.baktune")
-        self.tracks = dispatch({"action": "scan", "folder": folder})["tracks"]
-        self.state = self.call(
-            "create",
-            folder=folder,
-            bpm=120,
-            microphones=[t["id"] for t in self.tracks],
-            roles={
-                t["id"]: role
-                for t, role in zip(
-                    self.tracks, ["kick", "snare", "oh", "oh"], strict=True
-                )
-            },
-        )
-        self.sections: list[dict] = [
-            {"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": -26},
-            {"first": 3, "last": 4, "bar": 3, "beat": 3, "ms": 19},
-        ]
+class SongOperations:
+    project: str
 
     def call(self, action, **kwargs):
         return dispatch({"action": action, "project": self.project, **kwargs})
-
-    def prepare(self):
-        return self.call(
-            "song_prepare", revision=self.state["revision"], sections=self.sections
-        )
 
     def save(self, view, section, code, flag=False, corrupt=False):
         key = str(section)
@@ -74,6 +46,38 @@ class SongReview(unittest.TestCase):
     def export(self, view, **args):
         return self.call(
             "song_export", review=view["review"], revision=view["revision"], **args
+        )
+
+
+class SongReview(SongOperations, unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        make_demo(self.home / "seed")
+        folder = str(self.home / "seed/raw")
+        self.project = str(self.home / "Song.baktune")
+        self.tracks = dispatch({"action": "scan", "folder": folder})["tracks"]
+        self.state = self.call(
+            "create",
+            folder=folder,
+            bpm=120,
+            microphones=[t["id"] for t in self.tracks],
+            roles={
+                t["id"]: role
+                for t, role in zip(
+                    self.tracks, ["kick", "snare", "oh", "oh"], strict=True
+                )
+            },
+        )
+        self.sections: list[dict] = [
+            {"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": -26},
+            {"first": 3, "last": 4, "bar": 3, "beat": 3, "ms": 19},
+        ]
+
+    def prepare(self):
+        return self.call(
+            "song_prepare", revision=self.state["revision"], sections=self.sections
         )
 
     def test_preview_reuses_only_unchanged_sources(self):

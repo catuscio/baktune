@@ -1,4 +1,4 @@
-"""Assemble approved PCM24 edits and audit the dry WAVs and ZIP."""
+"""Assemble approved PCM24 and float32 edits and audit dry WAVs and ZIP."""
 
 import argparse
 import contextlib
@@ -17,7 +17,7 @@ import numpy as np
 
 from check_group import check
 from core.audio import render, working_divisor
-from core.tracks import checked_groups
+from core.tracks import checked_groups, performance
 from platform_io import acquire, lock_file, relative_path
 from review_plan import boundaries, decode, ownership
 from studio import audio_io
@@ -54,6 +54,44 @@ def dry_hash(samples):
     return hashlib.sha256(codes(samples).tobytes()).hexdigest()
 
 
+def performance_hash(paths):
+    """Bind the exact output representation of all linked tracks to the approval."""
+    formats = [audio_io.info(p) for p in paths]
+    if all(f.subtype == "PCM_24" for f in formats):
+        return dry_hash
+
+    def fingerprint(samples):
+        digest = hashlib.sha256(b"BakTune performance v1")
+        offset = 0
+        for meta in formats:
+            track = samples[:, offset : offset + meta.channels]
+            if meta.subtype == "FLOAT":
+                with np.errstate(over="ignore"):
+                    data = track.astype("<f4", copy=False)
+                if not np.isfinite(data).all():
+                    raise ValueError("Invalid float32 render")
+            else:
+                data = codes(track)
+            digest.update(f"{meta.subtype}/{meta.channels}/".encode("ascii"))
+            digest.update(data.tobytes())
+            offset += meta.channels
+        if offset != samples.shape[1]:
+            raise ValueError("Incorrect performance channel count")
+        return digest.hexdigest()
+
+    return fingerprint
+
+
+def render_performance(x, edits):
+    """Float WAVs may exceed unity. A power-of-two divisor preserves sample values."""
+    if not edits:
+        return x
+    divisor = working_divisor(x)
+    if divisor == 1:
+        return render(x, edits)
+    return render(x / divisor, edits) * divisor
+
+
 def safe_names(names):
     if not names or len(
         {unicodedata.normalize("NFC", v).casefold() for v in names}
@@ -66,14 +104,21 @@ def safe_names(names):
             raise ValueError("Expected a plain WAV filename")
 
 
-def pcm24_info(path):
+def recording_info(path):
     m = audio_io.info(path)
     if (
         m.channels not in (1, 2)
-        or m.subtype != "PCM_24"
+        or m.subtype not in {"PCM_24", "FLOAT"}
         or m.frames < 1
         or m.format not in ("WAV", "WAVEX")
     ):
+        raise ValueError("Expected mono or stereo PCM24 or float32 WAV")
+    return m
+
+
+def pcm24_info(path):
+    m = recording_info(path)
+    if m.subtype != "PCM_24":
         raise ValueError("Expected mono or stereo PCM24 WAV")
     return m
 
@@ -104,7 +149,7 @@ def inspect(group, archive):
             path = group.parent / name
             if path.is_symlink():
                 raise ValueError("Unexpected output symlink")
-            info = pcm24_info(path)
+            info = recording_info(path)
             channels += info.channels
             if (info.samplerate, info.frames) != (spec["rate"], spec["frames"]):
                 raise ValueError("Output format or length mismatch")
@@ -120,6 +165,7 @@ def inspect(group, archive):
         "channels": channels,
         "files": files,
         "zip_sha256": sha(archive),
+        **({"instrument": performance(spec)} if "instrument" in spec else {}),
         "map_verified": True,
     }
 
@@ -136,22 +182,24 @@ def verify_media(group: Path, media: Path, report: dict) -> int:
             or candidate.samefile(reference)
         ):
             raise ValueError(f"Expected an independent DAW copy of {name}")
-        info = pcm24_info(candidate)
+        info = recording_info(candidate)
+        original = recording_info(reference)
         if (info.samplerate, info.frames) != (
             report["rate"],
             report["frames"],
-        ) or info.channels != pcm24_info(reference).channels:
+        ) or (info.channels, info.subtype) != (original.channels, original.subtype):
             raise ValueError(f"DAW format or duration changed for {name}")
         with audio_io.reader(reference) as a, audio_io.reader(candidate) as b:
+            dtype = "float32" if info.subtype == "FLOAT" else "int32"
             for start in range(0, report["frames"], 262144):
                 left, right = (
-                    a.read(262144, dtype="int32"),
-                    b.read(262144, dtype="int32"),
+                    a.read(262144, dtype=dtype),
+                    b.read(262144, dtype=dtype),
                 )
                 if left.shape != right.shape:
                     raise ValueError(f"Truncated DAW media for {name}")
                 if not np.array_equal(left, right):
-                    frame = start + int(np.argmax(left != right))
+                    frame = start + int(np.argmax(left != right)) // info.channels
                     raise ValueError(f"DAW samples differ in {name} at frame {frame}")
         if sha(reference) != expected:
             raise ValueError(f"Delivery changed during verification for {name}")
@@ -174,6 +222,7 @@ def selection(plan_path, snapshot_path):
         or project.get("storage") != plan["project"]
         or state.get("mode") != "review"
         or project.get("mode") != "review"
+        or performance(plan) != performance(project)
         or state.get("schema") != 2
     ):
         raise ValueError("Wrong project, mode or snapshot schema")
@@ -195,11 +244,12 @@ def selection(plan_path, snapshot_path):
     paths = [(base / row["file"]).resolve(strict=True) for row in sources]
     if len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(paths):
         raise ValueError("Duplicate microphone source")
-    anchor = pcm24_info(paths[0])
+    anchor = recording_info(paths[0])
+    fingerprint = performance_hash(paths)
     rate, frames = anchor.samplerate, anchor.frames
     channels = 0
     for path, entry in zip(paths, sources, strict=True):
-        info = pcm24_info(path)
+        info = recording_info(path)
         channels += info.channels
         if (info.samplerate, info.frames) != (rate, frames) or sha(path) != entry[
             "sha256"
@@ -253,8 +303,8 @@ def selection(plan_path, snapshot_path):
         if any(len(e) != 4 or not all(type(k) is int for k in e[:3]) for e in edits):
             raise ValueError("Expected integer sample edits and a curve")
         x = np.column_stack([audio_io.read(p, start=a, stop=b)[0] for p in paths])
-        z = render(x, edits) if edits else x
-        dry = dry_hash(z)
+        z = render_performance(x, edits)
+        dry = fingerprint(z)
         if dry != saved.get("drySha256") or dry != meta.get("dryHashes", {}).get(v):
             raise ValueError("Dry microphone audio changed in section " + i)
         listening = z @ matrix * meta["gain"]
@@ -268,7 +318,7 @@ def selection(plan_path, snapshot_path):
             "id": i,
             "start": left,
             "end": right,
-            "sha256": dry_hash(z[left - a : right - a]),
+            "sha256": fingerprint(z[left - a : right - a]),
         }
         absolute = [[a + j, d, size, c] for j, d, size, c in edits]
         if boundaries(absolute, [claim]):
@@ -290,6 +340,8 @@ def selection(plan_path, snapshot_path):
     spec = {"rate": rate, "start": 0, "frames": frames, "edits": edits}
     if "groups" in plan:
         spec["groups"] = plan["groups"]
+    if "instrument" in plan:
+        spec["instrument"] = performance(plan)
     return spec, paths, names, choices
 
 
@@ -389,6 +441,7 @@ def build(plan, snapshot, dest):
     plan, snapshot = Path(plan), Path(snapshot)
     plan_hash, snapshot_hash = sha(plan), sha(snapshot)
     config = json.loads(plan.read_text())
+    name_group = performance(config).title()
     studio = plan.parent / config["studio"]
     review = [studio / "index.html"]
     review.extend(studio / f"{int(i):02}/data.js" for i in config["sections"])
@@ -400,11 +453,17 @@ def build(plan, snapshot, dest):
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".dry-") as tmp:
         root = Path(tmp)
-        folder = root / "Drums"
+        folder = root / name_group
+        fingerprint = performance_hash(paths)
         folder.mkdir()
         pairs = []
         for path, name in zip(paths, names, strict=True):
-            write_mic(path, folder / name, spec)
+            write_mic(
+                path,
+                folder / name,
+                spec,
+                floating=recording_info(path).subtype == "FLOAT",
+            )
             pairs.append([relative_path(path, folder.resolve()), name])
         for choice in choices.values():
             start, end = choice["take"]
@@ -414,13 +473,13 @@ def build(plan, snapshot, dest):
                     for name in names
                 ]
             )
-            if dry_hash(result_pcm) != choice["ownedSha256"]:
+            if fingerprint(result_pcm) != choice["ownedSha256"]:
                 raise ValueError(
                     "Rendered WAVs differ from the approved microphone samples"
                 )
         group = folder / "group.json"
         group.write_text(json.dumps(dict(spec, pairs=pairs), indent=2))
-        archive = root / "Drums.zip"
+        archive = root / (name_group + ".zip")
         with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as z:
             for name in names:
                 z.write(folder / name, name)
@@ -459,7 +518,7 @@ def main():
     verify.add_argument(
         "--media",
         type=Path,
-        help="Compare independent DAW copies of all delivered PCM24 WAVs",
+        help="Compare independent DAW copies of all delivered WAVs",
     )
     args = parser.parse_args()
     if args.action == "build":

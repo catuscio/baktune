@@ -202,8 +202,8 @@ def scan(folder):
                 frames=info.frames,
                 format=info.subtype,
                 eligible=info.channels in (1, 2)
-                and info.subtype == "PCM_24"
-                and info.samplerate >= 22050
+                and info.subtype in ("PCM_24", "FLOAT")
+                and 22050 <= info.samplerate <= 384000
                 and info.frames > 0,
             )
         except (OSError, ValueError, RuntimeError):
@@ -399,11 +399,13 @@ def _create(req):
             raise ValueError("작업할 악기와 선택한 트랙의 역할을 확인하세요.")
         if t["id"] in mics and not t["eligible"]:
             raise ValueError(
-                f"{t['name']}은 모노 또는 스테레오 24비트 PCM WAV로 다시 내보내거나 묶음에서 빼세요."
+                f"{t['name']}은 모노 또는 스테레오 24비트 PCM 또는 32비트 부동소수점 WAV로 다시 내보내거나 묶음에서 빼세요."
             )
-        if t["channels"] not in (1, 2) or (t["rate"], t["frames"]) != (
-            anchor["rate"],
-            anchor["frames"],
+        if (
+            t["channels"] not in (1, 2)
+            or t["frames"] <= 0
+            or t["rate"] != anchor["rate"]
+            or (t["id"] in mics and t["frames"] != anchor["frames"])
         ):
             raise ValueError(
                 f"{t['name']}의 형식 또는 길이가 달라요. DAW에서 같은 시작·끝과 {anchor['rate']}Hz로 다시 내보내세요."

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from core.tracks import performance
 from delivery import inspect, sha
 from review_plan import decode
 from studio import audio_io, render, write_section
@@ -22,12 +23,15 @@ def final_player(plan_path, release, dest):
     receipt = json.loads((release / "receipt.json").read_text())
     if sha(plan_path) != receipt["plan_sha256"]:
         raise ValueError("Release plan changed")
-    folder = release / "Drums"
-    report = inspect(folder / "group.json", release / "Drums.zip")
+    plan = json.loads(plan_path.read_text())
+    if performance(receipt) != performance(plan):
+        raise ValueError("Unexpected instrument in the release")
+    name_group = performance(receipt).title()
+    folder = release / name_group
+    report = inspect(folder / "group.json", release / (name_group + ".zip"))
     if any(report[k] != receipt[k] for k in report):
         raise ValueError("Release differs from receipt")
     group = json.loads((folder / "group.json").read_text())
-    plan = json.loads(plan_path.read_text())
     studio = plan_path.parent / plan["studio"]
     index = (studio / "index.html").read_text()
     project = json.JSONDecoder().raw_decode(index.split("const project=", 1)[1])[0]
@@ -40,6 +44,7 @@ def final_player(plan_path, release, dest):
         k: project[k]
         for k in (
             "song",
+            "instrument",
             "bpm",
             "beats",
             "locale",

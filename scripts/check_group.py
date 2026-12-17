@@ -81,11 +81,12 @@ def check(path):
                 or len(y) != length
                 or x.channels != y.channels
                 or x.subtype != y.subtype
-                or x.subtype not in ("PCM_16", "PCM_24")
+                or x.subtype not in ("PCM_16", "PCM_24", "FLOAT")
             ):
                 raise ValueError("Check format, rate and length: " + dst)
             channels += y.channels
-            unit = 2 ** (int(y.subtype[-2:]) - 1)
+            floating = y.subtype == "FLOAT"
+            unit = 1 if floating else 2 ** (int(y.subtype[-2:]) - 1)
             errors = 0
             peak = 0
             first = None
@@ -96,29 +97,52 @@ def check(path):
                     expected = _source(x, start + j - d, n)
                     if fade is not None:
                         e, curve = fade
-                        f = (
-                            0.5
-                            - 0.5
-                            * np.cos(np.pi * np.arange(j - a, j - a + n) / (b - a - 1))
-                        )[:, None]
+                        idx = np.arange(j - a, j - a + n)
+                        # Reconstruct the render's endpoint-inclusive ramp even
+                        # across read blocks, without using the rendering helper.
+                        phase = np.pi * idx / (b - a - 1)
+                        if floating:
+                            phase = idx * (np.pi / (b - a - 1))
+                            if j + n == b:
+                                phase[-1] = np.pi
+                        f = (0.5 - 0.5 * np.cos(phase))[:, None]
                         norm = ((1 - f) ** 2 + f**2) ** {
                             "linear_sum": 0,
                             "half": 0.25,
                             "power": 0.5,
                         }[curve]
                         other = _source(x, start + j - e, n)
-                        expected = (expected * (1 - f) + other * f) / norm
+                        if floating:
+                            expected = expected * ((1 - f) / norm) + other * (f / norm)
+                        else:
+                            # Retain the legacy integer verifier's rounding diagnostics.
+                            expected = (expected * (1 - f) + other * f) / norm
                         # Legacy fades can differ by one code, but that tolerance
                         # must never disguise a clipped theoretical waveform.
-                        if (
+                        if not floating and (
                             expected.min() < -1
                             or np.rint(expected.max() * unit) >= unit
                         ):
                             raise ValueError("Fade overload: " + dst)
-                    diff = np.abs(y.read(n, always_2d=True) - expected) * unit
-                    bad = np.flatnonzero(
-                        diff.max(axis=1) > (0 if fade is None else 1.000001)
-                    )
+                    actual = y.read(n, always_2d=True)
+                    if floating:
+                        # Unlike quantized legacy PCM, a float32 file must match
+                        # every rounded bit of both the unmixed and faded spans.
+                        with np.errstate(over="ignore"):
+                            target = expected.astype("<f4")
+                        if (
+                            not np.isfinite(target).all()
+                            or not np.isfinite(actual).all()
+                        ):
+                            raise ValueError("Nonfinite float32 audio: " + dst)
+                        diff = np.abs(actual - target)
+                        changed = actual.astype("<f4").view("<u4") != target.view("<u4")
+                        bad = np.flatnonzero(changed.any(axis=1))
+                    else:
+                        diff = np.abs(actual - expected) * unit
+                        bad = np.flatnonzero(
+                            diff.max(axis=1) > (0 if fade is None else 1.000001)
+                        )
                     if len(bad) and first is None:
                         first = j + int(bad[0])
                     errors += len(bad)
@@ -128,7 +152,7 @@ def check(path):
                     "file": dst,
                     "bad_frames": errors,
                     "first_bad_frame": first,
-                    "max_error_lsb": peak,
+                    "max_error_float" if floating else "max_error_lsb": peak,
                 }
             )
     return {

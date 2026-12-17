@@ -1,4 +1,4 @@
-"""Multi-section drum reviews. The native client receives JSON, never project scripts."""
+"""Multi-section performance reviews. The native client receives JSON, never project scripts."""
 
 import hashlib
 import json
@@ -11,7 +11,14 @@ from pathlib import Path
 from uuid import uuid4
 
 import projects
-from core.tracks import BACKING, channel_groups, monitor_matrix
+from core.tracks import (
+    TARGETS,
+    accompaniment,
+    channel_groups,
+    monitor_matrix,
+    performance,
+    playing_style,
+)
 from delivery import build, sha
 from final_player import final_player
 from group_edits import integer as _int
@@ -77,17 +84,19 @@ def _identifier(value):
 
 def _config(state, req):
     tracks = {t["id"]: t for t in state["tracks"]}
+    instrument = performance(state)
+    style = playing_style(state)
     mics = state["microphones"]
     _require(
         bool(mics) and len(set(mics)) == len(mics),
-        "같은 연주를 녹음한 드럼 트랙을 하나 이상 선택하세요.",
+        "작업할 연주를 한 트랙 이상 선택하세요.",
     )
     sources = []
     for i, key in enumerate(mics, 1):
         track = tracks[key]
         _require(
-            track["eligible"] and track["role"] not in BACKING,
-            f"{track['name']} · 모노 또는 스테레오 PCM24 WAV로 다시 내보내 주세요.",
+            track["eligible"] and track["role"] in TARGETS[instrument],
+            f"{track['name']} · 모노 또는 스테레오 24비트 PCM 또는 32비트 부동소수점 WAV로 다시 내보내 주세요.",
         )
         sources.append(
             {
@@ -99,13 +108,14 @@ def _config(state, req):
         )
     parts = []
     for key, track in tracks.items():
-        if key not in mics and (track["role"] in BACKING or key == state["reference"]):
+        if key not in mics and track["role"] in accompaniment(instrument):
             parts.append(
                 {
                     "file": track["path"],
                     "label": track["name"],
                     "track": key,
                     "role": "vocal" if track["role"] == "vocal" else "part",
+                    **({"reference": True} if key == state["reference"] else {}),
                     "sha256": track["sha256"],
                 }
             )
@@ -124,16 +134,19 @@ def _config(state, req):
     for item in sources + parts:
         track = tracks[item["track"]]
         _require(
-            (track["rate"], track["frames"]) == (first["rate"], first["frames"]),
+            track["rate"] == first["rate"]
+            and (item["track"] not in mics or track["frames"] == first["frames"]),
             f"{track['name']} · 같은 샘플레이트와 시작·끝 지점으로 다시 내보내 주세요.",
         )
     return {
         "aligned": True,
+        "instrument": instrument,
+        **({"style": style} if style else {}),
         "bpm": bpm,
         **(grid.fields if grid else {}),
         "sources": sources,
         "matrix": monitor_matrix([tracks[key]["channels"] for key in mics]),
-        "groups": channel_groups(tracks[key] for key in mics),
+        "groups": channel_groups((tracks[key] for key in mics), instrument),
         "parts": parts,
         "sections": sections,
         "song": state["name"],
@@ -242,7 +255,7 @@ def _prepare(req, root, state):
                 }
             metadata = {
                 "proof": proof,
-                "kind": "drums",
+                "kind": performance(cfg),
                 "id": key,
                 "review": key,
                 "engine": ENGINE,
@@ -372,6 +385,13 @@ def _view(state, snap, review, plan, player, timing, checks):
     tracks = {t["id"]: t for t in state["tracks"]}
     channels = len(plan["sources"])
     length = tracks[state["microphones"][0]]["frames"]
+    payload = sum(
+        tracks[key]["channels"]
+        * (4 if tracks[key]["format"] == "FLOAT" else 3)
+        * length
+        + 60
+        for key in state["microphones"]
+    )
     return {
         **snap,
         "review": review,
@@ -385,7 +405,8 @@ def _view(state, snap, review, plan, player, timing, checks):
         "pending": sorted(pending),
         "ready": state["ready"],
         "channels": channels,
-        "estimatedBytes": math.ceil(channels * (length * 3 + 44) * 2.02) + 262144,
+        "instrument": performance(state),
+        "estimatedBytes": math.ceil(payload * 2.02) + 262144,
         "directory": str(Path(state["project"]) / "exports"),
         "labels": {k: s["labels"] for k, s in plan["sections"].items()},
     }
@@ -400,12 +421,13 @@ def _validated_layers(root, studio, checks):
 
 
 def _output_stats(directory, receipt):
+    name_group = performance(receipt).title()
     files = [
-        directory / "Drums.zip",
-        directory / "Drums/group.json",
+        directory / (name_group + ".zip"),
+        directory / name_group / "group.json",
         directory / "receipt.json",
     ]
-    files.extend(directory / "Drums" / name for name in receipt["files"])
+    files.extend(directory / name_group / name for name in receipt["files"])
     result = {}
     for path in files:
         _require(
@@ -478,7 +500,7 @@ def _export(req, root, view, plan, snap, state, checks):
     tracks = {t["id"]: t for t in state["tracks"]}
     _require(
         [t["track"] for t in plan["sources"]] == state["microphones"],
-        "마이크 순서가 달라졌어요.",
+        "트랙 순서가 달라졌어요.",
     )
     # Use current verified links in a new plan. Never rewrite historic edit maps.
     for t in plan["sources"] + plan["parts"]:
@@ -593,7 +615,11 @@ def dispatch(req):
         studio = folder / "studio"
         player, timing = _metadata(root, studio, checks)
         _require(
-            player["storage"] == plan["project"] == f"baktune:{state['id']}:{review}",
+            player["storage"] == plan["project"] == f"baktune:{state['id']}:{review}"
+            and performance(player)
+            == performance(plan)
+            == performance(state)
+            == checks.get("kind", "drums"),
             "잘못된 프로젝트 버전이에요.",
         )
         snap = _ready(root, plan, player, review)

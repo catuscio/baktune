@@ -48,7 +48,7 @@ _EN = {
     "기존 선택 이력이 바뀌었어요.": "The previous decisions changed.",
     "선택과 이력이 달라요.": "The selection differs from its history.",
     "선택 기록 크기를 확인하세요.": "Check the decision history size.",
-    "마이크 순서가 달라졌어요.": "The microphone order changed.",
+    "트랙 순서가 달라졌어요.": "The track order changed.",
     "저장할 폴더를 선택해 주세요.": "Choose a destination folder.",
     "프로젝트 내 exports 폴더를 사용하세요.": "Use the exports folder inside the project.",
     "선택 이력을 확인하세요.": "Check the decision history.",
@@ -142,6 +142,7 @@ _KO = {
     "Output format mismatch": "출력 파일 형식이 달라요.",
     "Unexpected change outside the review": "비교 구간 밖의 소리가 바뀌었어요.",
     "Invalid float32 render": "32비트 부동소수점 출력 검증에 실패했어요.",
+    "Expected mono or stereo PCM24 or float32 WAV": "모노 또는 스테레오 24비트 PCM 또는 32비트 부동소수점 WAV를 선택하세요.",
     "Expected mono or stereo PCM24 WAV": "모노 또는 스테레오 24비트 PCM WAV를 선택하세요.",
     "Backing source changed": "반주 원본이 바뀌었어요.",
     "Source format or hash changed": "원본 형식이나 내용이 바뀌었어요.",
@@ -177,12 +178,12 @@ _EN_PATTERNS = (
         "{0} differs in format or length. Export it with the same start and end at {1} Hz.",
     ),
     (
-        r"(.+)은 모노 또는 스테레오 24비트 PCM WAV로 다시 내보내거나 묶음에서 빼세요\.",
-        "Export {0} as a mono or stereo 24-bit PCM WAV or remove it from the drum group.",
+        r"(.+)은 모노 또는 스테레오 24비트 PCM 또는 32비트 부동소수점 WAV로 다시 내보내거나 묶음에서 빼세요\.",
+        "Export {0} as a mono or stereo 24-bit PCM or 32-bit float WAV or remove it from the group.",
     ),
     (
-        r"(.+) · 모노 또는 스테레오 PCM24 WAV로 다시 내보내 주세요\.",
-        "Export {0} as mono or stereo PCM24 WAV.",
+        r"(.+) · 모노 또는 스테레오 24비트 PCM 또는 32비트 부동소수점 WAV로 다시 내보내 주세요\.",
+        "Export {0} as mono or stereo 24-bit PCM or 32-bit float WAV.",
     ),
     (
         r"(.+) · 같은 샘플레이트와 시작·끝 지점으로 다시 내보내 주세요\.",
