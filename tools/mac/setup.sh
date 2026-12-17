@@ -35,7 +35,7 @@ cd "$release"
 export UV_PROJECT_ENVIRONMENT="$release/.venv"
 "$resources/uv" sync --no-config --prerelease disallow --locked --no-dev --extra mcp --managed-python --python 3.12
 check_cancel
-.venv/bin/python -Es tools/mac/probe.py
+song_check=$(.venv/bin/python -Es tools/mac/probe.py "$1")
 .venv/bin/python -EsB - "$resources/../MacOS/Player" <<'PYTHON'
 import hashlib, json, sys
 from pathlib import Path
@@ -46,3 +46,4 @@ Path(".player.json").write_text(json.dumps({"player": str(player), "sha256": che
 PYTHON
 check_cancel
 .venv/bin/python -Es tools/connect.py "$@"
+if [[ "$song_check" = BAKTUNE_SONG_analysis ]]; then echo "$song_check"; fi
