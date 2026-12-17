@@ -1,5 +1,9 @@
 """Shared structural checks and separate listening evidence for a dry performance."""
 
+import os
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
+
 import numpy as np
 
 from core.join_review import risks
@@ -112,9 +116,6 @@ def check_joins(
         return x[a:b], z[a:b]
 
     phase = {"status": "N/A"}
-    if channels > 1:
-        rows = measure(rate, edits, read, len(x), channels, instrument=instrument)
-        phase = _evidence(summarize(rows, channels))
     bands = default_bands(rate)
     used = {i for name, ids in groups.items() if name in bands for i in ids}
     probes = {name: ids for name, ids in groups.items() if name in bands}
@@ -123,8 +124,30 @@ def check_joins(
         # that a channel contains only a particular instrument or frequency.
         probes["full"] = rest
         bands["full"] = (30, min(15000, 0.45 * rate))
-    tails = measure_tails(rate, edits, read, len(x), probes, bands=bands)
-    decay = _evidence(summarize_tails(tails))
+
+    def check_decay():
+        tails = measure_tails(rate, edits, read, len(x), probes, bands=bands)
+        return _evidence(summarize_tails(tails))
+
+    # Parallelize local band filters on large multichannel windows. Bound the
+    # extra scratch space and keep mono and small recordings on one thread.
+    reach = max(2 * abs(d) + n for _, d, n, _ in edits)
+    samples = channels * min(len(x), round(0.52 * rate) + reach)
+    workers = min(5, os.cpu_count() or 1)
+    parallel = (
+        workers > 1
+        and channels > 1
+        and channels * rate >= 176400
+        and samples <= 640_000
+    )
+    with ThreadPoolExecutor(max_workers=workers) if parallel else nullcontext() as pool:
+        future = pool.submit(check_decay) if pool else None
+        if channels > 1:
+            rows = measure(
+                rate, edits, read, len(x), channels, instrument=instrument, pool=pool
+            )
+            phase = _evidence(summarize(rows, channels))
+        decay = future.result() if future else check_decay()
     for name, result in (("phase", phase), ("decay", decay)):
         if result["status"] == "REVIEW":
             reasons.add(name)

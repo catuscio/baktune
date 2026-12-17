@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -12,6 +13,25 @@ from test_phase_windows import fixture
 
 
 class PerformanceQuality(unittest.TestCase):
+    def test_large_windows_keep_serial_evidence_and_warning_order(self):
+        rate = 48000
+        stereo, edits = fixture(rate)
+        x = np.column_stack((stereo, -stereo, np.zeros(len(stereo))))
+        y = render(x, edits)
+        for name in ("drums", "guitar", "bass"):
+
+            def check(workers, name=name):
+                with patch("performance_quality.os.cpu_count", return_value=workers):
+                    return check_joins(
+                        x, y, edits, rate, 120, np.array([rate // 2]), {}, name
+                    )
+
+            expected = check(1)
+            self.assertTrue(expected["phase"]["weak"])
+            self.assertTrue(expected["phase"]["flags"])
+            self.assertTrue(expected["decay"]["flags"])
+            self.assertEqual(expected, check(8))
+
     def test_structural_corruption_is_never_advisory(self):
         rng = np.random.default_rng(199)
         for channels in (1, 2, 9):

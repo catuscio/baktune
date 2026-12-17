@@ -1,6 +1,7 @@
 """Compare summed mic pairs with both source arms over each surrounding phrase."""
 
 from contextlib import ExitStack, contextmanager
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -65,7 +66,29 @@ def check_band(band, rate):
     return tuple(band)
 
 
-def measure(rate, edits, read, frames, mics, *, bands=None, instrument="drums"):
+def _compare_band(entry, *, rate, pairs, raw, output, window, arms):
+    a, b, weight = arms
+    radius = len(weight) // 2
+    band, sos = entry
+    result = []
+    src = sosfiltfilt(sos, raw, axis=0)
+    out = sosfiltfilt(sos, output, axis=0)[window]
+    for ms in WINDOWS:
+        half = round(rate * ms / 2000)
+        s = slice(radius - half, radius + half)
+        left, right, f = src[a[s]], src[b[s]], weight[s]
+        gram = left.T @ (left * (1 - f)) + right.T @ (right * f)
+        before, level = ratios(gram / len(f), pairs)
+        after, actual = ratios(out[s].T @ out[s] / len(f), pairs)
+        delta = 10 * np.log10(np.maximum(after, 1e-20) / np.maximum(before, 1e-20))
+        valid = (level > FLOOR) & (actual > FLOOR) & (before > 1e-10)
+        result.append((band, ms, delta, level, valid))
+    return result
+
+
+def measure(
+    rate, edits, read, frames, mics, *, bands=None, instrument="drums", pool=None
+):
     """Yield unrounded dB changes in upper-triangle order. Read only local audio."""
     if rate < 22050 or mics < 2:
         raise ValueError("Expected at least two channels at 22.05 kHz or higher")
@@ -99,23 +122,20 @@ def measure(rate, edits, read, frames, mics, *, bands=None, instrument="drums"):
         original, edited = read(start, end)
         if original.shape != (end - start, mics) or edited.shape != original.shape:
             raise ValueError("Mismatched linked sample arrays")
-        result = []
-        for band, sos in filters.items():
-            src = sosfiltfilt(sos, original, axis=0)
-            out = sosfiltfilt(sos, edited, axis=0)[lo - start : hi - start]
-            for ms in WINDOWS:
-                half = round(rate * ms / 2000)
-                s = slice(radius - half, radius + half)
-                left, right, f = src[a[s] - start], src[b[s] - start], weight[s]
-                gram = left.T @ (left * (1 - f)) + right.T @ (right * f)
-                before, level = ratios(gram / len(f), pairs)
-                after, actual = ratios(out[s].T @ out[s] / len(f), pairs)
-                delta = 10 * np.log10(
-                    np.maximum(after, 1e-20) / np.maximum(before, 1e-20)
-                )
-                valid = (level > FLOOR) & (actual > FLOOR) & (before > 1e-10)
-                result.append((band, ms, delta, level, valid))
-        yield frame, result
+
+        compare = partial(
+            _compare_band,
+            rate=rate,
+            pairs=pairs,
+            raw=original,
+            output=edited,
+            window=slice(lo - start, hi - start),
+            arms=(a - start, b - start, weight),
+        )
+        # Reading stays serial. Pool.map preserves the order of the bands and
+        # finishes a window before any source buffer can be reused.
+        ordered = pool.map if pool is not None else map
+        yield frame, [row for rows in ordered(compare, filters.items()) for row in rows]
 
 
 def summarize(measurements, mics):
