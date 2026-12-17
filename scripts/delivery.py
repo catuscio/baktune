@@ -18,6 +18,7 @@ import numpy as np
 from check_group import check
 from core.audio import render, working_divisor
 from core.tracks import checked_groups, performance
+from performance_quality import compact, verify_move
 from platform_io import acquire, lock_file, relative_path
 from review_plan import boundaries, decode, ownership
 from studio import audio_io
@@ -304,6 +305,15 @@ def selection(plan_path, snapshot_path):
             raise ValueError("Expected integer sample edits and a curve")
         x = np.column_stack([audio_io.read(p, start=a, stop=b)[0] for p in paths])
         z = render_performance(x, edits)
+        intent = row.get("intents", {}).get(v)
+        verify_move(x, z, edits, start=a, intent=intent)
+        quality = meta.get("quality", {}).get(v)
+        if quality is not None and (
+            quality.get("integrity") != "PASS"
+            or quality.get("status") not in ("N/A", "REVIEW", "UNKNOWN", "PASS")
+            or quality.get("intent") != intent
+        ):
+            raise ValueError("Invalid review checks")
         dry = fingerprint(z)
         if dry != saved.get("drySha256") or dry != meta.get("dryHashes", {}).get(v):
             raise ValueError("Dry microphone audio changed in section " + i)
@@ -330,6 +340,8 @@ def selection(plan_path, snapshot_path):
             "sha256": h,
             "drySha256": dry,
             "ownedSha256": claim["sha256"],
+            **({"quality": compact(quality)} if quality is not None else {}),
+            **({"intent": intent} if intent is not None else {}),
             "take": [left, right],
             "history": saved.get("history", []),
         }

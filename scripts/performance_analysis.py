@@ -23,7 +23,9 @@ from core.events import (
     landmarks,
     rms_blocks,
 )
+from core.join_review import attacks
 from core.tracks import STYLES, playing_style
+from phase_windows import STRING_BANDS
 from studio import audio_io
 from timing_map import song_grid
 
@@ -167,8 +169,17 @@ def window_evidence(
     division = row.get("division", 16)
     if style is None:
         style = playing_style({"instrument": instrument})
+    drums = instrument == "drums"
     bass = instrument == "bass"
-    if legacy_first is not None:
+    if drums:
+        tempo = bpm
+        if grid:
+            # Use the shortest detection interval in this listening passage.
+            first, last, _ = grid.window(start, start + len(x))
+            tempo = max(float(grid.measure(b)[-1]) for b in range(first, last + 1))
+        events = attacks(x, rate, tempo).tolist()
+        refs = attacks(reference, rate, tempo).tolist() if reference is not None else []
+    elif legacy_first is not None:
         events = detect(x, rate, bpm, division, style)
         refs = (
             detect(reference, rate, bpm, division, "reference")
@@ -222,7 +233,7 @@ def window_evidence(
         centers = [(b, slot, seconds * rate - start) for (b, slot), seconds, _ in slots]
     evidence = {
         "notes": notes,
-        "pitch": [] if style in ("strum", "chord") else contour(x, rate, bass),
+        "pitch": [] if drums or style in ("strum", "chord") else contour(x, rate, bass),
         "candidates": events,
         "style": style,
         "reference": label,
@@ -241,7 +252,7 @@ def window_evidence(
             [
                 b,
                 slot * 16 / division,
-                "BASS" if bass else "G",
+                "D" if drums else "BASS" if bass else "G",
                 round(delta, 3),
                 0,
                 (note["ref"] - center) * 1000 / rate
@@ -333,7 +344,7 @@ def _phase(captures, instrument, positions, rate):
     """Compare against the main capture. Include each stereo pair once."""
     if len(captures) == 1 and audio_io.info(captures[0]).channels == 1:
         return []
-    band = [30, 180] if instrument == "bass" else [50, 3000]
+    band = list(STRING_BANDS[instrument])
     # Bound random reads per capture independently of song duration.
     times = [
         positions[i] / rate

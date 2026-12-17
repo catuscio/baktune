@@ -226,9 +226,11 @@ async function init() {
   function joinWarning(id) {
     const alt = alternatives[id];
     if (!alt?.review) return "";
+    if (info.quality?.[id]?.status === "UNKNOWN")
+      return ko ? "측정이 어려운 부분이 있어요. 두 연결부를 들어보세요." : "Limited evidence. Listen through both joins.";
     const labels = ko
-      ? { attack: "타격과 페이드 겹침", repeat: "타격 중복", reused: "같은 원음 반복", skip: "타격 누락", spacing: "좁은 타격 간격", tail: "잔향 감소" }
-      : { attack: "Attack in fade", repeat: "Repeated hit", reused: "Repeated audio", skip: "Missing hit", spacing: "Close hits", tail: "Tail dip" };
+      ? { attack: "음 시작과 페이드 겹침", repeat: "음 중복 가능성", reused: "같은 원음 반복", skip: "음 누락 가능성", spacing: "좁은 음 간격", tail: "잔향 감소", phase: "모노 합산 변화", decay: "울림 감소", peak: "최대 레벨 초과" }
+      : { attack: "Attack in fade", repeat: "Possible repeat", reused: "Repeated audio", skip: "Possible missing note", spacing: "Close attacks", tail: "Tail dip", phase: "Mono sum change", decay: "Decay loss", peak: "Full scale reached" };
     const cues = (alt.warnings || []).map(key => labels[key]).filter(Boolean);
     return [ko ? "접합부 청취 권장" : "Check joins", ...cues].join(" · ");
   }

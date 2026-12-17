@@ -1,4 +1,4 @@
-"""Fast listening cues for shared drum edits. No changes to audio or decisions."""
+"""Listening cues for shared edits. No changes to audio or decisions."""
 
 import numpy as np
 from scipy.signal import find_peaks

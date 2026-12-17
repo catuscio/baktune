@@ -497,7 +497,10 @@ export function Songs({
             section,
             selected: x?.approved,
             revisit: x?.flag,
-            quality: selectedCheck(review?.quality, section, x?.approved),
+            quality: x?.approved
+              ? (review?.quality?.[section]?.[x.approved] ??
+                selectedCheck(review?.quality, section, x.approved))
+              : undefined,
           }),
         ),
         complete: review?.complete ?? false,

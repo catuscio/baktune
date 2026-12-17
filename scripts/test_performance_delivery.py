@@ -65,6 +65,22 @@ class Delivery(SongOperations, unittest.TestCase):
                     ],
                 )
                 self.assertEqual(view["player"]["instrument"], inst)
+                info = self.call("song_data", review=view["review"], section=1)["info"]
+                self.assertEqual(set(info["quality"]), {"A", "B", "C"})
+                self.assertEqual(info["quality"]["A"]["status"], "N/A")
+                self.assertEqual(info["quality"]["B"]["integrity"], "PASS")
+                self.assertEqual(
+                    view["quality"]["1"]["B"]["warnings"],
+                    info["quality"]["B"]["warnings"],
+                )
+                self.assertEqual(info["evidence"]["reference"], self.reference.name)
+                self.assertTrue(
+                    all(
+                        note["ref"] is None
+                        for note in info["evidence"]["notes"]
+                        if note["sample"] >= self.rate
+                    )
+                )
                 self.assertGreaterEqual(view["estimatedBytes"], 5 * self.rate * 11 * 2)
                 with self.assertRaises(ValueError):
                     self.export(view)
@@ -76,6 +92,13 @@ class Delivery(SongOperations, unittest.TestCase):
                 self.assertEqual(result, self.call("song_open")["delivery"])
                 self.assertEqual(result["player"]["instrument"], inst)
                 base = Path(result["export"])
+                choices = json.loads((base / "receipt.json").read_text())["choices"]
+                self.assertEqual(choices["1"]["quality"], view["quality"]["1"]["B"])
+                self.assertEqual(choices["2"]["quality"]["status"], "N/A")
+                self.assertEqual(
+                    choices["1"]["intent"],
+                    {"source": self.rate, "destination": self.rate + 240},
+                )
                 folder = base / inst.title()
                 archive = base / (inst.title() + ".zip")
                 report = inspect(folder / "group.json", archive)

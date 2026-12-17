@@ -24,11 +24,12 @@ from final_player import final_player
 from group_edits import integer as _int
 from group_edits import number as _number
 from group_edits import sections as _sections
+from performance_quality import compact
 from platform_io import relative_path
 from prepare import prepare
 from timing_map import song_grid
 
-ENGINE = "pcm24-group-1"
+ENGINE = "performance-2"
 
 
 def _require(condition, message):
@@ -246,8 +247,12 @@ def _prepare(req, root, state):
             prepare(request, staged, source_digest=verify)
             checks = _hashes(root, staged / "studio", len(cfg["sections"]))
             proof = {}
+            quality = {}
             for section in checks["data"]:
                 info, _ = _layer(root, staged / "studio", checks, section)
+                quality[section] = {
+                    code: compact(result) for code, result in info["quality"].items()
+                }
                 proof[section] = {
                     t["key"]: [t["sha256"], info["dryHashes"][t["key"]]]
                     for t in info["tracks"]
@@ -255,6 +260,7 @@ def _prepare(req, root, state):
                 }
             metadata = {
                 "proof": proof,
+                "quality": quality,
                 "kind": performance(cfg),
                 "id": key,
                 "review": key,
@@ -403,6 +409,7 @@ def _view(state, snap, review, plan, player, timing, checks):
         "timing": timing,
         "complete": not pending and state["ready"],
         "pending": sorted(pending),
+        "quality": checks.get("quality", {}),
         "ready": state["ready"],
         "channels": channels,
         "instrument": performance(state),
@@ -607,7 +614,8 @@ def dispatch(req):
             review = _identifier(req.get("review") or state["current"])
         checks = projects.version(root, review)
         _require(
-            checks["review"] == review and checks["engine"] == ENGINE,
+            checks["review"] == review
+            and checks["engine"] in (ENGINE, "pcm24-group-1"),
             "이 보정안의 엔진 버전을 확인하세요.",
         )
         folder = _inside(root, "versions", review)

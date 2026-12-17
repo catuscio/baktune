@@ -8,7 +8,6 @@ from pathlib import Path
 
 import numpy as np
 
-from core.join_review import attacks, risks
 from core.tracks import checked_groups, performance, playing_style
 from delivery import (
     performance_hash,
@@ -18,12 +17,14 @@ from delivery import (
     sha,
 )
 from group_edits import sections as build_sections
+from performance_analysis import window_evidence
+from performance_quality import check_joins, compact
 from platform_io import relative_path
 from studio import StudioProject, audio_io, render, write_section
 from timing_map import song_grid
 
 
-def prepare(config, dest, *, synthetic=False, source_digest=None):
+def prepare(config, dest, *, synthetic=False, source_digest=None, quality_out=None):
     # Desktop may supply a process-local verifier. CLI input cannot set it.
     digest = source_digest or sha
     config, dest = Path(config), Path(dest)
@@ -40,7 +41,7 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
     if not 0 < bpm <= 400:
         raise ValueError("Invalid BPM")
     instrument = performance(cfg)
-    playing_style(cfg)
+    style = playing_style(cfg)
     sources = cfg["sources"]
     safe_names([row["name"] for row in sources])
     all_rows = sources + cfg.get("parts", [])
@@ -106,6 +107,7 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
     if not sections or set(sections) != {str(i + 1) for i in range(len(sections))}:
         raise ValueError("Use consecutive section numbers starting at 1")
     bar = 240 * rate / bpm
+    summaries = {}
     origin = cfg.get("downbeatFrame", 0)
     if type(origin) is not int:
         raise ValueError("Expected an integer downbeatFrame")
@@ -142,14 +144,70 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
                     for p in paths[: len(sources)]
                 ]
             )
+            backing = []
+            reference = label = None
+            for k, part in enumerate(parts):
+                # Only monitoring layers can end at different times. Never pad
+                # a linked capture or count padded silence as reference evidence.
+                with audio_io.reader(paths[len(sources) + k]) as stream:
+                    stream.seek(min(start, stream.frames))
+                    pcm = stream.read(end - start, always_2d=True)
+                if part.get("reference"):
+                    if label is not None:
+                        raise ValueError("Choose one timing reference")
+                    reference, label = pcm, part["label"]
+                if len(pcm) < end - start:
+                    pcm = np.pad(pcm, ((0, end - start - len(pcm)), (0, 0)))
+                backing.append(
+                    (
+                        f"part{k}",
+                        part["label"],
+                        pcm,
+                        6 if roles[f"part{k}"] == "vocal" else 0,
+                    )
+                )
             options = row["versions"]
             if not {"A", "B"} <= options.keys() or options["A"]:
                 raise ValueError("Provide unedited A and at least B")
             layers = []
             hashes = {}
             cuts = {}
-            # Use the shortest detection window in a mixed-tempo passage.
-            hits = attacks(x, rate, max((m[4] for m in markers), default=bpm))
+            # One performance, one set of landmarks. Linked captures never
+            # count as additional notes and the backing is only a reference.
+            show_events = not cfg.get("timing", {}).get("rows")
+            measurements = {}
+            evidence, events = window_evidence(
+                x if instrument == "drums" else x[:, : anchor.channels],
+                rate,
+                bpm,
+                instrument,
+                style,
+                grid=grid,
+                start=start,
+                reference=reference,
+                label=label,
+            )
+            hits = np.array(evidence["candidates"], dtype=int)
+            if show_events:
+                measurements = {
+                    "evidence": evidence,
+                    "lanes": [
+                        {
+                            "key": f"part{k}",
+                            "visible": bool(p.get("reference"))
+                            or (label is None and k < 3),
+                        }
+                        for k, p in enumerate(parts)
+                    ],
+                    "localRows": [
+                        [
+                            *event,
+                            *(delta if p.get("reference") else None for p in parts),
+                        ]
+                        for *event, delta in events
+                    ],
+                }
+            quality = {}
 
             def local_bpm(frame, start=start):
                 return (
@@ -164,38 +222,31 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
                     raise ValueError("Check version ID and edit samples")
                 z = render_performance(x, edits)
                 hashes[key] = fingerprint(z)
+                intent = row.get("intents", {}).get(key)
+                quality[key] = check_joins(
+                    x,
+                    z,
+                    edits,
+                    rate,
+                    local_bpm if grid else bpm,
+                    hits,
+                    cfg.get("groups", {}),
+                    instrument,
+                    start=start,
+                    intent=intent,
+                )
                 cuts[key] = [
                     [j / rate, size / rate, d * 1000 / rate, curve]
                     for j, d, size, curve in edits
                 ]
                 if edits:
-                    warnings = risks(
-                        x, z, hits, edits, rate, local_bpm if grid else bpm
-                    )
-                    if warnings or key != "B":
-                        alternatives[key] = {
-                            "cuts": cuts[key],
-                            "review": bool(warnings),
-                            "warnings": warnings,
-                        }
+                    check = quality[key]
+                    alternatives[key] = {
+                        "cuts": cuts[key],
+                        "review": check["status"] in ("REVIEW", "UNKNOWN"),
+                        "warnings": check["warnings"],
+                    }
                 layers.append((key, row.get("labels", {}).get(key, key), z @ matrix))
-            backing = []
-            for k, part in enumerate(parts):
-                # Only monitoring layers can end at different times. Never pad
-                # a linked capture or count padded silence as reference evidence.
-                with audio_io.reader(paths[len(sources) + k]) as stream:
-                    stream.seek(min(start, stream.frames))
-                    pcm = stream.read(end - start, always_2d=True)
-                if len(pcm) < end - start:
-                    pcm = np.pad(pcm, ((0, end - start - len(pcm)), (0, 0)))
-                backing.append(
-                    (
-                        f"part{k}",
-                        part["label"],
-                        pcm,
-                        6 if roles[f"part{k}"] == "vocal" else 0,
-                    )
-                )
             info = {
                 "sourceStart": start,
                 "dryHashes": hashes,
@@ -207,7 +258,11 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
                 "originSec": start / rate,
                 "localCuts": cuts["B"],
                 "alternatives": alternatives,
+                "quality": quality,
+                **measurements,
             }
+            if quality_out is not None:
+                summaries[i] = {key: compact(report) for key, report in quality.items()}
             if markers:
                 info["beatMap"] = markers
             for field in ("cues", "loopWindow", "active"):
@@ -226,6 +281,8 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
         dest.mkdir()
         (root / "plan.json").rename(dest / "plan.json")
         studio.rename(dest / "studio")
+    if quality_out is not None:
+        quality_out.update(summaries)
     return cfg
 
 
