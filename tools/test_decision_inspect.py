@@ -164,6 +164,17 @@ class Search(unittest.TestCase):
         record["calls"] = []
         self.assertFalse(score(case, json.dumps(record))["valid"])
 
+    def test_note_does_not_change_score_or_supply_missing_evidence(self):
+        case, reply = setup()
+        expected = score(case, trace(case, reply))
+        reply["note"] = "Compare the kick with the nearby hits."
+        self.assertEqual(expected, score(case, trace(case, reply)))
+        reply["evidence"] = []
+        self.assertFalse(score(case, trace(case, reply))["diagnosis"])
+        for value in (None, False, [], "  ", "a" * 1201):
+            reply["note"] = value
+            self.assertFalse(score(case, trace(case, reply))["valid"])
+
     def test_alias_requires_observation_and_cannot_double_move(self):
         case, reply = setup()
         reply["moves"] = [{"id": "r1", "ms": -16}]

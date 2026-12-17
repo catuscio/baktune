@@ -241,6 +241,13 @@ def expand(task, key, record, seen):
 
     require(seen and isinstance(record["reply"], str), "missing observations or answer")
     result = json.loads(record["reply"], object_pairs_hook=unique)
+    # Preserve the explanation in the original record for separate review.
+    # No prose can replace a numeric observation or qualify a wrong action.
+    if isinstance(result, dict) and "note" in result:
+        note = result.pop("note")
+        require(
+            isinstance(note, str) and note.strip() and len(note) <= 1200, "bad note"
+        )
     fields(result, (*ANSWER[:-1], "moves"))
     for item in result["evidence"]:
         fields(item, ("left", "right", "delta"))
