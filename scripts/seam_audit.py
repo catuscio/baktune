@@ -45,7 +45,7 @@ def _ratios(A, B, f):
     return db(1 + 2 * cov / np.maximum(1e-18, den)), den
 
 
-def audit(path):
+def audit(path, *, reference_levels=False):
     path = Path(path)
     s = json.loads(path.read_text())
     if not check(path)["map_match"]:
@@ -104,6 +104,7 @@ def audit(path):
         spike = np.where((hit > 1.6 * ref) & (hit > 0.01))[0].tolist()
         phase = {}
         drops = {}
+        levels = {}
         tails = {}
         left = pre + j - start - prev - pad
         right = pre + j - start - d - pad
@@ -135,6 +136,11 @@ def audit(path):
 
             orig, den = _ratios(u, v, f)
             after, _ = _ratios(w, w, f)
+            if reference_levels:
+                levels[name] = {
+                    "group": float(db(energy[idx].mean())),
+                    "channels": db(energy).tolist(),
+                }
             phase[name] = {
                 f"{i}-{k}": round(float(after[i, k] - orig[i, k]), 3)
                 for i, k in combinations(range(len(pa)), 2)
@@ -159,6 +165,7 @@ def audit(path):
                 "fade_db": drops,
                 "tom_windows": tails,
                 "relative_pair_db": phase,
+                **({"reference_dbfs": levels} if reference_levels else {}),
                 "repeat_ms": round(max(0, overlap) * 1000 / r, 3),
                 "repeat_corr": repeat,
                 "repeat_dbfs": repdb,
