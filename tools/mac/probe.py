@@ -45,7 +45,9 @@ async def probe(*, demo=False):
                 raise RuntimeError(f"MCP {tool} check failed")
 
 
-def song_status(folder: Path, expected: str | None = None) -> str:
+def song_status(
+    folder: Path, expected: str | None = None, count: str | None = None
+) -> str:
     """Check the approved directory again after staging, before changing settings."""
     from projects import scan
 
@@ -59,7 +61,7 @@ def song_status(folder: Path, expected: str | None = None) -> str:
         if not matches():
             return "changed"
         tracks = scan(folder)["tracks"]
-        if not matches():
+        if not matches() or (count is not None and str(len(tracks)) != count):
             return "changed"
     except (FileNotFoundError, NotADirectoryError):
         return "changed"
@@ -77,7 +79,11 @@ if __name__ == "__main__":
     asyncio.run(probe(demo=choice == "--demo"))
     if choice and choice not in {"--demo", "--update"}:
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-        state = song_status(Path(choice), os.environ.get("BAKTUNE_SONG_ID"))
+        state = song_status(
+            Path(choice),
+            os.environ.get("BAKTUNE_SONG_ID"),
+            os.environ.get("BAKTUNE_SONG_COUNT"),
+        )
         if state not in {"ready", "analysis"}:
             raise SystemExit(f"BAKTUNE_SONG_{state}")
         if state == "analysis":

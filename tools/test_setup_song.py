@@ -7,6 +7,7 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 from mac.probe import song_status
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -37,6 +38,21 @@ class SetupSong(unittest.TestCase):
         self.assertEqual(song_status(self.folder), "analysis")
         write_wav(parts / "take.Wav", 3)
         self.assertEqual(song_status(self.folder, self.expected), "ready")
+        self.assertEqual(song_status(self.folder, self.expected, "3"), "ready")
+        self.assertEqual(song_status(self.folder, self.expected, "2"), "changed")
+
+    def test_stereo_float_is_editable_at_supported_rates(self):
+        from studio import audio_io
+
+        take = self.folder / "Recording.wav"
+        for rate, expected in [
+            (16_000, "analysis"),
+            (22_050, "ready"),
+            (384_000, "ready"),
+        ]:
+            with self.subTest(rate=rate):
+                audio_io.write(take, np.zeros((64, 2)), rate, subtype="FLOAT")
+                self.assertEqual(song_status(self.folder, self.expected, "1"), expected)
 
     def test_hidden_packages_and_links_are_not_a_song(self):
         for directory in [".hidden", "Song.logicx", "Review.BAKTUNE", "Player.app"]:

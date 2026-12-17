@@ -72,6 +72,15 @@ section + section {
 section > p {
   margin-top: 16px;
 }
+.privacy {
+  margin-top: 8px;
+}
+.warning {
+  color: var(--color-text-warning);
+}
+bdi {
+  overflow-wrap: anywhere;
+}
 footer > div {
   flex: 1;
   min-width: 0;
@@ -120,27 +129,84 @@ header {
   grid-template-columns: 1fr;
 }
 .result {
-  max-width: 540px;
-  margin: 48px auto;
-  text-align: center;
-}
-.result > svg {
-  color: var(--color-text-success);
-  margin: auto;
+  max-width: 680px;
+  margin: 24px auto;
+  padding: 0;
 }
 .result h1 {
+  margin: 0;
+}
+.result h2 {
+  margin-top: 20px;
+}
+.result > button {
   margin-top: 16px;
 }
-.result button {
-  margin-top: 24px;
+.selection,
+.request {
+  display: flex;
+  gap: 12px;
+  align-items: center;
 }
-blockquote {
-  margin: 20px 0;
-  padding: 20px;
+.selection {
+  margin-top: 4px;
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.selection bdi {
+  font-weight: 600;
+  color: var(--color-text-primary);
+  word-break: break-all;
+}
+.result dl > div {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 14px;
+}
+.result dd {
+  color: var(--color-text-secondary);
+}
+.terminal {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.request {
+  padding: 16px;
   background: var(--color-background-surface);
   border: 1px solid var(--color-border);
   border-radius: 12px;
+}
+.request button {
+  flex-shrink: 0;
+}
+@media (max-height: 660px) {
+  .result {
+    margin: 16px auto 0;
+  }
+  .result h2 {
+    margin-top: 12px;
+  }
+  .result > p:not(.selection, .terminal),
+  .result > button {
+    margin-top: 12px;
+  }
+}
+blockquote {
+  flex: 1;
+  margin: 0;
   user-select: all;
+  -webkit-user-select: all;
+}
+@media (max-width: 560px) {
+  .request {
+    flex-direction: column;
+    align-items: start;
+  }
+  .result dl > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
 /* WKWebView can suspend an Astryx transition while agents switch focus. */
 main :is(button, button *, section span) {
