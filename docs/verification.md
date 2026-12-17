@@ -2,6 +2,60 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Inspecting a passage on demand
+
+December 17–18, 2026. Apple silicon, macOS 27.2.1, Python 3.12.13.
+The [inspection study](developer.md#let-the-agent-choose-what-to-inspect)
+used the scorer at `d261a15`. Each new session had to find its own
+measurements. The baseline could query the take. The short instructions
+were written for the study. No condition loaded the full drum skill.
+We kept recordings, answer keys and prior approvals local. One model
+at low reasoning effort ran two counterbalanced repetitions of 14
+questions from one recording and six synthetic controls.
+
+**BLOCK** for the planned comparison of C with A. Of 160 attempts, 159
+returned a reply. The runner stopped on an unfamiliar wait event in A.
+We preserved the interruption, handled the event and ran only the
+remaining items. We replayed all available replies and 314 tool calls.
+These descriptive results cover the 27 complete real question–repeat
+sets. Tokens are mean uncached input plus output per reply. Times are
+median turn durations excluding setup and offline verification.
+
+| Condition | Diagnosis | Edit design | Musical reference | Tokens | Time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A · Basic lookup | 23 | 26 | 25 | 10,078 | 13.8 s |
+| B · A plus instructions | 22 | 26 | 26 | 10,567 | 14.8 s |
+| C · A plus interval and move checks | 23 | 26 | 26 | 11,217 | 16.6 s |
+| D · Both additions | 22 | 26 | 26 | 12,298 | 16.1 s |
+
+C gained one diagnosis, lost one and tied 25 while using 11.3% more
+tokens. Neither outcome for the missing A reply could produce the
+required seven percentage point gain. All four conditions passed 12/12
+synthetic diagnoses. The experiment did not specify the response language.
+Of 159 explanations for Korean prompts, 33 contained no Hangul. Future
+studies should specify the language and register equivalent names for the
+same hit before collecting replies. No default changed.
+
+Of 111 real replies, 63 did not qualify for rendering. Of the 48 linked
+renders, 31 passed and 17 raised tom low-frequency energy warnings.
+None was refused. All 16 six-stroke roll proposals reduced the variation
+in the five internal intervals, yet nine raised warnings. Limiting fades
+to 5, 10 or 15 ms left nine of 11 separate historical reconstructions
+without a feasible placement.
+
+An exploratory search revisited only flagged joins, keeping hit locations
+and shared channel moves fixed. Across this and the two earlier studies
+on the same recording, it cleared eight of 30 flagged proposals among
+55 distinct move maps. No accepted candidate worsened a held-out energy
+measure by more than 0.5 dB. These signal checks cannot establish listening
+preference or compatibility with a particular mix.
+
+At `ecccbec`, `make check` passed 239 tests with three optional skips.
+`make check-formats` passed 23/23 and `make check-benchmark` passed 41/41.
+`make check-tla` checked seven bounded models and 33 expected
+counterexamples. The inspection model explored 32 distinct states and
+caught all four guard removals.
+
 ## Decisions after detection
 
 December 17, 2026. Local development study on Apple silicon, macOS 27.2.1,
