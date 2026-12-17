@@ -22,6 +22,23 @@ uv run --locked scripts/dry_report.py group.json rules.json > report.json
 - `click_mics` compares second differences with both sources. `repeat_ms` estimates repeated material outside the fade when delay increases. `repeat_corr` measures high-band overhead similarity. Check `fade_db` against reference energy and `relative_pair_db` for changes in summed energy relative to individual channels. Confirm low-frequency outliers over longer windows and in mono. `clipping` lists runs at the PCM rails. Separate existing contacts from new ones.
 - `dry_report.py` returns a nonzero status for a failed map or listed attack and seam warnings. Inspect the detailed clipping, pair and decay data even when the map passes. Check output files again after every change.
 
+### Check a short cancellation over longer windows
+
+Run `uv run --locked scripts/dry_report.py group.json rules.json --phase-windows`
+to compare every mic pair over 60 and 100 ms around the center of each fade.
+The optional check reads the dry WAVs. It uses every edit in the window,
+including the return to zero delay. For 45–180, 130–350 and 5,000–15,000 Hz,
+it compares the power of the sum divided by the sum of the two channel
+powers with the same ratio for the weighted source arms.
+
+`phase_windows.warnings` lists drops of at least 3 dB with a clip-local
+frame and zero-based channel pair. A warning, incomplete window or absence
+of any measurable pairs on an edited take requests review. `weak` counts
+comparisons excluded for low power (−100 dBFS or lower on either side)
+or a near-null reference sum. A single loud mic can dominate the ratio.
+Listen for changes in mono and check the actual stereo mix. This screen
+cannot certify phase or decide whether to invert a mic.
+
 ## Try another seam
 
 With editing authorized, use `uv run --locked scripts/refine_edges.py group.json fills.json NEW_DIR` on a closed sample map with complete source handles. Repeat the checks on the new group. Revert or reposition any edit that catches an attack or creates a new warning. Preserve inseparable simultaneous hits together. For newly opened space see [gap handling](gaps.md).

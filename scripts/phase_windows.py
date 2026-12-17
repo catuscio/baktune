@@ -1,0 +1,134 @@
+"""Compare summed mic pairs with both source arms over each surrounding phrase."""
+
+from contextlib import ExitStack
+from pathlib import Path
+
+import numpy as np
+from scipy.signal import butter, sosfiltfilt
+
+from studio import audio_io
+
+BANDS = ((45, 180), (130, 350), (5000, 15000))
+WINDOWS = (60, 100)
+FLOOR = 1e-10
+
+
+def ratios(covariance, pairs):
+    """Power of a pair's sum divided by the sum of its separate powers."""
+    power = np.diag(covariance)
+    a, b = pairs
+    total = power[a] + power[b]
+    summed = np.maximum(total + 2 * covariance[pairs], 0)
+    return summed / np.maximum(total, 1e-20), total
+
+
+def source_arms(edits, frames):
+    """Map output frames through *all* neighboring cuts, in clip coordinates."""
+    j, delay, length = edits.T
+    k = np.searchsorted(j, frames, side="right") - 1
+    position = np.clip((frames - j[k]) / (length[k] - 1), 0, 1)
+    weight = (0.5 - 0.5 * np.cos(np.pi * position))[:, None]
+    left = frames - delay[np.maximum(k - 1, 0)]
+    right = frames - delay[k]
+    # Unused handles need not exist outside the blend.
+    left[position == 1] = right[position == 1]
+    right[position == 0] = left[position == 0]
+    return left, right, weight
+
+
+def measure(rate, edits, read, frames, mics):
+    """Yield unrounded dB changes in upper-triangle order. Read only local audio."""
+    if rate < 32000 or mics < 2:
+        raise ValueError("Expected at least two microphones at 32 kHz or higher")
+    pairs = np.triu_indices(mics, 1)
+    filters = {
+        lo: butter(3, (lo, hi), fs=rate, btype="bandpass", output="sos")
+        for lo, hi in BANDS
+    }
+    # The first interval has zero delay. Unchanged head and tail are valid.
+    table = np.array([[0, 0, 2], *(e[:3] for e in edits)], dtype=np.int64)
+    pad = round(rate / 4)
+    radius = round(rate * max(WINDOWS) / 2000)
+    for frame, _, size, *_ in edits:
+        middle = frame + size // 2
+        lo, hi = middle - radius, middle + radius
+        if lo < 0 or hi > frames:
+            yield frame, None
+            continue
+        a, b, weight = source_arms(table, np.arange(lo, hi))
+        # Use at least the same filter context as the dry seam check, allowing
+        # larger displacements without wrapping indices around the clip.
+        guard = round(rate * 0.075)
+        start = max(0, min(middle - pad, int(min(a.min(), b.min())) - guard))
+        end = min(frames, max(middle + pad, int(max(a.max(), b.max())) + 1 + guard))
+        if min(a.min(), b.min()) < start or max(a.max(), b.max()) >= end:
+            yield frame, None
+            continue
+        original, edited = read(start, end)
+        result = []
+        for band, sos in filters.items():
+            src = sosfiltfilt(sos, original, axis=0)
+            out = sosfiltfilt(sos, edited, axis=0)[lo - start : hi - start]
+            for ms in WINDOWS:
+                half = round(rate * ms / 2000)
+                s = slice(radius - half, radius + half)
+                left, right, f = src[a[s] - start], src[b[s] - start], weight[s]
+                gram = left.T @ (left * (1 - f)) + right.T @ (right * f)
+                before, level = ratios(gram / len(f), pairs)
+                after, actual = ratios(out[s].T @ out[s] / len(f), pairs)
+                delta = 10 * np.log10(
+                    np.maximum(after, 1e-20) / np.maximum(before, 1e-20)
+                )
+                valid = (level > FLOOR) & (actual > FLOOR) & (before > 1e-10)
+                result.append((band, ms, delta, level, valid))
+        yield frame, result
+
+
+def summarize(measurements, mics):
+    """Retain locations of losses. Silence and incomplete windows are not passes."""
+    pairs = np.triu_indices(mics, 1)
+    report = {"measured": 0, "weak": 0, "incomplete": [], "warnings": []}
+    limits = dict(BANDS)
+    for frame, rows in measurements:
+        if rows is None:
+            report["incomplete"].append(frame)
+            continue
+        for band, ms, delta, level, valid in rows:
+            report["measured"] += int(valid.sum())
+            report["weak"] += int((~valid).sum())
+            for i in np.flatnonzero(valid & (delta <= -3)):
+                report["warnings"].append(
+                    {
+                        "frame": frame,
+                        "pair": [int(arr[i]) for arr in pairs],
+                        "band_hz": [band, limits[band]],
+                        "window_ms": ms,
+                        "change_db": round(float(delta[i]), 3),
+                        "source_dbfs": round(float(10 * np.log10(level[i])), 2),
+                    }
+                )
+    return report
+
+
+def inspect_group(path, spec):
+    """Run after check_group and the mono PCM24 format checks in dry_report."""
+    with ExitStack() as stack:
+        tracks = [
+            [stack.enter_context(audio_io.reader(Path(path).parent / p)) for p in pair]
+            for pair in spec["pairs"]
+        ]
+
+        def read(start, end):
+            def channel(reader, offset):
+                reader.seek(start + offset)
+                return reader.read(end - start)
+
+            return [
+                np.column_stack([channel(t[i], offset) for t in tracks])
+                for i, offset in enumerate((spec["start"], 0))
+            ]
+
+        results = measure(
+            spec["rate"], spec["edits"], read, spec["frames"], len(tracks)
+        )
+        return summarize(results, len(tracks))

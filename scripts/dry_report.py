@@ -1,5 +1,6 @@
 """Re-read dry groups. Report evidence and warnings separately from approval."""
 
+import argparse
 import hashlib
 import json
 import sys
@@ -20,7 +21,7 @@ def fingerprint(path):
     return h.hexdigest()
 
 
-def report(path, rules):
+def report(path, rules, *, phase_windows=False):
     spec = json.loads(Path(path).read_text())
     v = check(path)
     out = {
@@ -68,10 +69,32 @@ def report(path, rules):
         edges=a,
         performance=f,
     )
+    if phase_windows:
+        from phase_windows import inspect_group
+
+        pairs = inspect_group(path, spec)
+        out["phase_windows"] = pairs
+        if (
+            pairs["warnings"]
+            or pairs["incomplete"]
+            or (spec["edits"] and not pairs["measured"])
+        ):
+            out["status"] = "review"
     return out
 
 
 if __name__ == "__main__":
-    result = report(sys.argv[1], json.loads(Path(sys.argv[2]).read_text()))
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("group", type=Path)
+    cli.add_argument("rules", type=Path)
+    cli.add_argument(
+        "--phase-windows",
+        action="store_true",
+        help="Check mic-pair summation over 60 and 100 ms with neighboring edits.",
+    )
+    args = cli.parse_args()
+    result = report(
+        args.group, json.loads(args.rules.read_text()), phase_windows=args.phase_windows
+    )
     print(json.dumps(result, ensure_ascii=False, default=str))
     sys.exit(int(result["status"] != "map_verified"))
