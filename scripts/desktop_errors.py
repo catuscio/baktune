@@ -24,7 +24,7 @@ _EN = {
     "동시에 녹음한 드럼 마이크 2~32개를 선택해 주세요.": "Select 2–32 drum microphones recorded together.",
     "기준 악기를 다시 선택하세요.": "Select the reference instrument again.",
     "원본 WAV를 확인하세요.": "Check the source WAV.",
-    "분석할 킥이나 스네어 마이크의 역할을 확인하세요.": "Assign a kick or snare microphone before analysis.",
+    "분석할 마이크를 선택하세요.": "Choose a microphone for analysis.",
     "원본을 다시 연결하고 분석하세요.": "Relink the source recordings before analysis.",
     "이미 존재하는 버전입니다.": "This version already exists.",
     "다시 연결할 트랙을 선택하세요.": "Choose a track to relink.",

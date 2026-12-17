@@ -9,6 +9,7 @@ import unicodedata
 from pathlib import Path
 
 import projects
+from core.tracks import MICS
 from delivery import mono_info, safe_names, sha
 from legacy_pcm import compare
 from timing_map import SongGrid
@@ -198,11 +199,7 @@ def study(
         roles = {t["id"]: "skip" for t in scan["tracks"]}
         for t in sources:
             role = t["role"]
-            roles[t["id"]] = (
-                role
-                if role in {"kick", "snare", "bottom", "hat", "tom", "oh"}
-                else "other"
-            )
+            roles[t["id"]] = role if role in MICS else "other"
         dest.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
             project = str(Path(tmp) / dest.name)

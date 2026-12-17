@@ -20,6 +20,7 @@ from importlib.metadata import version as installed_version
 from pathlib import Path
 from uuid import uuid4
 
+from core.tracks import BACKING, MICS, REFERENCES, ROLES, suggest_role
 from platform_io import acquire, lock_file
 from timing_map import song_grid
 
@@ -27,32 +28,6 @@ APP = Path.home() / "Library/Application Support/BakTune"
 DEFAULT_CACHE = Path.home() / "Library/Caches/BakTune"
 LIMIT = 5_000_000_000
 TTL = 30 * 86400
-ROLES = {
-    "kick",
-    "snare",
-    "bottom",
-    "hat",
-    "oh",
-    "tom",
-    "bass",
-    "rhythm",
-    "lead",
-    "vocal",
-    "other",
-    "skip",
-}
-RULES = {
-    "bottom": r"bottom|btm|snb|스네어하단|바텀",
-    "kick": r"kick|bd|킥|bassdrum",
-    "snare": r"snare|sd|sn|snt|스네어",
-    "hat": r"hh|hihat|hat|하이햇",
-    "tom": r"tom|toms|floor|탐|플로어",
-    "oh": r"oh|overheads?|ohl|ohr|오버헤드",
-    "bass": r"bass|베이스",
-    "lead": r"lead|solo|리드|리드기타",
-    "rhythm": r"rhythm|rhythms|리듬|리듬기타",
-    "vocal": r"vox|vocals?|보컬|코러스",
-}
 _LOCAL = threading.local()
 
 
@@ -192,18 +167,6 @@ def _sha(path, job=None):
         return h.hexdigest()
 
 
-def _role(name):
-    tokens = re.split("[^a-z가-힣]+", unicodedata.normalize("NFC", name).lower())
-    return next(
-        (
-            role
-            for role, pattern in RULES.items()
-            if any(re.fullmatch(pattern, t) for t in tokens)
-        ),
-        "other",
-    )
-
-
 def scan(folder):
     from studio import audio_io
 
@@ -232,7 +195,7 @@ def scan(folder):
                 "id": hashlib.sha256(rel.encode()).hexdigest()[:16],
                 "name": rel,
                 "path": str(path),
-                "role": _role(path.stem),
+                "role": suggest_role(path.stem),
                 "bytes": path.stat().st_size,
             }
             try:
@@ -416,7 +379,11 @@ def _create(req):
         or not set(mics) <= by_id.keys()
     ):
         raise ValueError("같은 연주를 녹음한 드럼 마이크 2~32개를 직접 선택하세요.")
-    if reference is not None and reference not in by_id:
+    if reference is not None and (
+        reference not in by_id
+        or reference in mics
+        or by_id[reference]["role"] not in BACKING
+    ):
         raise ValueError("기준 악기를 다시 선택하세요.")
     anchor = by_id[mics[0]]
     grid = song_grid(req, anchor["rate"], anchor["frames"])
@@ -427,9 +394,7 @@ def _create(req):
         if inode in physical:
             raise ValueError(f"{t['name']} 파일을 중복 선택했습니다.")
         physical.add(inode)
-        if t["id"] in mics and (
-            not t["eligible"] or t["role"] in ("lead", "rhythm", "bass", "vocal")
-        ):
+        if t["id"] in mics and (not t["eligible"] or t["role"] in BACKING):
             raise ValueError(
                 f"{t['name']}은 드럼 마이크별 모노 24비트 PCM WAV로 다시 내보내거나 묶음에서 빼세요."
             )
@@ -519,29 +484,25 @@ def _analysis_tracks(state):
     reference_role = next(
         (t["role"] for t in state["tracks"] if t["id"] == state["reference"]), None
     )
-    for t in sorted(state["tracks"], key=lambda item: item["id"] != state["reference"]):
+    by_id = {track["id"]: track for track in state["tracks"]}
+    selected = set(state["microphones"])
+    for key in dict.fromkeys([*state["microphones"], *by_id]):
+        t = by_id[key]
         role = t["role"]
-        # A louder double must never replace a musician's chosen reference.
-        if (
-            role == reference_role
-            and role in ("lead", "rhythm", "bass")
-            and t["id"] != state["reference"]
-        ):
+        # Membership is explicit, even when the file has no useful name.
+        if key in selected:
+            role = role if role in MICS else "drum"
+        elif role not in REFERENCES:
             continue
-        if role not in ROLES - {"vocal", "other", "skip"}:
+        elif role == reference_role and t["id"] != state["reference"]:
+            # A louder double must never replace a chosen reference.
             continue
-        if t["id"] not in state["microphones"] and role not in (
-            "lead",
-            "rhythm",
-            "bass",
-        ):
-            continue
-        if role in {"kick", "snare", "bottom", "bass"} and role in groups:
+        elif role in ("backing", "vocal") and t["id"] != state["reference"]:
             continue
         groups.setdefault(role, []).append(t["path"])
         signatures.setdefault(role, []).append(t["sha256"])
-    if not ("kick" in groups or "snare" in groups):
-        raise ValueError("분석할 킥이나 스네어 마이크의 역할을 확인하세요.")
+    if not MICS.intersection(groups):
+        raise ValueError("분석할 마이크를 선택하세요.")
     return groups, signatures
 
 
@@ -585,6 +546,9 @@ def _run_engine(spec, folder, job):
                 "rhythm": row["vs_rhythm_ms"],
                 "lead": row["vs_lead_ms"],
                 "bass": row["vs_bass_ms"],
+                **{
+                    role: row[f"vs_{role}_ms"] for role in REFERENCES[3:] if role in row
+                },
             }
 
     with (report / "hits.csv").open(encoding="utf-8-sig", newline="") as csvfile:
@@ -605,6 +569,14 @@ def cached_analysis(path, job=None):
     if not state["ready"]:
         raise ValueError("원본을 다시 연결하고 분석하세요.")
     groups, signatures = _analysis_tracks(state)
+    # Relinks and content-identical projects can share the measurement cache.
+    # Resolve source names against the open project on every read.
+    labels = {track["path"]: track["name"] for track in state["tracks"]}
+    sources = {
+        f"{role}{index}": labels[path]
+        for role, paths in groups.items()
+        for index, path in enumerate(paths, 1)
+    }
     inputs = {"bpm": state["bpm"], "downbeat_sec": 0, "beats": 4}
     if "tempoChanges" in state:
         inputs.update(
@@ -617,6 +589,7 @@ def cached_analysis(path, job=None):
             1,
             _sha(engine),
             _sha(engine.with_name("timing_map.py")),
+            _sha(engine.parent / "core/tracks.py"),
             _sha(engine.parent.parent / "assets/player/audio_io.py"),
             installed_version("numpy"),
             installed_version("scipy"),
@@ -635,7 +608,7 @@ def cached_analysis(path, job=None):
                 obj = _read(target)
                 if obj["key"] == key and obj["digest"] == _digest(obj["result"]):
                     os.utime(target, None)
-                    return {**obj["result"], "cached": True}
+                    return {**obj["result"], "sources": sources, "cached": True}
             except (ValueError, KeyError, OSError, TypeError):
                 pass
         _check_space(root, 2_000_000)
@@ -651,7 +624,7 @@ def cached_analysis(path, job=None):
         cancel_point(job)
         _write(target, {"key": key, "digest": _digest(result), "result": result})
     _storage(None, prune=True)
-    return {**result, "cached": False}
+    return {**result, "sources": sources, "cached": False}
 
 
 def _storage(path, *, clean=False, prune=False):

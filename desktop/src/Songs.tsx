@@ -1,5 +1,6 @@
 import { language, locale as uiLocale, choiceLabel } from "./locale";
 import { ListenButton } from "./ListenButton";
+import { referenceRoles } from "./sessionTypes";
 import {
   useEffect,
   useEffectEvent,
@@ -79,11 +80,15 @@ const roles: Record<string, string> = {
   hat: "하이햇",
   tom: "탐",
   oh: "오버헤드",
+  room: "룸",
+  drum: "그 외 드럼 마이크",
+  guitar: "기타",
+  backing: "그 외 반주",
   bass: "베이스",
   rhythm: "리듬 기타",
   lead: "리드 기타",
   vocal: "보컬",
-  other: "기타 트랙",
+  other: "미지정",
   skip: "제외",
 };
 const defaults = { first: 1, last: 2, bar: 1, beat: 4, ms: -20 };
@@ -869,19 +874,19 @@ export function Songs({
                     {!analysis.candidates.length && (
                       <p>
                         {t(
-                          "감지된 타격이 없어요. 킥과 스네어 역할을 확인하세요.",
-                          "No hits detected. Check the kick and snare roles.",
+                          "감지된 타격이 없어요. 선택한 트랙과 역할을 확인하세요.",
+                          "No hits detected. Check the selected tracks and roles.",
                         )}
                       </p>
                     )}
                     {analysis.candidates.map((c: Obj, i: number) => {
                       const role = c.source.replace(/\d+$/, "");
-                      const delta =
+                      const matched =
                         selected &&
+                        referenceRoles.includes(selected.role) &&
                         c[selected.role] !== "" &&
-                        c[selected.role] != null
-                          ? Number(c[selected.role])
-                          : c.ms;
+                        c[selected.role] != null;
+                      const delta = matched ? Number(c[selected.role]) : c.ms;
                       return (
                         <div className="hit-row" key={i}>
                           <b>
@@ -891,7 +896,7 @@ export function Songs({
                             )}{" "}
                             {c.sub === "1" ? "" : c.sub}
                           </b>
-                          <span>
+                          <span title={analysis.sources?.[c.source]}>
                             {t(roles[role] ?? role, role)}{" "}
                             {c.source.replace(role, "")}
                           </span>
@@ -908,7 +913,15 @@ export function Songs({
                             {c.ms} ms
                           </strong>
                           <div className="hit-meta">
-                            {["rhythm", "lead", "bass"].map(
+                            {selected && !matched && (
+                              <small>
+                                {t(
+                                  "기준음 없음 · 눈금 사용",
+                                  "No reference hit · using grid",
+                                )}
+                              </small>
+                            )}
+                            {referenceRoles.map(
                               (r) =>
                                 c[r] !== "" &&
                                 c[r] != null && (
@@ -929,14 +942,6 @@ export function Songs({
                             t("비교안에 담기", "Use in comparison"),
                             () => {
                               setChart("");
-                              const role = project.tracks.find(
-                                (x: Track) => x.id === project.reference,
-                              )?.role;
-                              const matched =
-                                ["rhythm", "lead", "bass"].includes(role) &&
-                                c[role] !== "" &&
-                                c[role] != null;
-                              const delta = matched ? Number(c[role]) : c.ms;
                               setRows([
                                 {
                                   first: c.bar,
@@ -953,9 +958,7 @@ export function Songs({
                                 },
                               ]);
                               note(
-                                (!matched
-                                  ? t("눈금", "Grid")
-                                  : t(roles[role], role)) +
+                                (!matched ? t("눈금", "Grid") : selected.name) +
                                   " · " +
                                   delta +
                                   " ms",

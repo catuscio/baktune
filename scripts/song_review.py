@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import projects
+from core.tracks import BACKING
 from delivery import build, sha
 from final_player import final_player
 from group_edits import integer as _int
@@ -97,10 +98,7 @@ def _config(state, req):
         )
     parts = []
     for key, track in tracks.items():
-        if key not in mics and (
-            track["role"] in ("rhythm", "lead", "bass", "vocal")
-            or key == state["reference"]
-        ):
+        if key not in mics and (track["role"] in BACKING or key == state["reference"]):
             parts.append(
                 {
                     "file": track["path"],

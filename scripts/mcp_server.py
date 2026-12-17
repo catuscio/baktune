@@ -167,7 +167,7 @@ def bridge(root: Path, output: Path):
         tempo_changes: list[str] | None = None,
         downbeat_frame: int = 0,
     ) -> dict[str, Any]:
-        """Analyze confirmed kick, snare, bottom, tom, oh, hat, bass, rhythm and lead WAV roles. No edits."""
+        """Screen confirmed role lists, including repeated mics. Kit: kick, snare, bottom, tom, oh, hat, room, drum (unspecified). References: bass, rhythm, lead, guitar, vocal, backing. Tags follow list order. No edits."""
         names = [name for group in tracks.values() for name in group]
         index.check(names)
         stamps = inputs(names)
@@ -225,7 +225,7 @@ def bridge(root: Path, output: Path):
             or (tempo_changes is None and (last - first + 1) * 240 / bpm > 20)
         ):
             raise ValueError("Check mics, edits and 20 second limit")
-        index.check(microphones)
+        index.check([*microphones, *(backing or {}).values()])
         sources = [
             {"name": f"Mic{i:02}.wav", "file": wav(name)}
             for i, name in enumerate(microphones, 1)

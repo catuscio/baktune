@@ -1,3 +1,12 @@
+export const referenceRoles = [
+  "rhythm",
+  "lead",
+  "bass",
+  "guitar",
+  "backing",
+  "vocal",
+];
+
 export type Track = {
   name: string;
   id: string;

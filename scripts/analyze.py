@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from scipy import fft, signal
 
+from core.tracks import BACKING, MICS, REFERENCES
 from studio import audio_io
 from timing_map import song_grid
 
@@ -150,31 +151,16 @@ def analyze(config, out, *, cache=None):
     files = set()
     stamps = {}
     for role, paths in c["tracks"].items():
-        check(
-            role
-            in [
-                "kick",
-                "snare",
-                "bottom",
-                "tom",
-                "hat",
-                "oh",
-                "rhythm",
-                "lead",
-                "bass",
-            ],
-            role,
-        )
+        check(role in MICS or role in BACKING, "Unknown role " + role)
         check(isinstance(paths, list) and paths, "Expected nonempty file list")
-        if role in ("kick", "snare", "bottom", "bass"):
-            check(len(paths) == 1, "Pick one reference per " + role)
         roles[role] = []
         for name in paths:
             p = (config.parent / name).resolve(strict=True)
             stamps[p] = revision(p)
             info = audio_io.info(p)
-            check(p not in files, "Duplicate input " + name)
-            files.add(p)
+            identity = stamps[p][:2]
+            check(identity not in files, "Duplicate input " + name)
+            files.add(identity)
             check(
                 info.channels in (1, 2)
                 and info.samplerate >= 22050
@@ -183,10 +169,9 @@ def analyze(config, out, *, cache=None):
             )
             meta[p] = info
             roles[role].append(p)
-    check("kick" in roles or "snare" in roles, "Need kick or snare")
-    drums = [
-        p for r, v in roles.items() if r not in ("rhythm", "lead", "bass") for p in v
-    ]
+    drums = [p for role, paths in roles.items() if role in MICS for p in paths]
+    check(drums, "Choose at least one microphone from the performance")
+    references = [r for r in REFERENCES if r in REFERENCES[:3] or r in roles]
     check(
         len({(meta[p].samplerate, meta[p].frames) for p in drums}) == 1,
         "Drum sample rates or lengths differ. Check alignment and export common boundaries.",
@@ -221,9 +206,16 @@ def analyze(config, out, *, cache=None):
         for i, p in enumerate(paths, 1):
             tag = role + str(i)
             names[tag] = str(p)
-            if role == "bottom" or (role == "oh" and "hat" in roles):
+            # Auxiliary mics contribute polarity evidence without creating
+            # extra drum strokes. A lone ambient capture can still be screened.
+            if (
+                (role == "bottom" and "snare" in roles)
+                or (role == "oh" and "hat" in roles)
+                or (role == "room" and MICS.intersection(roles) - {"room"})
+            ):
                 continue
-            found = cache(p, role, stamps[p]) if cache else events(p, role)
+            band = "snare" if role == "bottom" else role
+            found = cache(p, band, stamps[p]) if cache else events(p, band)
             if not found:
                 warnings.append(tag + " no clear attacks")
             for t, v in found:
@@ -232,7 +224,7 @@ def analyze(config, out, *, cache=None):
                 ):
                     continue
                 j, position, step = nearest(t)
-                if role in ("rhythm", "lead", "bass"):
+                if role in BACKING:
                     if abs(t - position) <= min(0.085, 0.45 * step):
                         refs.setdefault((role, j), []).append((v, t, tag))
                 else:
@@ -271,7 +263,7 @@ def analyze(config, out, *, cache=None):
             flags.append("multiple_hits")
         if r == "oh":
             flags.append("cymbal_only")
-        for role in ["rhythm", "lead", "bass"]:
+        for role in references:
             options = refs.get((role, j), [])
             if not options:
                 values.extend(["", ""])
@@ -283,7 +275,7 @@ def analyze(config, out, *, cache=None):
             diff = round(1000 * (t - u), 1)
             diffs.append(diff)
             values.extend([ref, diff])
-        a, b, z = diffs
+        a, b, z = diffs[:3]
         if a is not None and b is not None:
             if abs(a - b) > 25:
                 flags.append("guitars_split")
@@ -305,8 +297,9 @@ def analyze(config, out, *, cache=None):
                 ["1", "e", "&", "a"][k % 4],
                 tag,
                 off,
-                *values,
+                *values[:6],
                 ",".join(flags),
+                *values[6:],
             ]
         )
     with (out / "hits.csv").open("x", encoding="utf-8-sig", newline="") as f:
@@ -326,22 +319,35 @@ def analyze(config, out, *, cache=None):
                 "bass",
                 "vs_bass_ms",
                 "flags",
+                *(
+                    field
+                    for role in references[3:]
+                    for field in (role, f"vs_{role}_ms")
+                ),
             ]
         )
         w.writerows(rows)
-    pairs = []
+    pairs = {}
+    strong_times = {}
+    for t, role, tag, v in hits:
+        if role in ("kick", "snare") and v >= 0.75:
+            strong_times.setdefault(tag, set()).add(t)
     for role, band in [("snare", [130, 350]), ("kick", [45, 115])]:
-        if role not in roles:
-            continue
-        main = roles[role][0]
-        times = [t for t, r, _, v in hits if r == role and v >= 0.75]
-        for other in (["bottom"] if role == "snare" else []) + ["oh"]:
-            for i, p in enumerate(roles.get(other, []), 1):
-                for row in phase_rows(
-                    main, p, times, band, sr, role + "1", other + str(i)
-                ):
-                    if row not in pairs:
-                        pairs.append(row)
+        for index, main in enumerate(roles.get(role, []), 1):
+            tag = f"{role}{index}"
+            times = strong_times.get(tag, set())
+            targets = [role, "oh", "room"]
+            if role == "snare":
+                targets.insert(1, "bottom")
+            for other in targets:
+                for i, p in enumerate(roles.get(other, []), 1):
+                    if other == role and i <= index:
+                        continue
+                    peer = f"{other}{i}"
+                    # Use both close mics' evidence irrespective of file order.
+                    probes = times | strong_times.get(peer, set())
+                    for row in phase_rows(main, p, sorted(probes), band, sr, tag, peer):
+                        pairs.setdefault((row[0], row[1], *band, *row[3:]), row)
     check(
         all(revision(p) == stamp for p, stamp in stamps.items()),
         "Source changed while screening. Refresh tracks.",
@@ -363,7 +369,7 @@ def analyze(config, out, *, cache=None):
             "median_inverted_minus_original_dB",
             "inversion_louder_count",
         ],
-        "polarity": pairs,
+        "polarity": list(pairs.values()),
         "warnings": warnings,
     }
     (out / "summary.json").write_text(

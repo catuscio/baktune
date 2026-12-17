@@ -8,7 +8,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import "./forms.css";
 
 type Obj = Record<string, any>;
-import type { Track, Section } from "./sessionTypes";
+import { referenceRoles, type Track, type Section } from "./sessionTypes";
 type Common = {
   t: (ko: string, en: string) => string;
   btn: (
@@ -41,9 +41,8 @@ type ImportProps = Common & {
   roles: Record<string, string>;
   create: () => unknown;
 };
-const isReference = (role: string) => ["lead", "rhythm", "bass"].includes(role);
-const isMic = (role: string) =>
-  !isReference(role) && role !== "skip" && role !== "vocal";
+const isReference = (role: string) => referenceRoles.includes(role);
+const isMic = (role: string) => !isReference(role) && role !== "skip";
 const english: Record<string, string> = {
   kick: "Kick",
   snare: "Snare",
@@ -51,11 +50,15 @@ const english: Record<string, string> = {
   hat: "Hi-hat",
   tom: "Tom",
   oh: "Overhead",
+  room: "Room",
+  drum: "Other drum mic",
+  guitar: "Guitar",
+  backing: "Other backing",
   bass: "Bass",
   rhythm: "Rhythm guitar",
   lead: "Lead guitar",
   vocal: "Vocals",
-  other: "Other",
+  other: "Unassigned",
   skip: "Exclude",
 };
 

@@ -255,7 +255,9 @@ projects.record_version(sys.argv[1],1,{"id":"a","kind":"drums"})"""
                     "reference": p.scan(self.folder)["tracks"][2]["id"],
                 }
             )
-            self.assertTrue(p.cached_analysis(new)["cached"])
+            refreshed = p.cached_analysis(new)
+            self.assertTrue(refreshed["cached"])
+            self.assertEqual(refreshed["sources"]["rhythm1"], "03 rhythm guitar.wav")
             self.assertEqual(run.call_count, 1)
             unrelated = p._cache() / ("0" * 64 + ".json")
             unrelated.write_text("not a cache")
