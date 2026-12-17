@@ -20,7 +20,16 @@ from importlib.metadata import version as installed_version
 from pathlib import Path
 from uuid import uuid4
 
-from core.tracks import BACKING, MICS, REFERENCES, ROLES, suggest_role
+from core.tracks import (
+    MICS,
+    REFERENCES,
+    ROLES,
+    TARGETS,
+    accompaniment,
+    performance,
+    playing_style,
+    suggest_role,
+)
 from platform_io import acquire, lock_file
 from timing_map import song_grid
 from track_index import song_folder, wav_files
@@ -336,6 +345,8 @@ def record_version(path, revision, plan):
 
 
 def _create(req):
+    instrument = performance(req)
+    style = playing_style(req)
     dest = Path(req["project"]).absolute()
     if dest.exists() or dest.is_symlink() or dest.suffix != ".baktune":
         raise ValueError("사용하지 않은 .baktune 이름을 지정하세요.")
@@ -365,11 +376,14 @@ def _create(req):
         or len(set(mics)) != len(mics)
         or not set(mics) <= by_id.keys()
     ):
-        raise ValueError("같은 연주를 녹음한 드럼 트랙을 하나 이상 선택하세요.")
+        raise ValueError("작업할 연주를 한 트랙 이상 선택하세요.")
+    # Older callers explicitly passed only a drum group, without this flag.
+    if "instrument" in req and len(mics) > 1 and req.get("confirmed") is not True:
+        raise ValueError("한 번의 연주를 동시에 녹음한 트랙끼리만 묶어 주세요.")
     if reference is not None and (
         reference not in by_id
         or reference in mics
-        or by_id[reference]["role"] not in BACKING
+        or by_id[reference]["role"] not in accompaniment(instrument)
     ):
         raise ValueError("기준 악기를 다시 선택하세요.")
     anchor = by_id[mics[0]]
@@ -381,7 +395,9 @@ def _create(req):
         if inode in physical:
             raise ValueError(f"{t['name']} 파일을 중복 선택했습니다.")
         physical.add(inode)
-        if t["id"] in mics and (not t["eligible"] or t["role"] in BACKING):
+        if t["id"] in mics and t["role"] not in TARGETS[instrument]:
+            raise ValueError("작업할 악기와 선택한 트랙의 역할을 확인하세요.")
+        if t["id"] in mics and not t["eligible"]:
             raise ValueError(
                 f"{t['name']}은 모노 또는 스테레오 24비트 PCM WAV로 다시 내보내거나 묶음에서 빼세요."
             )
@@ -426,6 +442,8 @@ def _create(req):
                     "schema": 1,
                     "id": uuid4().hex,
                     "name": dest.stem,
+                    "instrument": instrument,
+                    **({"style": style} if style else {}),
                     "bpm": bpm,
                     **(grid.fields if grid else {}),
                     "beats": 4,
@@ -466,12 +484,23 @@ def _relink(req):
 
 
 def _analysis_tracks(state):
+    instrument = performance(state)
     groups = {}
     signatures = {}
+    by_id = {track["id"]: track for track in state["tracks"]}
+    if instrument != "drums":
+        # The first recording supplies note times. Simultaneous captures
+        # are for phase checks. Doubles are only compared by explicit choice.
+        keys = {instrument: state["microphones"]}
+        if state["reference"]:
+            keys["reference"] = [state["reference"]]
+        for role, ids in keys.items():
+            groups[role] = [by_id[key]["path"] for key in ids]
+            signatures[role] = [by_id[key]["sha256"] for key in ids]
+        return groups, signatures
     reference_role = next(
         (t["role"] for t in state["tracks"] if t["id"] == state["reference"]), None
     )
-    by_id = {track["id"]: track for track in state["tracks"]}
     selected = set(state["microphones"])
     for key in dict.fromkeys([*state["microphones"], *by_id]):
         t = by_id[key]
@@ -497,11 +526,13 @@ def _run_engine(spec, folder, job):
     cfg = folder / "input.json"
     _write(cfg, spec)
     report = folder / "report"
+    pitched = performance(spec) != "drums"
+    engine = "performance_analysis.py" if pitched else "analyze.py"
     with subprocess.Popen(
         [
             sys.executable,
             "-EsB",
-            str(Path(__file__).with_name("analyze.py")),
+            str(Path(__file__).with_name(engine)),
             str(cfg),
             str(report),
         ],
@@ -523,20 +554,27 @@ def _run_engine(spec, folder, job):
 
     def hits(csvfile):
         for row in csv.DictReader(csvfile):
-            yield {
+            event = {
                 "bar": int(row["bar"]),
                 "beat": int(row["beat"]),
                 "sub": row["sub"],
                 "source": row["source"],
+                "sample": round(float(row["seconds"]) * report_data["sample_rate"]),
                 "ms": float(row["vs_grid_ms"]),
                 "flags": row["flags"],
-                "rhythm": row["vs_rhythm_ms"],
-                "lead": row["vs_lead_ms"],
-                "bass": row["vs_bass_ms"],
-                **{
-                    role: row[f"vs_{role}_ms"] for role in REFERENCES[3:] if role in row
-                },
             }
+            if pitched:
+                event["sample"] = int(row["sample"])
+                for field in ("reference_ms", "hold_ms", "gap_ms", "attack_db_rel"):
+                    value = row["vs_reference_ms" if field == "reference_ms" else field]
+                    event[field] = float(value) if value else None
+            else:
+                event.update(
+                    (role, row[f"vs_{role}_ms"])
+                    for role in REFERENCES
+                    if f"vs_{role}_ms" in row
+                )
+            yield event
 
     with (report / "hits.csv").open(encoding="utf-8-sig", newline="") as csvfile:
         candidates = heapq.nlargest(64, hits(csvfile), key=lambda x: abs(x["ms"]))
@@ -564,17 +602,30 @@ def cached_analysis(path, job=None):
         for role, paths in groups.items()
         for index, path in enumerate(paths, 1)
     }
-    inputs = {"bpm": state["bpm"], "downbeat_sec": 0, "beats": 4}
+    inputs = {
+        "bpm": state["bpm"],
+        "downbeat_sec": 0,
+        "beats": 4,
+        "instrument": performance(state),
+    }
+    if style := playing_style(state):
+        inputs["style"] = style
     if "tempoChanges" in state:
         inputs.update(
             tempoChanges=state["tempoChanges"], downbeatFrame=state["downbeatFrame"]
         )
     root = _cache()
     engine = Path(__file__).with_name("analyze.py")
+    dependencies = (
+        [engine.with_name("performance_analysis.py"), engine.parent / "core/events.py"]
+        if style
+        else []
+    )
     key = _digest(
         [
-            1,
+            2,
             _sha(engine),
+            *(_sha(p) for p in dependencies),
             _sha(engine.with_name("timing_map.py")),
             _sha(engine.parent / "core/tracks.py"),
             _sha(engine.parent.parent / "assets/player/audio_io.py"),
