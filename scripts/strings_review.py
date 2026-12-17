@@ -8,6 +8,7 @@ import numpy as np
 
 from core.audio import working_divisor
 from core.events import contour, detect, landmarks
+from core.join_review import reuses_audio
 from core.phrase import phrase
 from core.splice import edit
 from studio import audio_io, write_section
@@ -41,7 +42,8 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
     used = set()
 
     def read(p):
-        key = Path(p).resolve()
+        stat = Path(p).stat()
+        key = stat.st_dev, stat.st_ino
         if key in used:
             raise ValueError("Duplicate performance path")
         used.add(key)
@@ -144,7 +146,7 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
     # the shared edit, restoring the original level before hashing or playback.
     divisor = working_divisor(x)
     working = x / divisor if divisor != 1 else x
-    alternatives = {}
+    alternatives: dict[str, dict[str, object]] = {}
     plans = s.get("variants") or [{"ms": s["ms"]}]
     if len(plans) > 25:
         raise ValueError("Maximum 25 alternatives")
@@ -167,6 +169,11 @@ def section(s, bpm, instrument, ko, dest, number, analyze, *, fingerprint=None):
         cuts = [[j / rate, span / rate, d * 1000 / rate, c] for j, d, span, c in edits]
         alternatives[key] = {"cuts": cuts, "review": any(a["review"] for a in audits)}
         report["variants"][key] = {"edits": edits, "audit": audits}
+        # Whole-phrase handles are already required to be quiet. Inspect each
+        # local edit map for repeated source spans across all linked channels.
+        if "transitions" in plan and reuses_audio(working, edits):
+            alternatives[key].update(review=True, warnings=["reused"])
+            report["variants"][key]["warnings"] = ["reused"]
         if fingerprint:
             hashes[key] = fingerprint(y)
         versions.append((key, label, listen(y)))

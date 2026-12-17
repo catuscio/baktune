@@ -46,7 +46,7 @@ def _inputs(manifest, *, expected_hash=None):
             raise ValueError("Use one common source origin")
         origin = current
         group = [s["target"], *s.get("linked", [])]
-        if not 1 <= len(group) <= 8 or (paths and paths != group):
+        if paths and paths != group:
             raise ValueError("Keep the same performance and channel order")
         paths = group
         seen = set()
@@ -163,20 +163,19 @@ def _choices(spec, studio, fresh, state):
         ):
             raise ValueError(f"Approval hash mismatch in section {i}")
         start = report["start"]
+        variant = report["variants"][code] if code != "A" else {}
         if code != "A":
-            variant = report["variants"][code]
             edits.extend([[start + j, *args] for j, *args in variant["edits"]])
         choices.append(
             {
                 "start": start,
                 "end": start + report["frames"],
                 "version": code,
+                **(
+                    {"warnings": variant["warnings"]} if variant.get("warnings") else {}
+                ),
                 "reviewJoins": [
-                    j
-                    for j, a in enumerate(
-                        report["variants"].get(code, {}).get("audit", []), 1
-                    )
-                    if a["review"]
+                    j for j, a in enumerate(variant.get("audit", []), 1) if a["review"]
                 ],
                 "sha256": digest,
                 "drySha256": saved["drySha256"],

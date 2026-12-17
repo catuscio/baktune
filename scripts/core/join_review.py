@@ -52,12 +52,12 @@ def risks(x, z, hits, edits, rate, bpm):
         if np.any((np.minimum(u, v) > 1e-7) & (blended < 0.25 * np.minimum(u, v))):
             reasons.add("tail")
         old = new
-    if may_reuse and "repeat" not in reasons and _reuses_audio(x, edits):
+    if may_reuse and "repeat" not in reasons and reuses_audio(x, edits):
         reasons.add("reused")
     return sorted(reasons)
 
 
-def _reuses_audio(x, edits):
+def reuses_audio(x, edits):
     """Find changing source material copied twice outside all fades."""
     # Match render's half-open, unmixed spans. A nearby fade may cut off
     # either copy, so a delay jump alone is insufficient evidence.

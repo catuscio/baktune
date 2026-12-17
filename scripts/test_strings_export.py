@@ -200,6 +200,7 @@ class IsolatedTests(unittest.TestCase):
         self.export()
         choice = json.loads((self.dest / "receipt.json").read_text())["choices"][0]
         self.assertTrue(choice["reviewJoins"])
+        self.assertEqual(choice["warnings"], ["reused"])
 
     def test_reject_unsafe(self):
         self.spec["same_performance"] = False
@@ -265,6 +266,33 @@ class IsolatedTests(unittest.TestCase):
         for path in root.iterdir():
             self.assertEqual(path.read_bytes(), (self.dest / path.name).read_bytes())
         self.assertNotEqual(result["folder"], execute(req)["folder"])
+
+    def test_large_performance_keeps_reference_out_of_both_exports(self):
+        from desktop_worker import execute
+
+        source, rate = audio_io.read(self.targets[0], always_2d=True)
+        backup = Path(self.targets[2]).read_bytes()
+        links = [self.targets[1]]
+        for i in range(12):
+            p = self.dest.parent / str(i) / "보컬 (take).wav"
+            p.parent.mkdir()
+            value = np.roll(source, i + 1, axis=0) * (i + 1) / 16
+            audio_io.write(p, value if i % 2 else value[:, 0], rate, subtype="PCM_24")
+            links.append(str(p))
+        for section in self.spec["sections"]:
+            section["linked"] = links
+        result = execute(self.desktop())
+        self.assertEqual(result["count"], 14)
+        self.export()
+        for i, track in enumerate([self.targets[0], *links], 1):
+            name = f"guitar-{i:02}.wav"
+            p = Path(result["folder"]) / name
+            self.assertEqual(p.read_bytes(), (self.dest / name).read_bytes())
+            original, _ = audio_io.read(track, always_2d=True)
+            edited, _ = audio_io.read(p, always_2d=True)
+            np.testing.assert_array_equal(edited[8160:16190], original[8000:16030])
+            np.testing.assert_array_equal(edited[32000:], original[32000:])
+        self.assertEqual(Path(self.targets[2]).read_bytes(), backup)
 
     def test_desktop_requires_current_confirmation(self):
         from desktop_worker import execute

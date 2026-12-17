@@ -154,6 +154,46 @@ class Tests(unittest.TestCase):
             self.assertNotIn(str(root), (dest / "01/data.js").read_text())
             with self.assertRaises(FileExistsError):
                 review(spec, dest, "bass")
-            section["linked"] = [root / "0.wav"]
+            alias = root / "other name.wav"
+            alias.hardlink_to(root / "0.wav")
+            section["linked"] = [alias]
             with self.assertRaises(ValueError):
                 review(spec, root / "bad", "bass")
+
+    def test_moving_sustained_audio_twice_warns_only_on_that_option(self):
+        from review_plan import decode
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "21.wav"
+            audio_io.write(target, self.x[:, :2], self.rate, subtype="PCM_24")
+            for instrument in ("guitar", "bass"):
+                section = {
+                    "first": 1,
+                    "last": 1,
+                    "title": "Test",
+                    "target": target,
+                    "marker_samples": [10000],
+                    "variants": [
+                        {
+                            "label": str(ms),
+                            "transitions": [[100, 370, ms], [1100, 1500, 0]],
+                        }
+                        for ms in [1, 70]
+                    ],
+                }
+                spec = {
+                    "song": "Test",
+                    "storage": "trial",
+                    "bpm": 120,
+                    "sections": [section],
+                }
+                dest = root / instrument
+                review(spec, dest, instrument)
+                meta, _, _ = decode(dest / "01/data.js", "C")
+                options = meta["alternatives"]
+                self.assertNotIn("warnings", options["B"])
+                self.assertTrue(options["C"]["review"])
+                self.assertEqual(options["C"]["warnings"], ["reused"])
+                result = json.loads((dest / "analysis.json").read_text())[0]
+                self.assertEqual(result["variants"]["C"]["warnings"], ["reused"])

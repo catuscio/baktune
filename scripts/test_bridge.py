@@ -34,6 +34,68 @@ async def connect(root: Path):
 
 
 class SessionTest(unittest.IsolatedAsyncioTestCase):
+    async def test_independent_performances_and_repeated_roles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "input"
+            root.mkdir()
+            rate = 24000
+            x = np.zeros(rate * 2)
+            x[6000:9000] = 0.2 * np.sin(np.arange(3000) * 0.23)
+            names = []
+            for i in range(39):
+                name = f"任意-{i}.wav"
+                data = np.column_stack([x, -x]) if i in (0, 3) else np.roll(x, i)
+                audio_io.write(root / name, data, rate, subtype="PCM_24")
+                names.append(name)
+            async with connect(root) as session:
+                args = {
+                    "target": names[0],
+                    "linked": names[1:14],
+                    "backing": {f"take-{i}": name for i, name in enumerate(names[14:])},
+                    "reference": "take-0",
+                    "first": 1,
+                    "last": 1,
+                    "bpm": 120,
+                    "compact": True,
+                }
+                for instrument in ("guitar", "bass"):
+                    answer = await session.call_tool(
+                        "strings", {**args, "instrument": instrument}
+                    )
+                    self.assertFalse(answer.isError, str(answer.content)[:240])
+                    assert answer.structuredContent is not None
+                    self.assertGreater(answer.structuredContent["total"], 0)
+                screen = await session.call_tool(
+                    "screen_drums",
+                    {
+                        "bpm": 120,
+                        "tracks": {
+                            "kick": names[1:3],
+                            "room": names[3:5],
+                            "vocal": names[5:6],
+                        },
+                    },
+                )
+                self.assertFalse(screen.isError)
+                assert screen.structuredContent is not None
+                pairs = {tuple(r[:2]) for r in screen.structuredContent["polarity"]}
+                self.assertTrue(
+                    {("kick1", "kick2"), ("kick2", "room1.R"), ("kick1", "room2")}
+                    <= pairs
+                )
+                invalid = await session.call_tool(
+                    "review_drums",
+                    {
+                        "bpm": 120,
+                        "microphones": [names[0]],
+                        "backing": {"same": names[0]},
+                        "first": 1,
+                        "last": 1,
+                        "edits": [[600, 10, 100, "half"], [24000, 0, 100, "half"]],
+                    },
+                )
+                self.assertTrue(invalid.isError)
+
     async def test_inventory_pagination(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "input"

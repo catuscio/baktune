@@ -14,7 +14,7 @@ class Sessions(unittest.TestCase):
         self.addCleanup(fixture.doCleanups)
         self.root = fixture.manifest.parent
         self.enterContext(patch.object(projects, "APP", self.root))
-        self.req = {
+        self.req: dict = {
             "target": fixture.targets[0],
             "linked": [fixture.targets[1]],
             "confirmed": True,
@@ -81,3 +81,22 @@ class Sessions(unittest.TestCase):
         self.assertFalse((self.root / "Strings.baktune").exists())
         with self.assertRaises(ValueError):
             execute({**self.req, "action": "take_analyze", "confirmed": False})
+
+    def test_many_captures_require_confirmation_for_either_instrument(self):
+        captures = []
+        for i in range(13):
+            p = self.root / f"simultaneous {i}.wav"
+            p.write_bytes(Path(self.req["linked"][0]).read_bytes())
+            captures.append(str(p))
+        for instrument in ("guitar", "bass"):
+            req = {
+                **self.req,
+                "instrument": instrument,
+                "linked": captures,
+                "action": "take_analyze",
+            }
+            with self.assertRaises(ValueError):
+                execute({**req, "confirmed": False})
+            self.assertTrue(execute(req)["notes"])
+            with self.assertRaises(ValueError):
+                execute({**req, "linked": [*captures, self.req["reference"]]})

@@ -63,7 +63,7 @@ def desktop_strings(req):
     for i, row in enumerate(rows, 1):
         _path(studio / f"{i:02}" / "data.js")
         group = [row["target"], *row.get("linked", [])]
-        if not 1 <= len(group) <= 8 or (tracks and group != tracks):
+        if tracks and tracks != group:
             raise ValueError(
                 "Keep one performance and channel order for every section."
             )

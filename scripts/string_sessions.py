@@ -35,7 +35,7 @@ def _settings(req):
     target = _path(req["target"], suffix=".wav")
     links = [str(_path(p, suffix=".wav")) for p in req.get("linked", [])]
     _require(
-        len(links) < 8 and (not links or req.get("confirmed") is True),
+        not links or req.get("confirmed") is True,
         "Confirm linked takes",
     )
     backing = {}

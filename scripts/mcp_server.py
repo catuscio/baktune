@@ -302,8 +302,8 @@ def bridge(root: Path, output: Path):
         locale: str | None = None,
         compact: bool = False,
     ) -> dict[str, Any]:
-        """Analyze one aligned 4/4 window up to 20s, sample zero at bar 1. backing maps labels to WAVs, reference is one label. Markers are window-relative samples. Omit variants to measure. Use compact for a page with relative attack dB, hold, pitch motion in semitones and signed timing deltas. To preview, supply variants such as [{"ms":-12}] for quiet ends or [{"label":"Local","transitions":[[100,300,12],[800,1100,0]]}] in milliseconds. A stays original."""
-        if len(variants or []) > 5 or len(linked or []) > 12 or len(backing or {}) > 24:
+        """Analyze one aligned 4/4 window up to 20s, sample zero at bar 1. Link only simultaneous captures of one take. Independent doubles belong in backing (label to WAV), reference is one label. Markers are window-relative samples. Omit variants to measure. Use compact for a page with relative attack dB, hold, pitch motion in semitones and signed timing deltas. To preview, supply variants such as [{"ms":-12}] for quiet ends or [{"label":"Local","transitions":[[100,300,12],[800,1100,0]]}] in milliseconds. A stays original."""
+        if len(variants or []) > 5:
             raise ValueError("Split this comparison into smaller sessions")
         current = languages(locale)
         names = [target, *(linked or []), *(backing or {}).values()]
