@@ -95,11 +95,21 @@ class PairTests(unittest.TestCase):
             rules = {"bpm": 120, "lanes": {}}
             default = report(path, rules)
             self.assertNotIn("phase_windows", default)
+            self.assertNotIn("decay_context", default)
             self.assertEqual(default["status"], "map_verified")
             extended = report(path, rules, phase_windows=True)
             self.assertEqual(extended["status"], "review")
             self.assertEqual(extended["pcm"], default["pcm"])
+            pcm = np.column_stack([audio_io.read(p / name)[0] for _, name in pairs])
             self.assertEqual(
                 extended["phase_windows"],
-                inspect(x, np.rint(z * 2**23) / 2**23, edits, rate),
+                inspect(x, pcm, edits, rate),
+            )
+            combined = report(path, rules, phase_windows=True, decay_context=True)
+            decay = combined.pop("decay_context")
+            self.assertEqual(combined, extended)
+            self.assertTrue(decay["warnings"])
+            self.assertEqual(decay["worst"]["tom"]["mic"], 0)
+            self.assertEqual(
+                report(path, rules, decay_context=True)["status"], "review"
             )

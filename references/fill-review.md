@@ -40,6 +40,28 @@ or a near-null reference sum. A single loud mic can dominate the ratio.
 Listen for changes in mono and check the actual stereo mix. This screen
 cannot certify phase or decide whether to invert a mic.
 
+### Check decays near a moved hit
+
+Add `--decay-context` to `dry_report.py`, alone or with `--phase-windows`.
+For each tom (45–180 Hz) and overhead (5–15 kHz), the check maps source
+power through the neighboring edits before averaging it over 12 and 60 ms.
+This avoids counting a nearby hit on the unused side of a fade.
+The original `tom_windows` values remain available.
+
+`decay_context.warnings` lists drops of 3 dB or more against an active
+reference above −65 dBFS. Listen at `(frame + offset_samples) / rate`
+seconds into the clip. Short warnings include the lowest 24 and 60 ms
+changes near the same join. Those minima can occur at different times.
+`overlap_db` compares the power of the combined fade contributions with
+the sum of their individual powers on the same microphone. Negative values
+indicate partial cancellation. `similarity` is their normalized dot product.
+Both are null if either contribution has negligible energy.
+
+`weak` counts windows without an active reference. Warnings, incomplete
+context, or no measurements on an edited take request review. A brief dip
+does not establish an audible cut. Both checks leave the audio and
+approval state untouched.
+
 ## Try another seam
 
 With editing authorized, use `uv run --locked scripts/refine_edges.py group.json fills.json NEW_DIR` on a closed sample map with complete source handles. Repeat the checks on the new group. Revert or reposition any edit that catches an attack or creates a new warning. Preserve inseparable simultaneous hits together. For newly opened space see [gap handling](gaps.md).

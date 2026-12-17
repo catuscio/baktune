@@ -21,7 +21,7 @@ def fingerprint(path):
     return h.hexdigest()
 
 
-def report(path, rules, *, phase_windows=False):
+def report(path, rules, *, phase_windows=False, decay_context=False):
     spec = json.loads(Path(path).read_text())
     v = check(path)
     out = {
@@ -69,17 +69,24 @@ def report(path, rules, *, phase_windows=False):
         edges=a,
         performance=f,
     )
+
+    def add_screen(name, data):
+        out[name] = data
+        if (
+            data["warnings"]
+            or data["incomplete"]
+            or (spec["edits"] and not data["measured"])
+        ):
+            out["status"] = "review"
+
     if phase_windows:
         from phase_windows import inspect_group
 
-        pairs = inspect_group(path, spec)
-        out["phase_windows"] = pairs
-        if (
-            pairs["warnings"]
-            or pairs["incomplete"]
-            or (spec["edits"] and not pairs["measured"])
-        ):
-            out["status"] = "review"
+        add_screen("phase_windows", inspect_group(path, spec))
+    if decay_context:
+        from decay_context import inspect_tails
+
+        add_screen("decay_context", inspect_tails(path, spec))
     return out
 
 
@@ -92,9 +99,17 @@ if __name__ == "__main__":
         action="store_true",
         help="Check mic-pair summation over 60 and 100 ms with neighboring edits.",
     )
+    cli.add_argument(
+        "--decay-context",
+        action="store_true",
+        help="Check tom and overhead energy after mapping nearby hits over 12 and 60 ms.",
+    )
     args = cli.parse_args()
     result = report(
-        args.group, json.loads(args.rules.read_text()), phase_windows=args.phase_windows
+        args.group,
+        json.loads(args.rules.read_text()),
+        phase_windows=args.phase_windows,
+        decay_context=args.decay_context,
     )
     print(json.dumps(result, ensure_ascii=False, default=str))
     sys.exit(int(result["status"] != "map_verified"))

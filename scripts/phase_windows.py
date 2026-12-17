@@ -1,6 +1,6 @@
 """Compare summed mic pairs with both source arms over each surrounding phrase."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +20,11 @@ def ratios(covariance, pairs):
     total = power[a] + power[b]
     summed = np.maximum(total + 2 * covariance[pairs], 0)
     return summed / np.maximum(total, 1e-20), total
+
+
+def source_table(edits):
+    # The first interval has zero delay. Unchanged head and tail are valid.
+    return np.array([[0, 0, 2], *(e[:3] for e in edits)], dtype=np.int64)
 
 
 def source_arms(edits, frames):
@@ -45,8 +50,7 @@ def measure(rate, edits, read, frames, mics):
         lo: butter(3, (lo, hi), fs=rate, btype="bandpass", output="sos")
         for lo, hi in BANDS
     }
-    # The first interval has zero delay. Unchanged head and tail are valid.
-    table = np.array([[0, 0, 2], *(e[:3] for e in edits)], dtype=np.int64)
+    table = source_table(edits)
     pad = round(rate / 4)
     radius = round(rate * max(WINDOWS) / 2000)
     for frame, _, size, *_ in edits:
@@ -110,7 +114,8 @@ def summarize(measurements, mics):
     return report
 
 
-def inspect_group(path, spec):
+@contextmanager
+def group_reader(path, spec):
     """Run after check_group and the mono PCM24 format checks in dry_report."""
     with ExitStack() as stack:
         tracks = [
@@ -128,7 +133,11 @@ def inspect_group(path, spec):
                 for i, offset in enumerate((spec["start"], 0))
             ]
 
-        results = measure(
-            spec["rate"], spec["edits"], read, spec["frames"], len(tracks)
-        )
-        return summarize(results, len(tracks))
+        yield read
+
+
+def inspect_group(path, spec):
+    mics = len(spec["pairs"])
+    with group_reader(path, spec) as read:
+        results = measure(spec["rate"], spec["edits"], read, spec["frames"], mics)
+        return summarize(results, mics)
