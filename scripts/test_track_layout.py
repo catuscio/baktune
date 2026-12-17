@@ -7,17 +7,58 @@ import json
 import tempfile
 import unicodedata
 import unittest
+from itertools import permutations, product
 from pathlib import Path
 
 import numpy as np
 
 from analyze import analyze
-from core.tracks import BACKING, suggest_role
+from core.tracks import BACKING, channel_groups, monitor_matrix, suggest_role
 from projects import _analysis_tracks, scan
 from studio import audio_io
 
 
 class TrackLayout(unittest.TestCase):
+    def test_layout_model_bounds(self):
+        cases = 0
+        for roles, widths, order, mask in product(
+            product(("kick", "other"), repeat=3),
+            product((1, 2), repeat=3),
+            permutations(range(3)),
+            range(1, 8),
+        ):
+            tracks = [
+                {
+                    "id": str(i),
+                    "role": roles[i],
+                    "channels": widths[i],
+                    "path": str(i),
+                    "sha256": str(i),
+                }
+                for i in range(3)
+            ]
+            chosen = [i for i in order if mask & (1 << i)]
+            state = {
+                "tracks": tracks,
+                "microphones": [str(i) for i in chosen],
+                "reference": None,
+            }
+            sources, _ = _analysis_tracks(state)
+            groups = channel_groups(tracks[i] for i in chosen)
+            layout = monitor_matrix([widths[i] for i in chosen])
+            actual = {}
+            for role, ids in sources.items():
+                cols = iter(groups[role])
+                for key in ids:
+                    for side in range(widths[int(key)]):
+                        actual[next(cols)] = (int(key), side)
+                self.assertIsNone(next(cols, None))
+            expected = [(i, k) for i in chosen for k in range(widths[i])]
+            self.assertEqual(actual, dict(enumerate(expected)))
+            self.assertEqual(len(layout), len(expected))
+            cases += 1
+        self.assertEqual(cases, 2688)
+
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.rate = 44100

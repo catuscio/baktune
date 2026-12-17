@@ -124,3 +124,14 @@ The model starts after the fades have been excluded. The
 [Python tests](../scripts/test_join_review.py) derive the spans from actual
 edit maps and independently count adjacent source IDs. Neither check can
 determine whether the repetition is audible.
+
+## Recording layout
+
+[Layout.tla](Layout.tla) expands three recording IDs in any order, each mono
+or stereo, with repeated or unknown roles and any nonempty selection. An
+independent count of preceding selected channels determines the expected
+column for every side. All 2,688 cases also run against the Python
+[track mapping](../scripts/test_track_layout.py). Including unchecked
+recordings, merging by role or dropping a stereo side must yield a
+counterexample. This checks the chosen mapping. Only the musician can tell
+which microphones captured the same performance.
