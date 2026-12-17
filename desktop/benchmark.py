@@ -216,8 +216,9 @@ def project_run(root, tracks, edits):
 
 
 def run(root, args):
-    make_demo(root / "seed")
-    inputs = sorted((root / "seed/raw").glob("*.wav"))
+    # Keep generator inputs outside the visible recording set.
+    make_demo(root / ".seed")
+    inputs = sorted((root / ".seed/raw").glob("*.wav"))
     tracks = {}
     sources = []
     for i, role in enumerate(
@@ -305,15 +306,15 @@ if __name__ == "__main__":
     if not 1 <= args.edits <= 200:
         parser.error("Choose 1 to 200 edits")
     with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
         if args.projects:
             import os
 
-            os.environ["HOME"] = tmp
+            # The picker rejects the whole home directory, including a temporary one.
+            os.environ["HOME"] = str(root)
+            root = root / "Song"
+            root.mkdir()
         if args.agent:
-            print(
-                json.dumps(
-                    asyncio.run(agent_run(Path(tmp).resolve(), args.encoding)), indent=2
-                )
-            )
+            print(json.dumps(asyncio.run(agent_run(root, args.encoding)), indent=2))
         else:
-            run(Path(tmp).resolve(), args)
+            run(root, args)
