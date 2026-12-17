@@ -9,15 +9,21 @@ import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
 from check_group import check
-from core.tracks import drum_groups
-from delivery import pcm24_info
+from core.tracks import drum_groups, performance
+from delivery import recording_info
+from phase_windows import STRING_BANDS
 from studio import audio_io
 from tail_windows import windows
 
 
-def runs(x):
-    # Full-scale contact is not proof of audible distortion.
-    flags = (x >= 1 - 2**-23) | (x <= -1)
+def _positive_limit(subtype):
+    # Float recordings can hold values between the PCM24 maximum and 0 dBFS,
+    # and even above it. Full-scale contact is not proof of distortion.
+    return 1.0 if subtype == "FLOAT" else 1 - 2**-23
+
+
+def runs(x, subtype="PCM_24"):
+    flags = (x >= _positive_limit(subtype)) | (x <= -1)
     bounds = np.flatnonzero(np.diff(flags.astype("int8"), prepend=0, append=0))
     return [[int(i), int(j - i)] for i, j in bounds.reshape(-1, 2)]
 
@@ -33,7 +39,7 @@ def clipping_runs(path, start, frames):
             if len(block) != size:
                 raise ValueError("Short read during clipping check")
             for side, channel in enumerate(found):
-                for index, count in runs(block[:, side]):
+                for index, count in runs(block[:, side], stream.subtype):
                     pos = offset + index
                     if channel and sum(channel[-1]) == pos:
                         channel[-1][1] += count
@@ -83,6 +89,14 @@ def _audit_verified(
 ):
     r = s["rate"]
     g = drum_groups(s.get("groups", {}), channels)
+    instrument = performance(s)
+    bands = {
+        "low": ("tom", 45, 180),
+        "body": ("close", 130, 350),
+        "high": ("oh", 5000, 15000),
+    }
+    if instrument in STRING_BANDS:
+        bands[instrument] = (instrument, *STRING_BANDS[instrument])
     pairs = s["pairs"]
     N = s["frames"]
     pre = s["start"]
@@ -90,9 +104,11 @@ def _audit_verified(
         raise ValueError("Expected at least 22.05 kHz")
     pa = [(path.parent / u, path.parent / v) for u, v in pairs]
     clipping = []
+    limits = []
     for a, b in pa:
-        pcm24_info(a)
-        pcm24_info(b)
+        recording_info(a)
+        meta = recording_info(b)
+        limits.extend([_positive_limit(meta.subtype)] * meta.channels)
         orig = clipping_runs(a, pre, N)
         post = clipping_runs(b, 0, N)
         for before, after in zip(orig, post, strict=True):
@@ -158,11 +174,7 @@ def _audit_verified(
                 L,
             )
         f = (0.5 - 0.5 * np.cos(np.linspace(0, np.pi, L)))[:, None]
-        for name, lower, upper in [
-            ("low", 45, 180),
-            ("body", 130, 350),
-            ("high", 5000, 15000),
-        ]:
+        for name, (role, lower, upper) in bands.items():
             if upper >= r / 2:
                 continue
             band = filterband(raw, r, lower, upper)
@@ -170,7 +182,7 @@ def _audit_verified(
             w = filterband(z, r, lower, upper)[H]
 
             energy = np.mean((1 - f) * u * u + f * v * v, axis=0)
-            idx = g.get({"low": "tom", "body": "close", "high": "oh"}[name])
+            idx = g.get(role)
             if idx:
                 drops[name] = round(
                     float(db(power(w)[idx].sum()) - db(energy[idx].sum())), 3
@@ -211,7 +223,7 @@ def _audit_verified(
                 "repeat_ms": round(max(0, overlap) * 1000 / r, 3),
                 "repeat_corr": repeat,
                 "repeat_dbfs": repdb,
-                "fade_fullscale": int((abs(z[H]) >= 1 - 2**-23).sum()),
+                "fade_fullscale": int((abs(z[H]) >= limits).sum()),
             }
         )
         prev = d

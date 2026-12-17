@@ -7,11 +7,24 @@ from scipy.signal import butter, sosfiltfilt
 from check_group import channel_sources
 from core.audio import envelope
 from core.tracks import checked_groups
-from phase_windows import check_band, group_reader, source_arms, source_table
+from phase_windows import (
+    STRING_BANDS,
+    check_band,
+    group_reader,
+    source_arms,
+    source_table,
+)
 
-BANDS = {"tom": (45, 180), "oh": (5000, 15000), "room": (45, 15000)}
+BANDS = {"tom": (45, 180), "oh": (5000, 15000), "room": (45, 15000), **STRING_BANDS}
 WINDOWS = (12, 60)
 ACTIVE = 10 ** (-65 / 10)
+
+
+def default_bands(rate):
+    """Keep unclassified drum channels broadband without assigning mic roles."""
+    bands = {k: v for k, v in BANDS.items() if v[1] < rate / 2}
+    bands["drum"] = (45, min(15000, rate * 0.45))
+    return bands
 
 
 def _minima(expected, heard, width, region):
@@ -59,7 +72,7 @@ def measure_tails(rate, edits, read, frames, groups, *, bands=None):
     if rate < 22050:
         raise ValueError("Expected at least 22.05 kHz")
     if bands is None:
-        bands = {k: v for k, v in BANDS.items() if v[1] < rate / 2}
+        bands = default_bands(rate)
     filters = {
         role: butter(3, check_band(band, rate), fs=rate, output="sos", btype="bandpass")
         for role, band in bands.items()
@@ -173,7 +186,7 @@ def inspect_tails(path, spec, *, probes=None):
     rate = spec["rate"]
     if probes is None:
         groups = checked_groups(spec.get("groups", {}), count)
-        bands = {k: v for k, v in BANDS.items() if k in groups and v[1] < rate / 2}
+        bands = {k: v for k, v in default_bands(rate).items() if k in groups}
         if not bands:
             return {**summarize_tails([]), "skipped": "no_applicable_band"}
     else:

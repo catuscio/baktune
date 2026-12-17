@@ -7,11 +7,23 @@ import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
 from check_group import channel_sources
+from core.tracks import performance
 from studio import audio_io
 
 BANDS = ((45, 180), (130, 350), (5000, 15000))
+# Match the focused DI/amp measurements while retaining the common bands.
+STRING_BANDS = {"guitar": (50, 3000), "bass": (30, 180)}
 WINDOWS = (60, 100)
 FLOOR = 1e-10
+
+
+def default_bands(rate, instrument="drums"):
+    ranges = tuple(band for band in BANDS if band[1] < rate / 2)
+    if instrument == "drums":
+        return ranges
+    if instrument not in STRING_BANDS:
+        raise ValueError("Unknown performance instrument")
+    return (*ranges, STRING_BANDS[instrument])
 
 
 def ratios(covariance, pairs):
@@ -53,16 +65,16 @@ def check_band(band, rate):
     return tuple(band)
 
 
-def measure(rate, edits, read, frames, mics, *, bands=None):
+def measure(rate, edits, read, frames, mics, *, bands=None, instrument="drums"):
     """Yield unrounded dB changes in upper-triangle order. Read only local audio."""
     if rate < 22050 or mics < 2:
         raise ValueError("Expected at least two channels at 22.05 kHz or higher")
     pairs = np.triu_indices(mics, 1)
-    ranges = [band for band in BANDS if band[1] < rate / 2] if bands is None else bands
+    ranges = default_bands(rate, instrument) if bands is None else bands
     filters = {}
     for band in ranges:
         bounds = check_band(band, rate)
-        key = bounds[0] if bands is None else bounds
+        key = bounds[0] if bands is None and bounds in BANDS else bounds
         filters[key] = butter(3, bounds, fs=rate, btype="bandpass", output="sos")
     if not filters:
         raise ValueError("Choose at least one frequency band")
@@ -160,11 +172,21 @@ def inspect_group(path, spec, *, bands=None):
     mics = len(channel_sources(path, spec))
     if mics < 2:
         return {**summarize([], mics), "skipped": "single_channel"}
+    instrument = performance(spec)
     with group_reader(path, spec) as read:
         results = measure(
-            spec["rate"], spec["edits"], read, spec["frames"], mics, bands=bands
+            spec["rate"],
+            spec["edits"],
+            read,
+            spec["frames"],
+            mics,
+            bands=bands,
+            instrument=instrument,
         )
         data = summarize(results, mics)
+    if instrument in STRING_BANDS:
+        ranges = default_bands(spec["rate"], instrument) if bands is None else bands
+        data["bands_hz"] = [list(band) for band in ranges]
     if bands is None and any(hi >= spec["rate"] / 2 for _, hi in BANDS):
         data["skipped_bands_hz"] = [
             list(band) for band in BANDS if band[1] >= spec["rate"] / 2

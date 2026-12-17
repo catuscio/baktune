@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from check_group import check
-from core.tracks import drum_groups
+from core.tracks import drum_groups, performance
 from fill_audit import _audit_verified as hits
 from seam_audit import _audit_verified as edges
 
@@ -38,7 +38,9 @@ def report(path, rules, *, phase_windows=False, decay_context=False):
             p = path.parent / name
             stamps[p] = stamp(p)
     v = check(path)
+    instrument = performance(spec)
     out = {
+        **({"instrument": instrument} if "instrument" in spec else {}),
         "rate": spec["rate"],
         "frames": spec["frames"],
         "channels": v["channels"],
@@ -73,6 +75,11 @@ def report(path, rules, *, phase_windows=False, decay_context=False):
         skipped["attacks"] = "no_lanes"
     if v["channels"] == 1:
         skipped["pairs"] = "single_channel"
+    labels = ["low", "high"]
+    if instrument != "drums":
+        labels.append(instrument)
+        if instrument not in groups:
+            skipped[instrument] = "no_assigned_channels"
     if skipped:
         out["skipped"] = skipped
     out.update(
@@ -80,14 +87,13 @@ def report(path, rules, *, phase_windows=False, decay_context=False):
         attack_warnings=issues,
         seam_warnings=sorted(warnings),
         tail_summary={
-            "low_min_db": min(
-                (e["fade_db"]["low"] for e in a["seams"] if "low" in e["fade_db"]),
-                default=None,
-            ),
-            "high_min_db": min(
-                (e["fade_db"]["high"] for e in a["seams"] if "high" in e["fade_db"]),
-                default=None,
-            ),
+            **{
+                f"{label}_min_db": min(
+                    (e["fade_db"][label] for e in a["seams"] if label in e["fade_db"]),
+                    default=None,
+                )
+                for label in labels
+            },
             "tom_min_db": min(
                 (
                     w["min_db"]

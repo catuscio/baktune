@@ -21,13 +21,23 @@ from delivery import write_mic
 from dry_report import report
 from fill_audit import _audit_verified
 from refine_edges import tune
+from seam_audit import audit as audit_seams
 from seam_audit import clipping_runs
 from studio import audio_io
 from test_phase_windows import fixture
 
 
 class ChannelEvidence(unittest.TestCase):
-    def group(self, recordings, edits, rate=48000, groups=None):
+    def group(
+        self,
+        recordings,
+        edits,
+        rate=48000,
+        groups=None,
+        *,
+        floating=(),
+        instrument=None,
+    ):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         spec = {
             "rate": rate,
@@ -38,14 +48,115 @@ class ChannelEvidence(unittest.TestCase):
         }
         if groups is not None:
             spec["groups"] = groups
+        if instrument is not None:
+            spec["instrument"] = instrument
         for i, signal in enumerate(recordings):
             src, dst = f"录音 {i}.wav", f"수정-{i}.wav"
-            audio_io.write(root / src, signal, rate, subtype="PCM_24")
-            write_mic(root / src, root / dst, spec)
+            subtype = "FLOAT" if i in floating else "PCM_24"
+            audio_io.write(root / src, signal, rate, subtype=subtype)
+            write_mic(root / src, root / dst, spec, floating=i in floating)
             spec["pairs"].append([src, dst])
         path = root / "group.json"
         path.write_text(json.dumps(spec))
         return path
+
+    def test_mixed_format_groups_keep_all_channels_and_measure_each_instrument(self):
+        x, edits = fixture(48000)
+        rules = {"bpm": 120, "lanes": {"side": {"index": 1, "band": [45, 300]}}}
+        for instrument, role, hz in (
+            ("drums", "drum", [45, 15000]),
+            ("guitar", "guitar", [50, 3000]),
+            ("bass", "bass", [30, 180]),
+        ):
+            with self.subTest(instrument=instrument):
+                path = self.group(
+                    [x, x[:, 0]],
+                    edits,
+                    groups={role: [0, 1, 2]},
+                    floating=(0,),
+                    instrument=instrument,
+                )
+                data = report(path, rules, phase_windows=True, decay_context=True)
+                self.assertEqual(data["instrument"], instrument)
+                self.assertEqual(data["channels"], 3)
+                self.assertTrue(data["pcm"]["map_match"])
+                self.assertIn("side", data["performance"]["tracks"])
+                self.assertEqual(data["edges"], audit_seams(path))
+                self.assertEqual(data["decay_context"]["bands_hz"], {role: hz})
+                self.assertEqual(data["decay_context"]["measured"], 12)
+                self.assertTrue(data["phase_windows"]["warnings"])
+                self.assertEqual(data["status"], "review")
+                if instrument != "drums":
+                    self.assertIn(hz, data["phase_windows"]["bands_hz"])
+                    self.assertIsNotNone(data["tail_summary"][role + "_min_db"])
+                    self.assertIn(role, data["edges"]["seams"][0]["relative_pair_db"])
+                json.dumps(data, allow_nan=False)
+
+    def test_focused_bands_find_cancellation_missed_by_a_body_only_probe(self):
+        t = np.arange(48000) / 48000
+        for role, hz, band in (("guitar", 1000, [50, 3000]), ("bass", 40, [30, 180])):
+            with self.subTest(role=role):
+                # A half-cycle shift cancels the shared fundamental at the middle
+                # of the fade, leaving the opposite-polarity second harmonics.
+                common = 0.3 * np.sin(2 * np.pi * hz * t)
+                side = 0.2 * np.sin(4 * np.pi * hz * t)
+                edits = [
+                    [12000, 24000 // hz, 5760, "linear_sum"],
+                    [30000, 0, 5760, "linear_sum"],
+                ]
+                path = self.group(
+                    [common + side, common - side],
+                    edits,
+                    groups={role: [0, 1]},
+                    floating=(1,),
+                    instrument=role,
+                )
+                result = report(path, {}, phase_windows=True, decay_context=True)
+                warnings = result["phase_windows"]["warnings"]
+                self.assertTrue(any(w["band_hz"] == band for w in warnings))
+                self.assertLess(result["decay_context"]["worst"][role]["change_db"], -3)
+                self.assertEqual(result["status"], "review")
+                custom = report(path, {"phase_bands": [[130, 350]]}, phase_windows=True)
+                self.assertEqual(custom["phase_windows"]["bands_hz"], [[130, 350]])
+                self.assertEqual(custom["phase_windows"]["warnings"], [])
+
+    def test_mono_float_uses_confirmed_role_and_respects_explicit_probes(self):
+        x, edits = fixture(22050)
+        path = self.group(
+            [x[:, 0]], edits, 22050, {"bass": [0]}, floating=(0,), instrument="bass"
+        )
+        data = report(path, {}, phase_windows=True, decay_context=True)
+        self.assertEqual(data["phase_windows"]["skipped"], "single_channel")
+        self.assertEqual(data["phase_windows"]["measured"], 0)
+        self.assertEqual(data["decay_context"]["bands_hz"], {"bass": [30, 180]})
+        rules = {"decay_bands": {"body": {"channels": [0], "band": [50, 400]}}}
+        custom = report(path, rules, decay_context=True)
+        self.assertEqual(custom["decay_context"]["bands_hz"], {"body": [50, 400]})
+
+    def test_rail_thresholds_are_per_channel_and_pcm_mismatch_blocks_audit(self):
+        near = np.nextafter(np.float32(1), np.float32(0))
+        x = np.zeros((48000, 2))
+        x[12000:12010, 0] = near
+        x[12002:12004, 1] = [1, -1.2]
+        y = np.zeros(48000)
+        y[12004] = 1 - 2**-23
+        edits = [[12000, 0, 240, "linear_sum"]]
+        path = self.group([x, y], edits, floating=(0,))
+        data = report(path, {})
+        self.assertEqual(data["edges"]["seams"][0]["fade_fullscale"], 3)
+        self.assertEqual(
+            [row["after"] for row in data["edges"]["clipping"]],
+            [[], [[12002, 2]], [[12004, 1]]],
+        )
+        self.assertEqual(data["seam_warnings"], [12000])
+        x[0, 0] = -0.0
+        dst = path.parent / json.loads(path.read_text())["pairs"][0][1]
+        audio_io.write(dst, x, 48000, subtype="FLOAT")
+        bad = report(path, {}, phase_windows=True, decay_context=True)
+        self.assertEqual(bad["status"], "pcm_mismatch")
+        self.assertNotIn("edges", bad)
+        with self.assertRaisesRegex(ValueError, "dry group"):
+            audit_seams(path)
 
     def test_single_mono_with_no_roles(self):
         x, edits = fixture(48000)
