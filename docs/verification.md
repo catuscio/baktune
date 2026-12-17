@@ -73,7 +73,10 @@ the reference, the linked tracks and the version to keep.
   recording, 33,385 pair, band and window combinations were measurable and
   47 were weak. None crossed the 3 dB loss threshold at 60 or 100 ms.
   Individual-channel decay still warranted **review**. There were 72 short
-  warnings at 68 joins. Of these, 12 persisted at 24 ms and none at 40 ms.
+  warnings at 68 joins. At 24 ms, eight still crossed the threshold when
+  centered on the original warning. Searching for the lowest value again
+  within each fade found 12, which we used for the sensitivity check below.
+  Neither method found any at 40, 60 or 100 ms among those 72 cases.
   Simulated sums cannot establish compatibility with the actual DAW mix.
 
 Two experimental searches revisited the same 22 unresolved move maps in
