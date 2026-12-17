@@ -20,8 +20,7 @@ _EN = {
     "사용하지 않은 .baktune 이름을 지정하세요.": "Choose an unused .baktune name.",
     "1마디 시작점이 0인 4/4 고정 템포 녹음과 BPM을 확인하세요.": "Check the BPM and first downbeat. Use a tempo map for meter changes.",
     "폴더의 파일 목록이 바뀌었어요. 다시 불러와 주세요.": "Files in this folder changed. Reload it.",
-    "같은 연주를 녹음한 드럼 마이크 2~32개를 직접 선택하세요.": "Select 2–32 drum microphones from the same performance.",
-    "동시에 녹음한 드럼 마이크 2~32개를 선택해 주세요.": "Select 2–32 drum microphones recorded together.",
+    "같은 연주를 녹음한 드럼 트랙을 하나 이상 선택하세요.": "Select one or more drum tracks recorded together.",
     "기준 악기를 다시 선택하세요.": "Select the reference instrument again.",
     "원본 WAV를 확인하세요.": "Check the source WAV.",
     "분석할 마이크를 선택하세요.": "Choose a microphone for analysis.",
@@ -138,7 +137,7 @@ _KO = {
     "Output format mismatch": "출력 파일 형식이 달라요.",
     "Unexpected change outside the review": "비교 구간 밖의 소리가 바뀌었어요.",
     "Invalid float32 render": "32비트 부동소수점 출력 검증에 실패했어요.",
-    "Expected mono PCM24 WAV": "모노 24비트 PCM WAV를 선택하세요.",
+    "Expected mono or stereo PCM24 WAV": "모노 또는 스테레오 24비트 PCM WAV를 선택하세요.",
     "Backing source changed": "반주 원본이 바뀌었어요.",
     "Source format or hash changed": "원본 형식이나 내용이 바뀌었어요.",
     "Invalid source": "원본 음원을 확인하세요.",
@@ -173,10 +172,13 @@ _EN_PATTERNS = (
         "{0} differs in format or length. Export it with the same start and end at {1} Hz.",
     ),
     (
-        r"(.+)은 드럼 마이크별 모노 24비트 PCM WAV로 다시 내보내거나 묶음에서 빼세요\.",
-        "Export {0} as a mono 24-bit PCM WAV or remove it from the drum group.",
+        r"(.+)은 모노 또는 스테레오 24비트 PCM WAV로 다시 내보내거나 묶음에서 빼세요\.",
+        "Export {0} as a mono or stereo 24-bit PCM WAV or remove it from the drum group.",
     ),
-    (r"(.+) · 모노 PCM24 WAV로 다시 내보내 주세요\.", "Export {0} as mono PCM24 WAV."),
+    (
+        r"(.+) · 모노 또는 스테레오 PCM24 WAV로 다시 내보내 주세요\.",
+        "Export {0} as mono or stereo PCM24 WAV.",
+    ),
     (
         r"(.+) · 같은 샘플레이트와 시작·끝 지점으로 다시 내보내 주세요\.",
         "Export {0} at the same rate with the same start and end.",
@@ -218,8 +220,8 @@ _KO_PATTERNS = (
         "{0}번 구간의 승인본과 음원이 달라요.",
     ),
     (
-        r"Need exactly one mono PCM24 source matching (.+)",
-        "{0}에 해당하는 모노 PCM24 원본 하나를 지정하세요.",
+        r"Need exactly one mono or stereo PCM24 source matching (.+)",
+        "{0}에 해당하는 모노 또는 스테레오 PCM24 원본 하나를 지정하세요.",
     ),
     (
         r"Bars (\d+)–(\d+) cannot fit a complete review\. No edits imported\.",

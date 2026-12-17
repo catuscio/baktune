@@ -205,7 +205,7 @@ def scan(folder):
                     channels=info.channels,
                     frames=info.frames,
                     format=info.subtype,
-                    eligible=info.channels == 1
+                    eligible=info.channels in (1, 2)
                     and info.subtype == "PCM_24"
                     and info.samplerate >= 22050
                     and info.frames > 0,
@@ -374,11 +374,11 @@ def _create(req):
     reference = req.get("reference") or None
     if (
         not isinstance(mics, list)
-        or not 2 <= len(mics) <= 32
+        or not mics
         or len(set(mics)) != len(mics)
         or not set(mics) <= by_id.keys()
     ):
-        raise ValueError("같은 연주를 녹음한 드럼 마이크 2~32개를 직접 선택하세요.")
+        raise ValueError("같은 연주를 녹음한 드럼 트랙을 하나 이상 선택하세요.")
     if reference is not None and (
         reference not in by_id
         or reference in mics
@@ -396,7 +396,7 @@ def _create(req):
         physical.add(inode)
         if t["id"] in mics and (not t["eligible"] or t["role"] in BACKING):
             raise ValueError(
-                f"{t['name']}은 드럼 마이크별 모노 24비트 PCM WAV로 다시 내보내거나 묶음에서 빼세요."
+                f"{t['name']}은 모노 또는 스테레오 24비트 PCM WAV로 다시 내보내거나 묶음에서 빼세요."
             )
         if t["channels"] not in (1, 2) or (t["rate"], t["frames"]) != (
             anchor["rate"],

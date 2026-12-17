@@ -8,7 +8,7 @@ import numpy as np
 
 from check_group import check
 from core.audio import envelope
-from delivery import codes, mono_info
+from delivery import codes, pcm24_info
 from studio import audio_io
 
 
@@ -19,11 +19,11 @@ def compare(group: Path):
 
     # check_group already requires bit-exact PCM outside the crossfades. Re-read
     # only the two source arms of each fade and apply today's PCM24 rounding.
-    changed = peak = 0
+    changed = peak = channels = 0
     for src, dst in spec["pairs"]:
         source, output = group.parent / src, group.parent / dst
-        mono_info(source)
-        mono_info(output)
+        pcm24_info(source)
+        channels += pcm24_info(output).channels
         previous = 0
         with audio_io.reader(source) as x, audio_io.reader(output) as y:
             for row in spec["edits"]:
@@ -43,7 +43,7 @@ def compare(group: Path):
     return {
         "map_match": True,
         "pcm_identical": changed == 0,
-        "channels": len(spec["pairs"]),
+        "channels": channels,
         "fades": len(spec["edits"]),
         "changed_fade_samples": changed,
         "peak_difference_lsb": peak,

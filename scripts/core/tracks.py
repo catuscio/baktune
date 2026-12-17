@@ -43,3 +43,31 @@ def suggest_role(name):
         matches.discard("bass")
         matches.add("kick")
     return matches.pop() if len(matches) == 1 else "other"
+
+
+def monitor_matrix(widths):
+    """Equal weight per recording. Stereo sides stay separate during playback."""
+    if not widths or any(width not in (1, 2) for width in widths):
+        raise ValueError("Select mono or stereo recordings")
+    gain = 1 / len(widths)
+    if 2 not in widths:
+        return [[gain] for _ in widths]
+    rows = []
+    for width in widths:
+        if width == 1:
+            rows.append([gain, gain])
+        else:
+            rows.extend(([gain, 0], [0, gain]))
+    return rows
+
+
+def channel_groups(tracks):
+    """Map chosen recordings to zero-based columns of the linked sample array."""
+    groups = {}
+    offset = 0
+    for track in tracks:
+        stop = offset + track["channels"]
+        role = track["role"] if track["role"] in MICS else "drum"
+        groups.setdefault(role, []).extend(range(offset, stop))
+        offset = stop
+    return groups

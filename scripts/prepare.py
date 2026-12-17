@@ -10,7 +10,7 @@ import numpy as np
 
 from audition import render as apply_map
 from core.join_review import attacks, risks
-from delivery import dry_hash, mono_info, safe_names, sha
+from delivery import dry_hash, pcm24_info, safe_names, sha
 from group_edits import sections as build_sections
 from platform_io import relative_path
 from studio import StudioProject, audio_io, render, write_section
@@ -39,15 +39,19 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
     paths = [(config.parent / row["file"]).resolve(strict=True) for row in all_rows]
     if len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(paths):
         raise ValueError("Duplicate input")
-    rate, frames = mono_info(paths[0])
+    anchor = pcm24_info(paths[0])
+    rate, frames = anchor.samplerate, anchor.frames
+    channels = 0
     grid = song_grid(cfg, rate, frames) if "tempoChanges" in cfg else None
     if grid:
         cfg.update(grid.fields)
         bpm = cfg["bpm"]
     for i, (path, row) in enumerate(zip(paths, all_rows, strict=True)):
-        if i < len(sources) and mono_info(path) != (rate, frames):
-            raise ValueError("Drum formats differ")
-        m = audio_io.info(path)
+        if i < len(sources):
+            m = pcm24_info(path)
+            channels += m.channels
+        else:
+            m = audio_io.info(path)
         if m.samplerate != rate or m.frames != frames or m.channels not in (1, 2):
             raise ValueError("Unaligned tracks")
         h = digest(path)
@@ -56,11 +60,11 @@ def prepare(config, dest, *, synthetic=False, source_digest=None):
         row.update(file=relative_path(path, dest.resolve()), sha256=h)
     matrix = np.asarray(cfg["matrix"], dtype=float)
     if (
-        matrix.shape not in ((len(sources), 1), (len(sources), 2))
+        matrix.shape not in ((channels, 1), (channels, 2))
         or not np.isfinite(matrix).all()
         or not np.all(matrix.any(axis=1))
     ):
-        raise ValueError("Expected one nonzero row per microphone")
+        raise ValueError("Expected one nonzero row per input channel")
     parts = cfg.get("parts", [])
     roles = {f"part{i}": p.get("role", "part") for i, p in enumerate(parts)}
     if set(roles.values()) - {"part", "click", "vocal"}:

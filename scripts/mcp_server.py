@@ -12,6 +12,7 @@ from typing import Any, Literal
 from agent_player import register_player
 from analyze import analyze, attack_cache, revision
 from band import rank
+from core.tracks import monitor_matrix
 from demo import make_demo
 from desktop_review import register
 from hit_window import hit_window
@@ -215,11 +216,11 @@ def bridge(root: Path, output: Path):
         tempo_changes: list[str] | None = None,
         downbeat_frame: int = 0,
     ) -> dict[str, Any]:
-        """Preview an aligned mono PCM24 group. Optional tempo_changes like ["1:120:4/4","3:90:7/8"] and downbeat_frame in samples. B edits are [start sample, absolute delay, fade samples, linear_sum/power/half] relative to this window. Return to zero. A stays original."""
+        """Preview one aligned performance (one or more mono/stereo PCM24 WAVs). Optional tempo_changes like ["1:120:4/4","3:90:7/8"] and downbeat_frame in samples. B edits are [start sample, absolute delay, fade samples, linear_sum/power/half] relative to this window. Return to zero. A stays original."""
         if (
             not (30 <= bpm <= 300 if tempo_changes is None else 20 <= bpm <= 400)
             or not 1 <= first <= last
-            or not 2 <= len(microphones) <= 32
+            or not microphones
             or len(set(microphones)) != len(microphones)
             or not edits
             or (tempo_changes is None and (last - first + 1) * 240 / bpm > 20)
@@ -256,7 +257,9 @@ def bridge(root: Path, output: Path):
             "project": job.name,
             "locale": current["locale"],
             "sources": sources,
-            "matrix": [[1 / len(sources)] for _ in sources],
+            "matrix": monitor_matrix(
+                [audio_io.info(Path(s["file"])).channels for s in sources]
+            ),
             "parts": [{"file": wav(v), "label": k} for k, v in (backing or {}).items()],
             "sections": {
                 "1": {

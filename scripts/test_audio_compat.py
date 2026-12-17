@@ -9,7 +9,10 @@ import unittest
 import wave
 from pathlib import Path
 
+import numpy as np
+
 from delivery import build
+from legacy_pcm import compare
 from prepare import prepare
 from projects import dispatch, scan
 from song_review import _config
@@ -67,10 +70,12 @@ class AudioCompatibility(unittest.TestCase):
 
     def test_desktop_map_to_dry_pcm(self):
         for rate, bpm, count, ms, version in [
+            (48000, 120, 1, -15, "B"),
             (44100, 72, 2, -13, "B"),
             (48000, 177, 8, 19, "C"),
             (96000, 123.5, 4, -17, "C"),
             (22050, 300, 32, 11, "B"),
+            (22050, 240, 37, -9, "B"),
         ]:
             with self.subTest(rate=rate, bpm=bpm, microphones=count):
                 root = self.folder()
@@ -128,6 +133,71 @@ class AudioCompatibility(unittest.TestCase):
                             f"PCM mismatch on microphone {mic}",
                         )
 
+    def test_stereo_and_mixed_files_preserve_channel_order(self):
+        rate = 48000
+        frames = rate * 4
+
+        def samples(start, width, shift=0):
+            planes = [
+                pulse_pair(frames, rate // 2, rate * 5 // 2, c, shift)
+                for c in range(start, start + width)
+            ]
+            return np.stack(
+                [np.frombuffer(p, dtype="u1").reshape(-1, 3) for p in planes], axis=1
+            ).tobytes()
+
+        for names, widths, groups in (
+            (["01 oh.wav"], [2], {"oh": [0, 1]}),
+            (
+                ["1 录音.wav", "2 room.wav", "3 kick.wav", "4 room.wav"],
+                [1, 2, 1, 2],
+                {"drum": [0], "room": [1, 2, 4, 5], "kick": [3]},
+            ),
+        ):
+            with self.subTest(names=names):
+                root = self.folder()
+                for i, (name, width) in enumerate(zip(names, widths, strict=True)):
+                    write_wav(
+                        root / "raw" / name,
+                        rate,
+                        samples(sum(widths[:i]), width),
+                        width,
+                    )
+                state = dispatch(self.request(root, 120))
+                cfg = _config(
+                    state,
+                    {
+                        "sections": [
+                            {"first": i, "last": i, "beat": 2, "ms": 15} for i in (1, 2)
+                        ]
+                    },
+                )
+                cfg["project"] = state["id"]
+                self.assertEqual(cfg["groups"], groups)
+                matrix = np.array(cfg["matrix"])
+                self.assertEqual(matrix.shape, (sum(widths), 2))
+                np.testing.assert_allclose(matrix.sum(axis=0), [1, 1])
+                np.testing.assert_array_equal(matrix[-2:], np.eye(2) / len(widths))
+                config, review, out = root / "cfg.json", root / "review", root / "out"
+                config.write_text(json.dumps(cfg))
+                prepare(config, review)
+                decisions(review, ("B", "A"))
+                receipt = build(review / "plan.json", review / "snapshot.json", out)
+                self.assertEqual(receipt["channels"], sum(widths))
+                self.assertEqual(len(receipt["files"]), len(names))
+                group = out / "Drums" / "group.json"
+                self.assertEqual(json.loads(group.read_text())["groups"], groups)
+                self.assertTrue(compare(group)["pcm_identical"])
+                for i, source in enumerate(cfg["sources"]):
+                    with wave.open(str(group.parent / source["name"]), "rb") as stream:
+                        self.assertEqual(
+                            stream.getparams()[:4], (widths[i], 3, rate, frames)
+                        )
+                        expected = samples(
+                            sum(widths[:i]), widths[i], rate * 15 // 1000
+                        )
+                        self.assertTrue(stream.readframes(frames) == expected)
+
     def test_project_rejects_unsupported_timing(self):
         root = self.folder()
         for mic in (1, 2):
@@ -150,7 +220,8 @@ class AudioCompatibility(unittest.TestCase):
         write_wav(root / "raw/01.wav", 48000, bytes(3000))
         for rate, channels, width in [
             (48000, 1, 2),
-            (48000, 2, 3),
+            (48000, 3, 3),
+            (48000, 2, 2),
             (16000, 1, 3),
             (44100, 1, 3),
             (48000, 1, 4),

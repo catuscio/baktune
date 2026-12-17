@@ -10,7 +10,7 @@ from pathlib import Path
 
 import projects
 from core.tracks import MICS
-from delivery import mono_info, safe_names, sha
+from delivery import pcm24_info, safe_names, sha
 from legacy_pcm import compare
 from timing_map import SongGrid
 
@@ -97,7 +97,7 @@ def _resolve(spec, archive, tracks):
     pairs = spec["pairs"]
     if (
         not isinstance(pairs, list)
-        or not 2 <= len(pairs) <= 32
+        or not pairs
         or not all(
             isinstance(pair, list)
             and len(pair) == 2
@@ -105,7 +105,7 @@ def _resolve(spec, archive, tracks):
             for pair in pairs
         )
     ):
-        raise ValueError("Provide 2–32 microphone pairs")
+        raise ValueError("Provide at least one source/output pair")
     safe_names([dst for _, dst in pairs])
     sources = []
     outputs = []
@@ -115,7 +115,7 @@ def _resolve(spec, archive, tracks):
         names = {_name(basename), _name(re.sub(r"^\d{2} +", "", basename))}
         matches = [t for t in tracks if _name(Path(t["path"]).name) in names]
         if len(matches) != 1 or not matches[0]["eligible"]:
-            raise ValueError(f"Need exactly one mono PCM24 source matching {basename}")
+            raise ValueError(f"Need exactly one mono or stereo PCM24 source matching {basename}")
         track = matches[0]
         sources.append(track)
         target = archive / output
@@ -175,7 +175,7 @@ def study(
     sections = _windows(spec, grid, frames)
     paths = [Path(t["path"]) for t in sources]
     for p in [*paths, *outputs]:
-        mono_info(p)
+        pcm24_info(p)
         pinned[p] = sha(p)
     # Never follow a path from the historical JSON outside the two selected folders.
     with tempfile.TemporaryDirectory() as tmp:

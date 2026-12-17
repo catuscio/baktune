@@ -1,4 +1,4 @@
-"""Assemble approved mono PCM24 edits and audit the dry WAVs and ZIP."""
+"""Assemble approved PCM24 edits and audit the dry WAVs and ZIP."""
 
 import argparse
 import contextlib
@@ -55,7 +55,7 @@ def dry_hash(samples):
 
 
 def safe_names(names):
-    if len(names) < 2 or len(
+    if not names or len(
         {unicodedata.normalize("NFC", v).casefold() for v in names}
     ) != len(names):
         raise ValueError("Need distinct microphone names")
@@ -66,16 +66,16 @@ def safe_names(names):
             raise ValueError("Expected a plain WAV filename")
 
 
-def mono_info(path):
+def pcm24_info(path):
     m = audio_io.info(path)
     if (
-        m.channels != 1
+        m.channels not in (1, 2)
         or m.subtype != "PCM_24"
         or m.frames < 1
         or m.format not in ("WAV", "WAVEX")
     ):
-        raise ValueError("Expected mono PCM24 WAV")
-    return m.samplerate, m.frames
+        raise ValueError("Expected mono or stereo PCM24 WAV")
+    return m
 
 
 def inspect(group, archive):
@@ -87,12 +87,17 @@ def inspect(group, archive):
     if not check(group)["map_match"]:
         raise ValueError("PCM differs from the shared edit map")
     files = {}
+    channels = 0
     with zipfile.ZipFile(archive) as z:
         if z.namelist() != names:
             raise ValueError("Unexpected ZIP file list or channel order")
         for name in names:
             path = group.parent / name
-            if path.is_symlink() or mono_info(path) != (spec["rate"], spec["frames"]):
+            if path.is_symlink():
+                raise ValueError("Unexpected output symlink")
+            info = pcm24_info(path)
+            channels += info.channels
+            if (info.samplerate, info.frames) != (spec["rate"], spec["frames"]):
                 raise ValueError("Output format or length mismatch")
             if z.getinfo(name).file_size != path.stat().st_size:
                 raise ValueError("Archived size mismatch")
@@ -103,7 +108,7 @@ def inspect(group, archive):
     return {
         "rate": spec["rate"],
         "frames": spec["frames"],
-        "channels": len(files),
+        "channels": channels,
         "files": files,
         "zip_sha256": sha(archive),
         "map_verified": True,
@@ -122,7 +127,11 @@ def verify_media(group: Path, media: Path, report: dict) -> int:
             or candidate.samefile(reference)
         ):
             raise ValueError(f"Expected an independent DAW copy of {name}")
-        if mono_info(candidate) != (report["rate"], report["frames"]):
+        info = pcm24_info(candidate)
+        if (info.samplerate, info.frames) != (
+            report["rate"],
+            report["frames"],
+        ) or info.channels != pcm24_info(reference).channels:
             raise ValueError(f"DAW format or duration changed for {name}")
         with audio_io.reader(reference) as a, audio_io.reader(candidate) as b:
             for start in range(0, report["frames"], 262144):
@@ -177,16 +186,22 @@ def selection(plan_path, snapshot_path):
     paths = [(base / row["file"]).resolve(strict=True) for row in sources]
     if len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(paths):
         raise ValueError("Duplicate microphone source")
-    rate, frames = mono_info(paths[0])
+    anchor = pcm24_info(paths[0])
+    rate, frames = anchor.samplerate, anchor.frames
+    channels = 0
     for path, entry in zip(paths, sources, strict=True):
-        if mono_info(path) != (rate, frames) or sha(path) != entry["sha256"]:
+        info = pcm24_info(path)
+        channels += info.channels
+        if (info.samplerate, info.frames) != (rate, frames) or sha(path) != entry[
+            "sha256"
+        ]:
             raise ValueError("Source format or hash changed")
     for part in plan.get("parts", []):
         if sha(base / part["file"]) != part["sha256"]:
             raise ValueError("Backing source changed")
     matrix = np.asarray(plan["matrix"], dtype=float)
     if (
-        matrix.shape not in [(len(paths), 1), (len(paths), 2)]
+        matrix.shape not in [(channels, 1), (channels, 2)]
         or not np.isfinite(matrix).all()
         or not np.all(matrix.any(axis=1))
     ):

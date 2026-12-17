@@ -228,8 +228,8 @@ export function ImportTracks({
       </div>
       <p>
         {t(
-          "같은 연주를 녹음한 모노 24비트 드럼 마이크 2~32개만 선택하세요. 반주는 체크하지 않아도 들려요.",
-          "Select 2–32 mono 24-bit drum mics from one take. Leave backing tracks unchecked.",
+          "이름으로 추정한 역할을 확인하세요. 같은 연주를 녹음한 드럼 트랙만 체크하세요. 반주는 체크하지 않아도 들려요.",
+          "Check the suggested roles. Select only drum tracks from the same take. Leave backing tracks unchecked.",
         )}
       </p>
       <div className="sf-tracks">
@@ -247,9 +247,7 @@ export function ImportTracks({
                 <CheckboxInput
                   label={x.name}
                   value={checked}
-                  isDisabled={
-                    !mic || !x.eligible || (!checked && mics.length >= 32)
-                  }
+                  isDisabled={!mic || !x.eligible}
                   onChange={(v) =>
                     setMics(
                       v ? [...mics, x.id] : mics.filter((id) => x.id !== id),
@@ -264,7 +262,10 @@ export function ImportTracks({
                 {x.error
                   ? t("WAV를 다시 내보내세요", "Re-export this WAV")
                   : incompatible
-                    ? t("모노 PCM24 필요", "Requires mono PCM24")
+                    ? t(
+                        "모노·스테레오 PCM24 필요",
+                        "Requires mono or stereo PCM24",
+                      )
                     : `${x.format.replace("_", " ")} · ${x.rate / 1000} kHz · ${x.channels === 1 ? t("모노", "Mono") : x.channels === 2 ? t("스테레오", "Stereo") : x.channels + "ch"}`}
               </span>
               <Selector
@@ -309,7 +310,7 @@ export function ImportTracks({
           t("작업 저장", "Save project"),
           create,
           true,
-          mics.length < 2 || mics.length > 32 || !!incompatibleSource,
+          !mics.length || !!incompatibleSource,
         )}
       </div>
     </div>

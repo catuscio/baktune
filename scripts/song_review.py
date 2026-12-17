@@ -11,7 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import projects
-from core.tracks import BACKING
+from core.tracks import BACKING, channel_groups, monitor_matrix
 from delivery import build, sha
 from final_player import final_player
 from group_edits import integer as _int
@@ -79,14 +79,15 @@ def _config(state, req):
     tracks = {t["id"]: t for t in state["tracks"]}
     mics = state["microphones"]
     _require(
-        2 <= len(mics) <= 32 and len(set(mics)) == len(mics),
-        "동시에 녹음한 드럼 마이크 2~32개를 선택해 주세요.",
+        bool(mics) and len(set(mics)) == len(mics),
+        "같은 연주를 녹음한 드럼 트랙을 하나 이상 선택하세요.",
     )
     sources = []
     for i, key in enumerate(mics, 1):
         track = tracks[key]
         _require(
-            track["eligible"], f"{track['name']} · 모노 PCM24 WAV로 다시 내보내 주세요."
+            track["eligible"] and track["role"] not in BACKING,
+            f"{track['name']} · 모노 또는 스테레오 PCM24 WAV로 다시 내보내 주세요."
         )
         sources.append(
             {
@@ -131,7 +132,8 @@ def _config(state, req):
         "bpm": bpm,
         **(grid.fields if grid else {}),
         "sources": sources,
-        "matrix": [[1 / len(mics)]] * len(mics),
+        "matrix": monitor_matrix([tracks[key]["channels"] for key in mics]),
+        "groups": channel_groups(tracks[key] for key in mics),
         "parts": parts,
         "sections": sections,
         "song": state["name"],

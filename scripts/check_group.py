@@ -25,7 +25,7 @@ def check(path):
         not all(type(i) is int for i in (start, length, rate))
         or start < 0
         or min(length, rate) < 1
-        or len(pairs) < 2
+        or not pairs
     ):
         raise ValueError("Invalid range or insufficient mic pairs")
     spans = []
