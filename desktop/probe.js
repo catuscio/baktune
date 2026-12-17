@@ -433,10 +433,25 @@
           throw Error(name + " group");
         await clickLabel("Analyze and share");
         await until(() => document.body.innerText.includes("Refresh snapshot"));
-        if ((await call("inbox")).id !== created.id)
+        if (Object.keys(await call("inbox")).length)
+          throw Error("Previous session read the current proposal");
+        const snapshot = await load("share_status");
+        const inbox = await call("inbox", {
+          project: path,
+          token: snapshot.token,
+        });
+        if (
+          snapshot.id !== created.id ||
+          snapshot.project !== path ||
+          snapshot.instrument !== instrument ||
+          !snapshot.token ||
+          inbox.id !== created.id
+        )
           throw Error("Wrong sharing scope");
         await clickLabel("Stop sharing");
         await until(() => document.body.innerText.includes("Sharing stopped."));
+        if (Object.keys(await load("share_status")).length)
+          throw Error("Stopped project is still shared");
         (
           await until(() =>
             document.querySelector(
