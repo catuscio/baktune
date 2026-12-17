@@ -25,6 +25,30 @@ from studio import StudioProject, audio_io, render, write_section
 from timing_map import song_grid
 
 
+def guard_attacks(report, edits, hits, rate):
+    """Screen the chosen map without changing its ranking, audio or approval.
+
+    A transient can start just outside a fade while its first cycles still
+    fall inside it. Compare half-open source intervals on both fade arms.
+    """
+    if not edits or not len(hits) or "attack" in report["warnings"]:
+        return report
+    samples = np.asarray(hits, dtype=np.int64)
+    starts = samples - round(rate * 0.002)
+    ends = samples + round(rate * 0.012)
+    previous = 0
+    for frame, delay, length, _ in edits:
+        for edge in (frame - previous, frame - delay):
+            if np.any((starts < edge + length) & (ends > edge)):
+                return {
+                    **report,
+                    "status": "REVIEW",
+                    "warnings": sorted([*report["warnings"], "attack"]),
+                }
+        previous = delay
+    return report
+
+
 def planned_sections(items, bpm, rate, frames, locale, grid=None):
     """Only a measured start identifies the attack to protect during placement."""
     result = build_sections(items, bpm, rate, frames, locale, grid)
@@ -276,6 +300,7 @@ def prepare(config, dest, *, synthetic=False, source_digest=None, quality_out=No
                         start=start,
                         intent=intent,
                     )
+                quality[key] = guard_attacks(quality[key], edits, hits, rate)
                 hashes[key] = fingerprint(z)
                 cuts[key] = [
                     [j / rate, size / rate, d * 1000 / rate, curve]

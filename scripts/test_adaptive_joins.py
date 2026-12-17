@@ -14,7 +14,7 @@ from adaptive_joins import _prefer, refine
 from delivery import render_performance
 from group_edits import sections
 from performance_quality import check_joins
-from prepare import planned_sections
+from prepare import guard_attacks, planned_sections
 from studio import audio_io
 from test_song_review import SongOperations
 
@@ -37,6 +37,39 @@ def layout(request=REQUEST):
 
 
 class Placement(unittest.TestCase):
+    def test_transient_tails_and_leads_on_both_arms_of_both_fades(self):
+        report = {"status": "PASS", "warnings": [], "integrity": "PASS"}
+        for rate in (44100, 48000, 96000):
+            pre, post = round(rate * 0.002), round(rate * 0.012)
+            for delay in (rate // 40, -rate // 40):
+                edits = [(rate, delay, 101, "linear_sum"), (2 * rate, 0, 101, "half")]
+                self.assertIs(guard_attacks(report, edits, [], rate), report)
+                for frame, _, n, _ in edits:
+                    for edge in (frame, frame - delay):
+                        with self.subTest(rate=rate, frame=frame, edge=edge):
+                            outside = [edge - post, edge + n + pre]
+                            self.assertIs(
+                                guard_attacks(report, edits, outside, rate), report
+                            )
+                            for hit in (outside[0] + 1, outside[1] - 1):
+                                cue = guard_attacks(report, edits, [hit], rate)
+                                self.assertEqual(cue["warnings"], ["attack"])
+                                self.assertEqual(cue["status"], "REVIEW")
+                                self.assertEqual(cue["integrity"], "PASS")
+                                self.assertIs(
+                                    guard_attacks(cue, edits, [hit], rate), cue
+                                )
+        self.assertEqual(report["warnings"], [])
+
+    def test_transient_warning_retains_weak_evidence(self):
+        report = {"status": "UNKNOWN", "warnings": [], "phase": {"status": "UNKNOWN"}}
+        edits = [[5000, 288, 1200, "linear_sum"], [12000, 0, 1200, "linear_sum"]]
+        # Only the incoming arm touches the end of the previous attack.
+        cue = guard_attacks(report, edits, [5000 - 672], 48000)
+        self.assertEqual(cue["status"], "REVIEW")
+        self.assertEqual(cue["phase"]["status"], "UNKNOWN")
+        self.assertEqual(report["status"], "UNKNOWN")
+
     def test_both_directions_preserve_neighboring_attacks_on_all_channels(self):
         x = pulse_train()
         before = x.copy()
