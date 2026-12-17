@@ -12,7 +12,7 @@ import numpy as np
 import projects
 from core.tracks import STYLES, channel_groups
 from desktop_errors import message
-from project_link import exchange
+from project_link import current_share, exchange, select_project
 from studio import audio_io
 
 
@@ -155,6 +155,90 @@ class Instruments(unittest.TestCase):
         (self.folder / "a.WAV").write_bytes(b"changed")
         with self.assertRaises(ValueError):
             exchange(request, home)
+
+    def test_replacement_after_source_check_cannot_inherit_a_share(self):
+        home = projects.APP
+        home.mkdir(exist_ok=True)
+        (home / "folder.txt").write_text(str(self.folder))
+        state = projects.dispatch(self.request("bass", embed=True))
+        original = projects._matches
+        source = self.folder / "a.WAV"
+
+        def replace_checked(path, *args):
+            valid = original(path, *args)
+            if path == source:
+                path.write_bytes(b"different recording")
+            return valid
+
+        request = {
+            "action": "share",
+            "project": state["project"],
+            "summary": {
+                "token": "new",
+                "id": state["id"],
+                "revision": state["revision"],
+            },
+        }
+        with (
+            patch.object(projects, "_matches", replace_checked),
+            self.assertRaises(ValueError),
+        ):
+            exchange(request, home)
+        self.assertFalse(current_share(home))
+
+    def test_scope_is_fresh_across_reopen_and_cannot_stop_a_newer_share(self):
+        home = projects.APP
+        home.mkdir(exist_ok=True)
+        marker = home / "folder.txt"
+        marker.write_text(str(self.folder))
+        p, other = (
+            projects.dispatch(self.request(name)) for name in ("bass", "guitar")
+        )
+
+        def share(token):
+            return exchange(
+                {
+                    "action": "share",
+                    "project": p["project"],
+                    "summary": {
+                        "id": p["id"],
+                        "revision": p["revision"],
+                        "token": token,
+                    },
+                },
+                home,
+            )
+
+        share("one")
+        select_project(projects.open_project(p["project"]), "one", home)
+        self.assertEqual(current_share(home)["data"]["token"], "one")
+        self.assertFalse(
+            exchange({"action": "inbox", "project": other["project"]}, home)
+        )
+        share("two")
+        select_project(other, "one", home)
+        with self.assertRaises(ValueError):
+            exchange({"action": "unshare", "token": "one"}, home)
+        self.assertEqual(current_share(home)["data"]["token"], "two")
+        select_project(other, "two", home)
+        self.assertFalse(current_share(home))
+        share("three")
+        marker.write_text(str(self.root))
+        self.assertFalse(current_share(home))
+        marker.write_text(str(self.folder))
+        self.assertFalse(current_share(home))
+        share("four")
+        (self.folder / "a.WAV").write_bytes(b"changed")
+        self.assertFalse(current_share(home))
+        self.assertFalse(exchange({"action": "share_status"}, home))
+
+    def test_unbound_snapshot_is_not_a_recording_connection(self):
+        home = projects.APP
+        link = home / "DesktopLink"
+        link.mkdir(parents=True, exist_ok=True)
+        (link / "shared.json").write_text('{"scope":null,"data":{"token":"expired"}}')
+        self.assertFalse(current_share(home))
+        self.assertFalse(exchange({"action": "share_status"}, home))
 
     def test_role_neutral_filename_and_one_track_need_no_link_confirmation(self):
         for inst in ("drums", "guitar", "bass"):

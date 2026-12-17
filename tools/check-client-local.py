@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-async def codex_check(binary, home, env):
+async def codex_check(binary, home, env, share):
     process = await asyncio.create_subprocess_exec(
         binary,
         "app-server",
@@ -95,8 +95,10 @@ async def codex_check(binary, home, env):
         report = await call("screen_performance", **drums)
         hits = await call("performance_events", id=report["id"], first=1, last=2)
         assert hits["rows"] and "sample" in hits["columns"]
+        token = await share("drums", list(files), drums["roles"])
         hint = await call("current_project")
-        assert hint["token"] == "synthetic"
+        assert hint["token"] == token and hint["instrument"] == "drums"
+        assert str(home) not in json.dumps(hint)
         rows = [{"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": -26}]
         result = await call("propose_sections", token=hint["token"], sections=rows)
         assert result["pending_user_review"]
@@ -143,6 +145,13 @@ async def codex_check(binary, home, env):
                 "window_events", id=analysis["id"], offset=analysis["next"]
             )
             assert more["rows"]
+            token = await share(instrument, [filename], [instrument], next(iter(files)))
+            hint = await call("current_project")
+            assert hint["token"] == token and hint["instrument"] == instrument
+            assert "binding" not in hint and str(home) not in json.dumps(hint)
+            move = {"first": 1, "last": 1, "bar": 1, "beat": 2.5, "ms": -76}
+            sent = await call("propose_sections", token=token, sections=[move])
+            assert sent["pending_user_review"]
             play = await call(
                 "preview_performance", **fields, bar=1, beat=2.5, ms=-76, locale="ko"
             )
@@ -180,16 +189,17 @@ async def main():
             "DISABLE_TELEMETRY": "1",
         }
 
-        async def run(*cmd):
+        async def run(*cmd, line=None):
             child = await asyncio.create_subprocess_exec(
                 *cmd,
                 cwd=home,
+                stdin=asyncio.subprocess.PIPE if line else asyncio.subprocess.DEVNULL,
                 env=env,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
             )
             try:
-                out, _ = await child.communicate()
+                out, _ = await child.communicate(line)
                 if child.returncode:
                     raise RuntimeError(f"Failed: {Path(cmd[0]).name}")
                 return out
@@ -205,18 +215,70 @@ async def main():
                 sys.executable, "-Es", ROOT / "tools/connect.py", raw, "codex", "claude"
             )
             app = home / "Library/Application Support/BakTune"
-            runtime = home / "runtime"
+            runtime = app / "runtime.test"
             runtime.mkdir()
             (runtime / ".venv").symlink_to(sys.prefix)
-            (runtime / "scripts").symlink_to(ROOT / "scripts")
-            (app / "active").write_text(str(runtime))
-            link = app / "DesktopLink"
-            link.mkdir()
-            (link / "shared.json").write_text(
-                json.dumps(
-                    {"scope": str(raw), "data": {"token": "synthetic", "id": "paper"}}
-                )
+            shutil.copytree(
+                ROOT / "scripts",
+                runtime / "scripts",
+                ignore=shutil.ignore_patterns("__pycache__", "test_*.py"),
             )
+            for name in ("assets", "references", "SKILL.md"):
+                (runtime / name).symlink_to(ROOT / name)
+            (app / "active").write_text(str(runtime))
+
+            async def desktop(action, **args):
+                data = json.dumps({"action": action, **args}).encode() + b"\n"
+                out = await run(
+                    sys.executable,
+                    "-Es",
+                    runtime / "scripts/desktop_worker.py",
+                    line=data,
+                )
+                result = json.loads(out)
+                assert "error" not in result, result.get("error")
+                return result
+
+            async def share(instrument, targets, roles, reference=None):
+                # Use the same revision and source checks as the native player.
+                folder = str(raw)
+                project = str(home / (instrument + ".baktune"))
+                tracks = (await desktop("scan", folder=folder))["tracks"]
+                ids = {t["name"]: t["id"] for t in tracks}
+                chosen = dict(zip(targets, roles, strict=True))
+                if reference:
+                    chosen[reference] = "kick"
+                state = await desktop(
+                    "create",
+                    folder=folder,
+                    project=project,
+                    instrument=instrument,
+                    bpm=120,
+                    confirmed=True,
+                    microphones=[ids[key] for key in targets],
+                    roles={key: chosen.get(name, "skip") for name, key in ids.items()},
+                    reference=ids.get(reference),
+                )
+                assert not await desktop("share_status")
+                token = "synthetic-" + instrument
+                await desktop(
+                    "share",
+                    project=project,
+                    summary={
+                        "token": token,
+                        "id": state["id"],
+                        "revision": state["revision"],
+                        "targets": targets,
+                        "instrument": instrument,
+                        "bpm": 120,
+                        "rate": 48000,
+                        "frames": next(
+                            t["frames"] for t in tracks if t["name"] == targets[0]
+                        ),
+                    },
+                )
+                return token
+
             if claude:
                 info = await run(claude, "mcp", "get", "baktune")
                 assert b"Connected" in info
@@ -224,7 +286,7 @@ async def main():
             else:
                 print("SKIP Claude Code not installed")
             if codex:
-                await codex_check(codex, home, env)
+                await codex_check(codex, home, env, share)
             else:
                 print("SKIP Codex not installed")
 

@@ -10,6 +10,37 @@ from connect import apply_settings, configure
 
 
 class Setup(unittest.TestCase):
+    def test_reconnect_expires_snapshot_and_reply_but_preserves_song_notes(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        root = home / "Library/Application Support/BakTune"
+        first, second = home / "first", home / "second"
+        first.mkdir()
+        second.mkdir()
+        configure(home, first, ["codex"])
+        marker = root / "folder.txt"
+        before = marker.stat()
+        link = root / "DesktopLink"
+        link.mkdir()
+        notes = link / "notes-example.json"
+        notes.write_text('{"notes": []}')
+        for kind in ("shared", "reply"):
+            (link / (kind + ".json")).write_text('{"token":"song"}')
+        configure(home, first, [])
+        self.assertEqual(before.st_ino, marker.stat().st_ino)
+        self.assertEqual(before.st_ctime_ns, marker.stat().st_ctime_ns)
+        for kind in ("shared", "reply"):
+            self.assertIn("song", (link / (kind + ".json")).read_text())
+        configure(home, second, [])
+        configure(home, first, [])
+        for kind in ("shared", "reply"):
+            path = link / (kind + ".json")
+            self.assertEqual(json.loads(path.read_bytes()), {})
+            path.write_text('{"token":"next"}')
+        configure(home, first, [], remove=True)
+        for kind in ("shared", "reply"):
+            self.assertEqual(json.loads((link / (kind + ".json")).read_bytes()), {})
+        self.assertEqual(notes.read_text(), '{"notes": []}')
+
     def test_merge(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)

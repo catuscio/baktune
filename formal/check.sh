@@ -12,7 +12,7 @@ jar="${TLA2TOOLS_JAR:-$HOME/.local/share/mise/installs/http-tla2tools/1.7.4/tla2
 if [[ ! -f "$jar" ]]; then echo "Set TLA2TOOLS_JAR to the absolute path of tla2tools.jar" >&2; exit 1; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp Inspection.* Evidence.* Authorization.* Review.* Projects.* Release.* Relay.* Reuse.* Layout.* Performance.* "$tmp/"
+cp Inspection.* Evidence.* Authorization.* Review.* Projects.* Release.* Relay.* Reuse.* Layout.* Performance.* Sharing.* "$tmp/"
 cd "$tmp"
 run(){
     "$java_bin" -Xmx512m -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -metadir "$1" -config "$1.cfg" "${2:-Review}"
@@ -154,4 +154,25 @@ for guard in membership consent folder project revision instrument targets \
         exit 1
     fi
     echo "Performance $guard disabled: expected counterexample ($expected)"
+done
+
+run Sharing Sharing
+for guard in client return token project source decision stop reply; do
+    expected=Safety
+    case "$guard" in
+        client) reason="old client" ;;
+        return) reason="stale result" ;;
+        token) reason="wrong reply" ;;
+        stop) reason="wrong stop" ;;
+        reply) expected=Usable ;;
+        *) reason=$guard ;;
+    esac
+    name=Sharing_$guard
+    sed "s/Omit = \"none\"/Omit = \"$guard\"/" Sharing.cfg >"$name.cfg"
+    if run "$name" Sharing >"$name.log" 2>&1 || ! grep -Fq "Invariant $expected is violated" "$name.log"; then
+        cat "$name.log"
+        exit 1
+    fi
+    if [[ "$expected" = Safety ]]; then grep -Fq "bad = \"$reason\"" "$name.log"; fi
+    echo "Sharing $guard disabled: expected counterexample ($expected)"
 done

@@ -160,7 +160,7 @@ class WebTests(unittest.TestCase):
         exchange({"action": "unshare"}, self.home)
         with (
             patch("web_handoff.read", side_effect=AssertionError),
-            patch("web_handoff.folder", side_effect=AssertionError),
+            patch("web_handoff.current_share", side_effect=AssertionError),
             patch("web_handoff.atom", side_effect=AssertionError),
         ):
             prompt = handoff({"action": "web_local_prompt", "summary": self.data})[

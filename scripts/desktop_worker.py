@@ -5,7 +5,7 @@ import json
 import sys
 
 from desktop_errors import message
-from project_link import exchange, running
+from project_link import HOME, exchange, read, running, select_project
 
 
 def execute(req):
@@ -48,7 +48,9 @@ def execute(req):
         return desktop_strings(req)
     if req["action"] == "share" and not req.get("project"):
         raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
-    if req["action"] in ("share", "unshare", "inbox", "song_note"):
+    if req["action"] == "unshare" and not req.get("token"):
+        raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
+    if req["action"] in ("share", "share_status", "unshare", "inbox", "song_note"):
         return exchange(req)
     if req["action"] not in {
         "cache_location",
@@ -69,8 +71,20 @@ def execute(req):
         raise ValueError("Unknown desktop action")
     from projects import dispatch
 
+    previous = None
+    if req["action"] in (
+        "open",
+        "create",
+        "song_open",
+        "song_save",
+        "song_prepare",
+        "relink",
+    ):
+        previous = read(HOME / "DesktopLink/shared.json").get("data", {}).get("token")
     with running(req):
-        return dispatch(req)
+        result = dispatch(req)
+    select_project(result, previous)
+    return result
 
 
 if __name__ == "__main__":

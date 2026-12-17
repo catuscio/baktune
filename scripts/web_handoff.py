@@ -9,7 +9,7 @@ import sys
 import time
 
 from group_edits import sections as preflight
-from project_link import HOME, atom, folder, read, validate
+from project_link import HOME, atom, current_share, read, validate
 from timing_map import meter_changes, song_grid
 from ui_language import preferences
 
@@ -34,13 +34,10 @@ SHAPE = '{"token":"…","sections":[{"first":1,"last":1,"bar":1,"beat":2.5,"ms":
 
 
 def _active(home, token):
-    current = read(home / "DesktopLink/shared.json")
+    current = current_share(home)
     data = current.get("data", {})
-    bound = folder(home)
     if (
-        not bound
-        or current.get("scope") != bound
-        or not isinstance(data.get("token"), str)
+        not isinstance(data.get("token"), str)
         or not data["token"]
         or token != data["token"]
     ):

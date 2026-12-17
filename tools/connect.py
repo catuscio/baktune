@@ -127,7 +127,19 @@ def configure(home, folder, clients, *, remove=False):
             path = root / name
             if path.is_symlink():
                 raise ValueError(f"Linked installation setting: {name}")
-            pending[path] = (path.read_bytes() if path.exists() else None, content)
+            before = path.read_bytes() if path.exists() else None
+            if name != "folder.txt" or before != content:
+                pending[path] = (before, content)
+    if remove or root / "folder.txt" in pending:
+        # Remove proposals and snapshots. Local notes and their musician
+        # decisions are scoped separately by folder and song.
+        link = root / "DesktopLink"
+        if link.is_symlink() or link.is_junction():
+            raise ValueError("Linked desktop handoff")
+        for name in ("shared.json", "reply.json"):
+            path = link / name
+            if path.is_file() and not path.is_symlink():
+                pending[path] = (path.read_bytes(), b"{}")
     if not installed and (remove or folder is not None):
         skills(
             home, root, clients, remove, write, activate=lambda: apply_settings(pending)

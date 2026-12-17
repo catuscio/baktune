@@ -113,9 +113,14 @@ class Handoff(unittest.IsolatedAsyncioTestCase):
             "analysis": analysis["candidates"][:32],
         }
         await desktop("share", summary=summary)
+        status = await desktop("share_status")
+        self.assertEqual(status["project"], str(project))
+        self.assertEqual(status["token"], "before")
+        self.assertFalse(status["seen"])
         shared = await mcp("current_project")
         self.assertEqual(shared, summary)
         self.assertNotIn(str(folder), json.dumps(shared))
+        self.assertTrue((await desktop("share_status"))["seen"])
         moves = [
             {"first": 1, "last": 2, "bar": 1, "beat": 4, "ms": -76},
             {"first": 3, "last": 4, "bar": 3, "beat": 3, "ms": 19},
@@ -134,6 +139,9 @@ class Handoff(unittest.IsolatedAsyncioTestCase):
         view = await desktop(
             "song_prepare", sections=reply["sections"], revision=state["revision"]
         )
+        self.assertEqual(await desktop("share_status"), {})
+        self.assertTrue((await client.call_tool("current_project", {})).isError)
+        self.assertFalse(await desktop("inbox", token="before"))
         for action in ("song_save", "song_export"):
             self.assertTrue(
                 (await client.call_tool(action, {"review": view["review"]})).isError
@@ -144,6 +152,17 @@ class Handoff(unittest.IsolatedAsyncioTestCase):
         choices = []
         for section, code in ((1, "C"), (2, "A")):
             req = {"review": view["review"], "revision": view["revision"]}
+            await desktop(
+                "share",
+                review=view["review"],
+                reviewRevision=view["revision"],
+                summary={
+                    **summary,
+                    "token": f"temp-{section}",
+                    "revision": view["projectRevision"],
+                },
+            )
+            self.assertEqual((await mcp("current_project"))["token"], f"temp-{section}")
             await desktop("song_export", blocked=True, **req)
             data = await desktop("song_data", section=section, **req)
             self.assertTrue(data["audio"])
@@ -164,6 +183,19 @@ class Handoff(unittest.IsolatedAsyncioTestCase):
                 section=section,
                 **req,
                 row={**pick, "unknown": False, "history": [event]},
+            )
+            self.assertEqual(await desktop("share_status"), {})
+            self.assertTrue((await client.call_tool("current_project", {})).isError)
+            await desktop(
+                "share",
+                blocked=True,
+                review=view["review"],
+                reviewRevision=req["revision"],
+                summary={
+                    **summary,
+                    "token": "stale-view",
+                    "revision": view["projectRevision"],
+                },
             )
             choices.append(
                 {
@@ -192,7 +224,9 @@ class Handoff(unittest.IsolatedAsyncioTestCase):
             [c["selected"] for c in (await mcp("current_project"))["choices"]],
             ["C", "A"],
         )
-        await desktop("unshare")
+        await desktop("unshare", blocked=True, token="before")
+        self.assertEqual((await mcp("current_project"))["token"], "after")
+        await desktop("unshare", token="after")
         self.assertTrue((await client.call_tool("current_project", {})).isError)
         result = await desktop(
             "song_export", review=view["review"], revision=view["revision"]

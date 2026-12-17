@@ -159,3 +159,18 @@ by the musician. It cannot establish audibility, validate real samples or
 prove the implementation conforms. See the [project](../scripts/test_instrument_projects.py),
 [delivery](../scripts/test_performance_delivery.py) and [player](../desktop/session.test.mjs)
 tests for concrete cases.
+
+## Reconnecting and changing projects
+
+[Sharing.tla](Sharing.tla) explores 171 distinct states with two shares,
+one pending call and three connections. The first and third connections
+point to the same folder. The previous client must stay expired, even if a
+call finishes after the folder changes back. A change to the project,
+source or decision invalidates a proposal. A delayed stop cannot remove a
+newer share. A valid client can still start a call, respond or stop sharing.
+
+Eight negative controls remove one check at a time or disable valid replies.
+These are bounded interleavings with symbolic file identities. They assume
+unique tokens and do not model the filesystem. The [client](../scripts/test_local_agent.py)
+and [snapshot](../scripts/test_instrument_projects.py) tests replace real
+files in temporary directories.

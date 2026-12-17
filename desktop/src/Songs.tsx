@@ -137,15 +137,26 @@ export function Songs({
   const [cleaning, confirmClean] = useState(false);
   const [confirmed, acknowledge] = useState(false);
   const [inspecting, inspect] = useState(false);
-  const [shared, share] = useState("");
-  const [sharedRevision, setSharedRevision] = useState("");
+  const [sharing, setSharing] = useState<Obj>({});
+  const refreshId = useRef(0);
   const stateRevision = JSON.stringify([
+    project?.project,
     project?.id,
     project?.revision,
     review?.review,
-    review?.revision,
+    review?.revision ?? 0,
   ]);
-  const stale = !!shared && stateRevision !== sharedRevision;
+  const stale =
+    !!sharing.token &&
+    stateRevision !==
+      JSON.stringify([
+        sharing.project,
+        sharing.id,
+        sharing.revision,
+        sharing.review,
+        sharing.reviewRevision,
+      ]);
+  const shared = stale ? "" : sharing.token || "";
   const [songNotes, setSongNotes] = useState<SongNote[]>([]);
   const [tab, select] = useState("compare");
   const job = useRef("");
@@ -153,6 +164,26 @@ export function Songs({
   const path = project?.project;
   const instrument: Instrument = project?.instrument ?? "drums";
   const name = instrumentLabel(instrument, t);
+  async function refreshSharing() {
+    const generation = ++refreshId.current;
+    const status = await api("share_status");
+    if (generation !== refreshId.current) return;
+    setSharing(status);
+    setSongNotes(status.song_notes || []);
+    acknowledge(!!status.seen);
+  }
+  const syncSharing = useEffectEvent(() => {
+    void refreshSharing().catch((e) => fail(String(e)));
+  });
+  useEffect(() => {
+    const update = () => syncSharing();
+    update();
+    window.addEventListener("focus", update);
+    return () => {
+      ++refreshId.current;
+      window.removeEventListener("focus", update);
+    };
+  }, [stateRevision]);
   const archiveName = {
     drums: "Drums.zip",
     guitar: "Guitar.zip",
@@ -194,8 +225,6 @@ export function Songs({
     setStorage(undefined);
     setChart("");
     setRows([defaults]);
-    setSharedRevision("");
-    share("");
     setSongNotes([]);
     acknowledge(false);
     note("");
@@ -402,7 +431,7 @@ export function Songs({
           sections: rows,
           locale,
           job,
-          token: stale ? "" : shared,
+          token: shared,
         });
         const p = {
           ...project!,
@@ -422,7 +451,7 @@ export function Songs({
     const data = await api<Timing>("analyze", {
       project: path,
       job,
-      token: stale ? "" : shared,
+      token: shared,
     });
     setAnalysis(data);
     return data;
@@ -448,7 +477,7 @@ export function Songs({
           revision: review!.revision,
           output,
           job,
-          token: stale ? "" : shared,
+          token: shared,
         });
         setReview({ ...review, delivery: result });
       },
@@ -467,8 +496,10 @@ export function Songs({
     });
     const measured = analysis ?? (await measure(job));
     const token = uid();
-    const snapshot = await api("share", {
+    await api("share", {
       project: path,
+      review: review?.review ?? null,
+      reviewRevision: review?.revision ?? 0,
       summary: {
         id: project!.id,
         token,
@@ -506,10 +537,7 @@ export function Songs({
         complete: review?.complete ?? false,
       },
     });
-    share(token);
-    setSharedRevision(stateRevision);
-    setSongNotes(snapshot.song_notes || []);
-    acknowledge(false);
+    await refreshSharing();
     note(
       t(
         "AI에게 이 곡의 타이밍을 봐 달라고 요청하세요.",
@@ -547,8 +575,28 @@ export function Songs({
       }}
     />
   );
+  const stopSharing = btn(t("공유 중단", "Stop sharing"), () =>
+    run(t("해제 중", "Stopping sharing"), async () => {
+      try {
+        await api("unshare", { token: sharing.token });
+        note(t("공유를 중단했어요.", "Sharing stopped."));
+      } finally {
+        await refreshSharing();
+      }
+    }),
+  );
   const msg = (
     <>
+      {stale && (
+        <div className="setting" role="status">
+          <b>
+            {t("AI와 공유 중", "Shared with AI")} · {sharing.name}
+            {sharing.instrument &&
+              " · " + instrumentLabel(sharing.instrument, t)}
+          </b>
+          {stopSharing}
+        </div>
+      )}
       {busy && (
         <div className="line" role="status">
           <div className="work-progress">
@@ -921,7 +969,10 @@ export function Songs({
                       done={confirmed && !stale}
                       label={
                         stale
-                          ? t("변경 사항 있음", "Changes to share")
+                          ? t(
+                              "다른 버전 공유 중",
+                              "Sharing another session or version",
+                            )
                           : confirmed
                             ? t("AI가 확인했어요", "Seen by your assistant")
                             : shared
@@ -979,14 +1030,19 @@ export function Songs({
                       t("연결 확인과 제안 받기", "Check for proposals"),
                       () =>
                         run(t("확인 중", "Checking"), async () => {
-                          const { reply, song_notes } = await api("inbox");
-                          if (!shared || reply?.token !== shared)
+                          const { reply, song_notes } = await api("inbox", {
+                            token: shared,
+                            project: path,
+                          });
+                          if (!shared || reply?.token !== shared) {
+                            await refreshSharing();
                             throw Error(
                               t(
                                 "상태를 공유하고 AI에게 박튠에서 공유한 곡을 확인해 달라고 요청하세요.",
                                 "Share first and ask your assistant to check your BakTune song.",
                               ),
                             );
+                          }
                           setSongNotes(song_notes || []);
                           acknowledge(reply.source !== "web");
                           if (reply.sections) {
@@ -1073,15 +1129,7 @@ export function Songs({
                           )}
                         </p>
                       </div>
-                      {btn(t("공유 중단", "Stop sharing"), () =>
-                        run(t("해제 중", "Disconnecting"), async () => {
-                          await api("unshare");
-                          share("");
-                          setSongNotes([]);
-                          acknowledge(false);
-                          note(t("공유를 중단했어요.", "Sharing stopped."));
-                        }),
-                      )}
+                      {stopSharing}
                     </div>
                   )}
                 </Group>

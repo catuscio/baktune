@@ -78,3 +78,10 @@ class ExactTarget(unittest.TestCase):
         for field, value in (("sample", 1.5), ("sample", False), ("approve", True)):
             with self.assertRaises(ValueError):
                 validate([{**self.row, field: value}])
+
+    def test_grid_only_proposals_obey_the_same_ownership_and_file_bounds(self):
+        data = {"rate": self.rate, "bpm": 120, "frames": 240000}
+        self.assertEqual(_preflight([self.row], data), [self.row])
+        for bad in ([self.row, self.row], [{**self.row, "last": 3}]):
+            with self.assertRaises(ValueError):
+                _preflight(bad, data)

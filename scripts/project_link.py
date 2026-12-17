@@ -42,17 +42,43 @@ def read(path):
 
 def folder(home):
     path = home / "folder.txt"
-    if not path.is_file() or not path.read_text():
+    if path.is_symlink() or not path.is_file():
         return None
-    return str(Path(path.read_text()).resolve())
+    text = path.read_text()
+    return str(Path(text).resolve()) if text else None
+
+
+def _stamp(path):
+    """A decision snapshot may be absent until the musician makes a choice."""
+    from projects import _fingerprint
+
+    if path.is_symlink():
+        raise ValueError("Linked sharing input")
+    return list(_fingerprint(path)) if path.exists() else None
+
+
+def current_share(home):
+    """Keep private paths out of the MCP payload. Never hash audio on a poll."""
+    try:
+        shared = read(home / "DesktopLink/shared.json")
+        if not shared or not shared.get("scope") or shared["scope"] != folder(home):
+            return {}
+        binding = shared.get("binding")
+        if binding and any(
+            _stamp(Path(path)) != stamp for path, stamp in binding["files"].items()
+        ):
+            return {}
+        return shared
+    except (ValueError, OSError, KeyError):
+        return {}
 
 
 def player_language(home, root, requested=None):
     """Scope language preferences to the active, explicitly shared music folder."""
     if requested is not None:
         return preferences({}, requested)
-    shared = read(home / "DesktopLink/shared.json")
-    if shared.get("scope") == str(root) and folder(home) == str(root):
+    shared = current_share(home)
+    if shared.get("scope") == str(root):
         return preferences(shared["data"])
     return preferences({})
 
@@ -86,13 +112,50 @@ def exchange(req, home=HOME):
         return _exchange(req, home, base)
 
 
-def _confirm_project(path, summary, bound):
+def _stop(base):
+    atom(base / "shared.json", {})
+    atom(base / "reply.json", {})
+
+
+def select_project(state, previous, home=HOME):
+    """End only the share observed before the desktop opened another session."""
+    if not previous:
+        return
+    base = home / "DesktopLink"
+    with _locked(base):
+        shared = read(base / "shared.json")
+        if shared.get("data", {}).get("token") != previous:
+            return
+        binding = shared.get("binding", {})
+        if (
+            state["project"] != binding.get("project")
+            or ("review" in state and state["review"] != binding.get("review"))
+            or not current_share(home)
+        ):
+            _stop(base)
+
+
+def _confirm_project(req, summary, bound, marker):
     """Bind the local summary to a current project without sharing its path."""
     import projects
     from track_index import TrackIndex
 
-    with projects.lock(path):
-        state = projects.open_project(path, quick=True)
+    with projects.lock(req["project"]):
+        root = projects._root(req["project"])
+        files = {
+            p: _stamp(p) for p in (root / "project.json", root / "sources.json", marker)
+        }
+        state = projects.open_project(root, quick=True)
+        review = req.get("review", state["current"])
+        revision = 0
+        if review:
+            if projects._key(review) not in state["versions"]:
+                raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
+            decision = root / "decisions" / review / "snapshot.json"
+            if decision.parent.is_symlink() or decision.is_symlink():
+                raise ValueError("Linked decision")
+            files[decision] = _stamp(decision)
+            revision = read(decision).get("revision", 0)
         by_id = {t["id"]: t for t in state["tracks"]}
         targets = [by_id[key]["name"] for key in state["microphones"]]
         reference = by_id[state["reference"]]["name"] if state["reference"] else None
@@ -114,6 +177,8 @@ def _confirm_project(path, summary, bound):
         }
         if (
             not state["ready"]
+            or (state["current"] and not review)
+            or req.get("reviewRevision", revision) != revision
             or not {"id", "revision", "token"} <= summary.keys()
             or not summary["token"]
             or ("instrument" in summary and "targets" not in summary)
@@ -142,10 +207,22 @@ def _confirm_project(path, summary, bound):
                         raise ValueError("Different source folder")
                 elif source != opened:
                     raise ValueError("Different source path")
-                if source is None or not projects._matches(
-                    source, track["sha256"], None, True
-                ):
+                if source is None:
                     raise ValueError("Different recording")
+                # Pin each file before validation. A replacement during the
+                # scan must never inherit a previous file's successful check.
+                for path in {source, opened}:
+                    files[path] = _stamp(path)
+                    if not projects._matches(path, track["sha256"], None, True):
+                        raise ValueError("Different recording")
+            if any(_stamp(path) != stamp for path, stamp in files.items()):
+                raise ValueError("Sharing inputs changed")
+            return {
+                "project": str(root),
+                "review": review,
+                "reviewRevision": revision,
+                "files": {str(path): stamp for path, stamp in files.items()},
+            }
         except (OSError, ValueError) as exc:
             raise ValueError(
                 "이 곡의 원본 폴더를 박튠에서 연결한 뒤 AI 앱을 다시 여세요."
@@ -156,6 +233,8 @@ def _exchange(req, home, base):
     shared = base / "shared.json"
     action = req["action"]
     if action == "share":
+        marker = home / "folder.txt"
+        connection = _stamp(marker)
         bound = folder(home)
         summary = req["summary"]
         lang = preferences(summary)
@@ -165,17 +244,41 @@ def _exchange(req, home, base):
                 if lang["locale"] == "ko"
                 else "Connect your recording folder in BakTune first."
             )
+        active = {"scope": bound}
         if "project" in req:
-            _confirm_project(req["project"], summary, bound)
-            if folder(home) != bound:
+            active["binding"] = _confirm_project(req, summary, bound, marker)
+            if folder(home) != bound or _stamp(marker) != connection:
                 raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
         snapshot = {**summary, **lang}
         snapshot.pop("song_notes", None)
-        atom(shared, {"scope": bound, "data": snapshot})
-    elif action == "unshare":
-        atom(shared, {})
-    active = read(shared)
+        atom(shared, {**active, "data": snapshot})
+    active = current_share(home)
     data = active.get("data", {})
+    binding = active.get("binding", {})
+    if action == "unshare":
+        if (binding or "token" in req) and req.get("token") != data.get("token"):
+            raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
+        _stop(base)
+        return {}
+    if action == "share_status":
+        if not data:
+            return {}
+        return {
+            **{
+                k: data.get(k)
+                for k in ("token", "name", "instrument", "id", "revision")
+            },
+            **{k: binding.get(k) for k in ("project", "review", "reviewRevision")},
+            "seen": read(base / "reply.json").get("token") == data["token"],
+            "song_notes": _notes(_notes_file(base, active["scope"], data["id"]))
+            if data.get("id")
+            else [],
+        }
+    if action == "inbox" and (
+        ("token" in req and req["token"] != data.get("token"))
+        or ("project" in req and binding and req["project"] != binding["project"])
+    ):
+        return {}
     scope = folder(home)
     if action == "song_note":
         stale = (
@@ -276,12 +379,12 @@ def validate(sections, changes=None):
 
 def _preflight(sections, data):
     validate(sections, data.get("tempoChanges"))
-    if any("sample" in row for row in sections):
-        if not {"rate", "frames", "bpm"} <= data.keys():
-            raise ValueError("Share updated song measurements to target a sample")
+    if {"rate", "frames", "bpm"} <= data.keys():
         rate, frames = data["rate"], data["frames"]
         grid = song_grid(data, rate, frames)
         build_sections(sections, data["bpm"], rate, frames, "en", grid)
+    elif any("sample" in row for row in sections):
+        raise ValueError("Share updated song measurements to target a sample")
     return sections
 
 
@@ -289,8 +392,10 @@ def register_project(server: FastMCP, home: Path, root: Path):
     base = home / "DesktopLink"
 
     def active():
-        shared = read(base / "shared.json")
-        if shared.get("scope") != str(root) or folder(home) != str(root):
+        shared = current_share(home)
+        if shared.get("scope") != str(root) or (
+            getattr(server, "_installed_runtime", False) and not shared.get("binding")
+        ):
             raise ValueError("Share the current song in the desktop app first.")
         data = shared["data"]
         data.update(preferences(data))
@@ -389,9 +494,14 @@ def register_project(server: FastMCP, home: Path, root: Path):
     @server.tool()
     def request_cancel(token: str, job: str) -> dict[str, Any]:
         """Request cancellation only for the exact live job returned by current_project."""
-        data = active()
-        if token != data["token"] or not job or job != data.get("task", {}).get("job"):
-            raise ValueError("No matching shared task")
-        from projects import dispatch
+        with _locked(base):
+            data = active()
+            if (
+                token != data["token"]
+                or not job
+                or job != data.get("task", {}).get("job")
+            ):
+                raise ValueError("No matching shared task")
+            from projects import dispatch
 
-        return dispatch({"action": "cancel", "job": job})
+            return dispatch({"action": "cancel", "job": job})

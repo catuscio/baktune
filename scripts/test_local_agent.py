@@ -35,7 +35,12 @@ class Scope(unittest.IsolatedAsyncioTestCase):
                 await server.call_tool("read", {"change": True})
             with self.assertRaisesRegex(ValueError, "changed"):
                 await server.call_tool("read", {})
-            folder.write_text(str(home / "song"))
+            # Reconnecting the same folder must not resurrect the old process.
+            other = home / "new"
+            other.write_text(str(home / "song"))
+            other.replace(folder)
+            with self.assertRaisesRegex(ValueError, "changed"):
+                await server.call_tool("read", {})
             active.unlink()
             with self.assertRaisesRegex(ValueError, "changed"):
                 await server.call_tool("read", {})

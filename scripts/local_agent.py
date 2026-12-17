@@ -21,11 +21,21 @@ class PairedMCP(FastMCP):
         self._home_dir = home
         self._song_scope = str(folder) if folder else ""
         self._installed_runtime = self._runtime_dir.parent == home
+        self._connection = self._marker() if self._installed_runtime else None
+
+    def _marker(self):
+        try:
+            stat = (self._home_dir / "folder.txt").lstat()
+        except OSError:
+            return None
+        return stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns
 
     def _ensure_current(self):
         if not self._installed_runtime:
             # The developer CLI uses an explicit root without installer state.
             return
+        if self._connection is None or self._marker() != self._connection:
+            raise ValueError("BakTune connection changed. Restart the AI app.")
         for key, expected in (
             ("active", str(self._runtime_dir)),
             ("folder.txt", self._song_scope),
