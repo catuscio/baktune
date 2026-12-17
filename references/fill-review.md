@@ -16,6 +16,7 @@ uv run --locked scripts/seam_audit.py group.json > seams.json
 uv run --locked scripts/dry_report.py group.json rules.json > report.json
 ```
 
+- In new Python previews, **Hits → Repeated audio** (`reused`) means two unmixed spans copy the same changing source frames, even without a detected hit. **Repeated hit** (`repeat`) takes priority when the attack screen fires. Inspect both fades and the decay between them. The cue alone does not establish an audible double hit or change a decision.
 - Detect attacks independently in source and edit. Match predicted locations to observed ones. Inspect `missing`, `extra` and `edge` against both waveforms. Threshold crossings and spill can look like added or missing notes.
 - Check individual lanes and `combined.events`, which groups simultaneous mic events. Each row holds original ms, edited ms and sources. Listen across the preceding hit, first hit of the run, last hit and landing. `run_gap_beats` and `min_hits` control grouping. Neighbor intervals outside runs also matter. Review order reversals and changes exceeding both `change_pct` and `min_change_ms`.
 - Give each motif a name, lane sequence or beat intervals, and optionally `tolerance_beats`. A wildcard `*` matches any hit. A sequence of N hits requires N−1 intervals. Search subsequences inside longer runs. Treat alternating gaps, acceleration and deceleration as hypotheses. See [player intent](performance.md).

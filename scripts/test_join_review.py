@@ -37,3 +37,38 @@ class JoinTests(unittest.TestCase):
         z = render(x, edits)
         self.assertEqual(risks(x, z, hits, edits, 10000, 120), ["spacing"])
         self.assertFalse(risks(x, z, hits, edits, 10000, 240))
+
+    def test_unmixed_reuse_without_peaks(self):
+        x = np.arange(1000)[:, None] * np.array([0.0002, -0.0002])
+        for sign in (-1, 1):
+            for jump in (19, 20, 21, 22, 80):
+                edits = [[300, sign * jump, 20, "half"], [700, 0, 20, "half"]]
+                z = render(x, edits)
+                cues = risks(x, z, np.array([]), edits, 1000, 120)
+                self.assertEqual("reused" in cues, jump >= 22)
+                np.testing.assert_array_equal(z, render(x, edits))
+                for level in (0, 0.03):
+                    dc = np.full_like(x, [level, -level])
+                    silent = risks(
+                        dc, render(dc, edits), np.array([]), edits, 1000, 120
+                    )
+                    self.assertNotIn("reused", silent)
+
+    def test_adjacent_fades_can_remove_or_combine_reuse(self):
+        x = np.linspace(0.1, 0.2, 1000)[:, None]
+
+        def check(moves):
+            edits = [[start, delay, 20, "linear_sum"] for start, delay in moves]
+            return risks(x, render(x, edits), np.array([]), edits, 1000, 120)
+
+        self.assertNotIn("reused", check([(300, 80), (320, 0)]))
+        self.assertNotIn("reused", check([(300, 80), (321, 0)]))
+        self.assertIn("reused", check([(300, 80), (322, 0)]))
+        self.assertIn("reused", check([(300, 21), (320, 42), (700, 0)]))
+
+    def test_reuse_follows_source_positions_not_identical_notes(self):
+        x = np.tile([0.15, 0.2], 500)[:, None]
+        edits = [[300, 20, 20, "power"], [700, 0, 20, "power"]]
+        self.assertNotIn(
+            "reused", risks(x, render(x, edits), np.array([]), edits, 1000, 120)
+        )

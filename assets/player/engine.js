@@ -227,8 +227,8 @@ async function init() {
     const alt = alternatives[id];
     if (!alt?.review) return "";
     const labels = ko
-      ? { attack: "타격과 페이드 겹침", repeat: "타격 중복", skip: "타격 누락", spacing: "좁은 타격 간격", tail: "잔향 감소" }
-      : { attack: "Attack in fade", repeat: "Repeated hit", skip: "Missing hit", spacing: "Close hits", tail: "Tail dip" };
+      ? { attack: "타격과 페이드 겹침", repeat: "타격 중복", reused: "같은 원음 반복", skip: "타격 누락", spacing: "좁은 타격 간격", tail: "잔향 감소" }
+      : { attack: "Attack in fade", repeat: "Repeated hit", reused: "Repeated audio", skip: "Missing hit", spacing: "Close hits", tail: "Tail dip" };
     const cues = (alt.warnings || []).map(key => labels[key]).filter(Boolean);
     return [ko ? "접합부 청취 권장" : "Check joins", ...cues].join(" · ");
   }

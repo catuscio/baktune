@@ -25,7 +25,9 @@ def risks(x, z, hits, edits, rate, bpm):
     """Screen the source intervals on each side of every crossfade."""
     reasons = set()
     old = 0
+    may_reuse = False
     for j, new, length, _ in edits:
+        may_reuse |= new - old > length
         a, b = j - old, j - new
         lo, hi = sorted((a, b))
         if np.any((hits >= lo + length) & (hits < hi)):
@@ -50,7 +52,31 @@ def risks(x, z, hits, edits, rate, bpm):
         if np.any((np.minimum(u, v) > 1e-7) & (blended < 0.25 * np.minimum(u, v))):
             reasons.add("tail")
         old = new
+    if may_reuse and "repeat" not in reasons and _reuses_audio(x, edits):
+        reasons.add("reused")
     return sorted(reasons)
+
+
+def _reuses_audio(x, edits):
+    """Find changing source material copied twice outside all fades."""
+    # Match render's half-open, unmixed spans. A nearby fade may cut off
+    # either copy, so a delay jump alone is insufficient evidence.
+    spans = []
+    start = delay = 0
+    for frame, new, size, _ in edits:
+        if start < frame:
+            spans.append((start - delay, frame - delay))
+        start, delay = frame + size, new
+    spans.append((start - delay, len(x) - delay))
+    through = 0
+    for left, right in sorted(spans):
+        stop = min(through, right)
+        # Two adjacent frames must recur in both spans. Ignore silence and DC
+        # per microphone, even if the channels have different polarities.
+        if stop - left >= 2 and np.any(np.ptp(x[left:stop], axis=0)):
+            return True
+        through = max(through, right)
+    return False
 
 
 def _power(signal, start, length):
