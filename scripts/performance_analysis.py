@@ -1,0 +1,309 @@
+"""Screen one guitar or bass performance and one optional timing reference.
+
+The first capture supplies note estimates. Linked captures supply phase evidence,
+never extra votes for a note. Timing estimates do not decide what to edit.
+"""
+
+import argparse
+import csv
+import json
+from collections import Counter
+from itertools import pairwise
+from pathlib import Path
+
+import numpy as np
+
+from analyze import phase_rows, revision
+from core.events import detect_interval, envelope_landmarks, rms_blocks
+from core.tracks import STYLES, playing_style
+from studio import audio_io
+from timing_map import song_grid
+
+
+def markers(x, rate, bpm, instrument, style=None, *, grid=None, start=0):
+    """Estimate relative note samples in a mono/stereo window at song frame start."""
+    if instrument == "reference":
+        style = style or "reference"
+    elif instrument in STYLES:
+        style = playing_style({"instrument": instrument, "style": style})
+    else:
+        raise ValueError("Choose guitar or bass")
+    if not (
+        8000 <= rate <= 384000
+        and 20 <= bpm <= 400
+        and x.ndim == 2
+        and x.shape[1] in (1, 2)
+        and np.isfinite(x).all()
+    ):
+        raise ValueError("Check tempo, rate and mono or stereo samples")
+    if not len(x) or np.max(np.abs(x)) < 1e-6:
+        return []
+    stop = start + len(x)
+    points = [start]
+    if grid:
+        points.extend(
+            round(origin) for origin in grid.origins[1:] if start < round(origin) < stop
+        )
+    points.append(stop)
+    found = []
+    hop = round(rate * 0.002)
+    pad = round(rate * 0.25)
+    for left, right in pairwise(points):
+        interval = 15 / bpm
+        if grid:
+            bar = grid.locate(max(grid.offset, left))
+            interval = float(grid.measure(bar)[1]) / rate / 4
+        # Keep the analysis lattice anchored to song frame zero. Overlap for
+        # context, then let exactly one interval own each estimated attack.
+        base = max(start, left - pad)
+        base += -base % hop
+        block = x[base - start : right + pad - start]
+        found.extend(
+            base + sample - start
+            for sample in detect_interval(block, rate, interval, style)
+            if left <= base + sample < right
+        )
+    return found
+
+
+def _measure(path, bpm, grid, instrument, style=None, *, stop=None):
+    """Keep markers and 5 ms levels, never full-song PCM or spectra."""
+    main = instrument != "reference"
+    positions = []
+    levels = []
+    with audio_io.reader(path) as stream:
+        rate = stream.samplerate
+        end = min(len(stream), stop) if stop is not None else len(stream)
+        step = round(rate * 0.005)
+        size = step * min(2400, 576000 // step)
+        pad = round(rate * 0.25)
+        envelope = np.empty(end // step if main else 0)
+        for left in range(0, end, size):
+            right = min(end, left + size)
+            base = max(0, left - pad)
+            stream.seek(base)
+            x = stream.read(min(end, right + pad) - base, always_2d=True)
+            if main:
+                envelope[left // step : right // step] = rms_blocks(
+                    x[left - base : right - base], rate
+                )
+            points = markers(x, rate, bpm, instrument, style, grid=grid, start=base)
+            for i, t in enumerate(points):
+                if not left <= base + t < right:
+                    continue
+                positions.append(base + t)
+                if main:
+                    # Stop the leading 40 ms measurement before a following note.
+                    following = points[i + 1] if i + 1 < len(points) else len(x)
+                    attack = x[t : min(following, t + round(0.04 * rate))]
+                    levels.append(float(np.sqrt(np.mean(attack**2))))
+    return positions, envelope, levels
+
+
+def _position(t, rate, bpm, grid):
+    if grid:
+        (bar, slot), seconds, interval = grid.nearby(max(t, grid.offset) / rate)
+    else:
+        interval = 15 / bpm
+        index = round(t / rate / interval)
+        bar, slot = divmod(index, 16)
+        bar += 1
+        seconds = index * interval
+    return (bar, slot), round(1000 * (t / rate - seconds), 1), interval
+
+
+def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames):
+    positions, envelope, levels = data
+    # Keep an early attack nearest to beat one, but omit earlier pickup material.
+    first = max(0, grid.offset - int(grid.measure(1)[1] / 8)) if grid else 0
+    slots = [_position(t, rate, bpm, grid) for t in positions]
+    notes = envelope_landmarks(
+        envelope,
+        frames,
+        rate,
+        positions,
+        refs,
+        [
+            rate * min(0.075, 0.44 * slot[2]) if t < ref_frames else 0
+            for t, slot in zip(positions, slots, strict=True)
+        ],
+    )
+    counts = Counter(
+        key for (key, _, _), t in zip(slots, positions, strict=True) if t >= first
+    )
+    maximum = max(levels, default=0)
+    flagged = Counter()
+    writer = csv.writer(stream)
+    writer.writerow(
+        [
+            "seconds",
+            "bar",
+            "beat",
+            "sub",
+            "source",
+            "vs_grid_ms",
+            "flags",
+            "reference",
+            "vs_reference_ms",
+            "sample",
+            "hold_ms",
+            "gap_ms",
+            "attack_db_rel",
+        ]
+    )
+    for note, level, (key, off, step) in zip(notes, levels, slots, strict=True):
+        t = note["sample"]
+        if t < first:
+            continue
+        bar, slot = key
+        flags = []
+        if abs(off) >= 400 * step:
+            flags.append("edge")
+        if counts[key] > 1:
+            flags.append("multiple_notes")
+        if flags:
+            flagged[bar] += 1
+        release = note["release"]
+        writer.writerow(
+            [
+                round(t / rate, 4),
+                bar,
+                1 + slot // 4,
+                ("1", "e", "&", "a")[slot % 4],
+                tag,
+                off,
+                ",".join(flags),
+                "reference1" if note["ref"] is not None else None,
+                note["delta"],
+                t,
+                round(1000 * (release - t) / rate, 1)
+                if release is not None and release >= t
+                else None,
+                note["gap_ms"],
+                round(float(20 * np.log10(level / maximum)), 1)
+                if level > 1e-8
+                else None,
+            ]
+        )
+    return sum(counts.values()), flagged.most_common()
+
+
+def _phase(captures, instrument, positions, rate):
+    """Compare against the main capture. Include each stereo pair once."""
+    if len(captures) == 1 and audio_io.info(captures[0]).channels == 1:
+        return []
+    band = [30, 180] if instrument == "bass" else [50, 3000]
+    # Bound random reads per capture independently of song duration.
+    times = [
+        positions[i] / rate
+        for i in np.linspace(0, len(positions) - 1, min(64, len(positions)), dtype=int)
+    ]
+    rows = {}
+    for i, path in enumerate(captures[1:] or captures, 2 if len(captures) > 1 else 1):
+        first, other = instrument + "1", instrument + str(i)
+        for row in phase_rows(captures[0], path, times, band, rate, first, other):
+            if first != other or row[:2] == [first + ".L", first + ".R"]:
+                rows[row[0], row[1]] = row
+    return list(rows.values())
+
+
+def analyze(config: Path, out: Path):
+    c = json.loads(config.read_text(encoding="utf-8"))
+    instrument = c["instrument"]
+    groups = c["tracks"]
+    if (
+        instrument not in STYLES
+        or not isinstance(groups, dict)
+        or set(groups) - {instrument, "reference"}
+        or not groups.get(instrument)
+        or any(not isinstance(paths, list) or not paths for paths in groups.values())
+        or len(groups.get("reference", [])) > 1
+    ):
+        raise ValueError("Choose one performance and at most one reference")
+    style = playing_style(c)
+    bpm = float(c["bpm"])
+    if not 20 <= bpm <= 400 or c.get("downbeat_sec", 0) != 0 or c.get("beats", 4) != 4:
+        raise ValueError("Use a quarter-note tempo, tempoChanges and downbeatFrame")
+    paths = {
+        role + str(i): (config.parent / name).resolve(strict=True)
+        for role, group in groups.items()
+        for i, name in enumerate(group, 1)
+    }
+    stamps = {path: revision(path) for path in paths.values()}
+    if len({s[:2] for s in stamps.values()}) != len(paths):
+        raise ValueError("Duplicate input")
+    tag = instrument + "1"
+    main = paths[tag]
+    info = audio_io.info(main)
+    rate, frames = info.samplerate, info.frames
+    if not 8000 <= rate <= 384000 or not frames:
+        raise ValueError("Check recording sample rate and length")
+    ref_frames = 0
+    for name, path in paths.items():
+        meta = audio_io.info(path)
+        if name == "reference1":
+            ref_frames = min(meta.frames, frames)
+        if (
+            meta.channels not in (1, 2)
+            or meta.samplerate != rate
+            or not meta.frames
+            or (name != "reference1" and meta.frames != frames)
+        ):
+            raise ValueError("Use aligned mono or stereo recordings")
+    grid = song_grid(c, rate, frames)
+    if grid:
+        bpm = grid.fields["bpm"]
+    out.mkdir(parents=True, exist_ok=False)
+    data = _measure(main, bpm, grid, instrument, style)
+    refs = []
+    warnings = []
+    if "reference1" in paths:
+        # A different analysis window on the reference would create a timing
+        # difference even when both recordings contain identical samples.
+        refs = _measure(
+            paths["reference1"], bpm, grid, "reference", style, stop=ref_frames
+        )[0]
+        if not refs:
+            warnings.append("reference1 no clear attacks")
+    with (out / "hits.csv").open("x", encoding="utf-8-sig", newline="") as stream:
+        count, bars = _rows(
+            stream, data, refs, tag, rate, frames, bpm, grid, ref_frames
+        )
+    if not count:
+        warnings.append(tag + " no clear attacks")
+    captures = [p for name, p in paths.items() if name != "reference1"]
+    summary = {
+        "config": c,
+        "sources": {key: str(path) for key, path in paths.items()},
+        "frames": frames,
+        "sample_rate": rate,
+        "candidates": count,
+        "listen_bars": bars,
+        "polarity_columns": [
+            "reference",
+            "comparison",
+            "Hz",
+            "n",
+            "median_inverted_minus_original_dB",
+            "inversion_louder_count",
+        ],
+        "polarity": _phase(captures, instrument, data[0], rate),
+        "warnings": warnings,
+    }
+    if any(revision(path) != stamp for path, stamp in stamps.items()):
+        raise ValueError("Source changed while screening. Refresh tracks.")
+    (out / "summary.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False, allow_nan=False),
+        encoding="utf-8",
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("out", type=Path)
+    args = parser.parse_args()
+    try:
+        analyze(args.config, args.out)
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError) as e:
+        parser.error(str(e))

@@ -1,5 +1,8 @@
 """Estimate acoustic events. Keep performance annotations independent."""
 
+from bisect import bisect_left, bisect_right
+from itertools import accumulate
+
 import numpy as np
 from scipy.ndimage import median_filter
 from scipy.signal import find_peaks
@@ -8,6 +11,11 @@ from scipy.signal import find_peaks
 def detect(x, rate, bpm, division, style):
     if not 30 <= bpm <= 300 or division not in {4, 8, 12, 16, 24, 32, 48, 64}:
         raise ValueError("Check tempo and subdivisions per bar")
+    return detect_interval(x, rate, 240 / bpm / division, style)
+
+
+def detect_interval(x, rate, interval, style):
+    """Use the local interval in seconds, including non-quarter-note meters."""
     hop = round(rate * 0.002)
     sustained = style in {"finger", "slide", "legato", "bass"}
     size = hop * (24 if sustained else 10)
@@ -31,7 +39,7 @@ def detect(x, rate, bpm, division, style):
             axis=1
         )
     local = median_filter(flux, size=101, mode="nearest")
-    distance = 240 / bpm / division * (0.68 if style == "strum" else 0.43)
+    distance = interval * (0.68 if style == "strum" else 0.43)
     peaks, _ = find_peaks(
         flux,
         prominence=np.maximum(
@@ -68,17 +76,44 @@ def contour(x, rate, bass):
     return result
 
 
-def landmarks(x, rate, markers, refs, tolerance):
-    """Measure reference deltas only for unambiguous one-to-one pairs."""
+def rms_blocks(x, rate):
+    """Five-millisecond level envelope without summing opposite polarities."""
     step = round(rate * 0.005)
-    rms = np.sqrt(
+    return np.sqrt(
         np.mean(
             x[: len(x) // step * step].reshape(-1, step, x.shape[1]) ** 2, axis=(1, 2)
         )
     )
+
+
+def landmarks(x, rate, markers, refs, tolerance):
+    """Measure reference deltas only for unambiguous one-to-one pairs."""
+    return envelope_landmarks(
+        rms_blocks(x, rate), len(x), rate, markers, refs, [tolerance] * len(markers)
+    )
+
+
+def envelope_landmarks(rms, frames, rate, markers, refs, tolerances):
+    """Match each reference at most once, even across a tempo change.
+
+    Markers, reference positions and each marker's tolerance are in samples.
+    Count competing matches with range increments instead of the Cartesian
+    product of two entire performances.
+    """
+    step = round(rate * 0.005)
+    refs = sorted(refs)
+    windows = []
+    counts = [0] * (len(refs) + 1)
+    for t, radius in zip(markers, tolerances, strict=True):
+        lo = bisect_left(refs, t - int(radius))
+        hi = bisect_right(refs, t + int(radius))
+        windows.append((lo, hi))
+        counts[lo] += 1
+        counts[hi] -= 1
+    competing = list(accumulate(counts))
     rows = []
     for i, t in enumerate(markers):
-        stop = markers[i + 1] if i + 1 < len(markers) else len(x)
+        stop = markers[i + 1] if i + 1 < len(markers) else frames
         start = t // step
         window = rms[start : stop // step]
         peak = release = None
@@ -92,13 +127,8 @@ def landmarks(x, rate, markers, refs, tolerance):
                 ):
                     release = int((start + idx + k) * step)
                     break
-        nearby = [v for v in refs if abs(v - t) <= tolerance]
-        ref = None
-        if (
-            len(nearby) == 1
-            and sum(abs(u - nearby[0]) <= tolerance for u in markers) == 1
-        ):
-            ref = nearby[0]
+        lo, hi = windows[i]
+        ref = refs[lo] if hi - lo == 1 and competing[lo] == 1 else None
         rows.append(
             {
                 "sample": t,
