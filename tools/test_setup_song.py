@@ -1,5 +1,6 @@
 """Folder preflight before the Mac installer activates a recording connection."""
 
+import os
 import sys
 import tempfile
 import unittest
@@ -54,6 +55,7 @@ class SetupSong(unittest.TestCase):
                 audio_io.write(take, np.zeros((64, 2)), rate, subtype="FLOAT")
                 self.assertEqual(song_status(self.folder, self.expected, "1"), expected)
 
+    @unittest.skipUnless(os.name == "posix", "The Mac installer checks POSIX links")
     def test_hidden_packages_and_links_are_not_a_song(self):
         for directory in [".hidden", "Song.logicx", "Review.BAKTUNE", "Player.app"]:
             sub = self.folder / directory
@@ -63,6 +65,7 @@ class SetupSong(unittest.TestCase):
         (self.folder / "link.wav").symlink_to(self.root / "other.wav")
         self.assertEqual(song_status(self.folder, self.expected), "empty")
 
+    @unittest.skipUnless(os.name == "posix", "The Mac installer checks POSIX links")
     def test_missing_replaced_or_linked_during_install(self):
         write_wav(self.folder / "audio.wav", 3)
         previous = self.folder.rename(self.root / "moved")

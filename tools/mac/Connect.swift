@@ -240,6 +240,14 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
       await wait();
       if (!document.body.innerText.includes("요청 복사") ||
           !document.body.innerText.includes("아직 편집하지 마.")) throw Error("Korean request");
+      document.querySelector(".request button").click();
+      await wait();
+      if (!document.body.innerText.includes("복사됨")) throw Error("Korean copy");
+      const song = document.querySelector(".selection bdi");
+      song.textContent = "한글로된긴곡이름".repeat(24);
+      if (document.body.scrollWidth > innerWidth ||
+          document.querySelector(".request button").getBoundingClientRect().bottom > innerHeight)
+        throw Error("Long song name");
       document.querySelectorAll("header button")[1].click();
       document.querySelector(".result > button").click();
       await wait();
@@ -315,8 +323,7 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
     window.standardWindowButton(.closeButton)?.isEnabled = !enabled
   }
 
-  // Exercise the same picker boundary in the hidden WKWebView probe. No
-  // real recordings, clipboard writes or installed settings are needed.
+  // Exercise the same picker boundary in the hidden WKWebView probe.
   private func probeFolder() throws -> SongFolder {
     let files = FileManager.default
     let scratch = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -367,10 +374,12 @@ final class Connect: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWith
         reply(nil, "Invalid request")
         return
       }
-      if probe { reply(["copied": true], nil); return }
-      let board = NSPasteboard.general
+      let board = probe ? NSPasteboard.withUniqueName() : NSPasteboard.general
+      defer { if probe { board.releaseGlobally() } }
       board.clearContents()
-      reply(["copied": board.setString(text, forType: .string)], nil)
+      let written = board.setString(text, forType: .string)
+      let copied = written && (!probe || board.string(forType: .string) == text)
+      reply(["copied": copied], nil)
       return
     }
     if action == "status" {

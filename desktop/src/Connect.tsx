@@ -258,8 +258,8 @@ function Connect() {
             {reply.analysisOnly && (
               <p className="warning">
                 {t(
-                  "분석은 가능해요. 편집하려면 모노 또는 스테레오 WAV(24비트 PCM 또는 32비트 float, 22.05~384 kHz)로 다시 내보내세요.",
-                  "Analysis is available. To edit, export mono or stereo WAVs (24-bit PCM or 32-bit float, 22.05–384 kHz).",
+                  "녹음 목록은 볼 수 있어요. 편집하려면 모노 또는 스테레오 WAV(24비트 PCM 또는 32비트 float, 22.05~384 kHz)로 다시 내보내세요.",
+                  "You can view the recording list. To edit, export mono or stereo WAVs (24-bit PCM or 32-bit float, 22.05–384 kHz).",
                 )}
               </p>
             )}
