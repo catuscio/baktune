@@ -6,7 +6,7 @@
 
 ## Drums, guitar and bass in one workflow
 
-December 18, 2026. Development source through `de32385` on Apple silicon,
+December 18, 2026. Runtime through `de32385` on Apple silicon,
 macOS 27.2.1, Python 3.12.13, NumPy 2.5.5 and SciPy 1.18.1. [Preview 4](free-preview.md)
 uses the earlier workflow. All examples below use generated signals.
 
@@ -77,10 +77,16 @@ an unassisted model.
 ### Local setup and client checks
 
 - `make check check-formats check-benchmark` passed Ruff, ty, the lock
-  and export checks, 72 tool tests, 250 script tests and 23 player tests.
+  and export checks, 72 tool tests, 251 script tests and 23 player tests.
   Three player cases need the optional formats environment. The 41 benchmark
   cases are included in the tool suite. The six desktop state tests and
   two Rust release tests passed.
+- A [three-instrument test](../scripts/test_adaptive_joins.py) places an
+  incoming fade arm 9 ms after a known attack and the other arm 19 ms after
+  it. The attack warning survives the player, reopening and a simulated
+  selection in the receipt. [Upgrade checks](../tools/check-upgrade.sh)
+  restored pre-Astryx approvals and history and reproduced four WAVs byte
+  for byte.
 - [The Mac probe](../desktop/check-mac.sh) used an isolated profile in
   WKWebView. It exercised Korean and English, failed writes, restart after
   a forced exit, song notes, a changed selection, previous-project access,

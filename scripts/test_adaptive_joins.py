@@ -161,6 +161,54 @@ class Placement(unittest.TestCase):
 
 
 class StoredPlacement(SongOperations, unittest.TestCase):
+    def test_incoming_arm_warning_reaches_player_reopen_and_receipt(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        folder = home / "raw"
+        folder.mkdir()
+        t = np.arange(2 * RATE)[:, None] / RATE
+        x = 0.08 * np.sin(2 * np.pi * t * [100, 200])
+        for hit in HITS:
+            x[hit : hit + 100] += 0.4 * np.exp(-np.arange(100)[:, None] / 20)
+        audio_io.write(folder / "take.wav", x, RATE, subtype="PCM_24")
+        track = projects.scan(folder)["tracks"][0]["id"]
+        # The outgoing arm begins 19 ms after the first attack, the incoming
+        # arm 9 ms after it. The 10 ms shift is a whole cycle of both tones.
+        edits = [
+            [int(HITS[0]) + 456, 240, 288, "linear_sum"],
+            [TARGET + 720, 0, 288, "linear_sum"],
+        ]
+        row = {"first": 1, "last": 1, "variants": [{"edits": edits}]}
+        cue = {"status": "REVIEW", "warnings": ["attack"]}
+        for instrument in ("drums", "guitar", "bass"):
+            with self.subTest(instrument=instrument):
+                self.project = str(home / (instrument + ".baktune"))
+                state = self.call(
+                    "create",
+                    instrument=instrument,
+                    folder=str(folder),
+                    microphones=[track],
+                    roles={track: "other"},
+                    bpm=120,
+                )
+                # Isolate the warning path from the three onset estimators.
+                known = {"candidates": HITS.tolist()}
+                with patch("prepare.window_evidence", return_value=(known, [])):
+                    view = self.call(
+                        "song_prepare", revision=state["revision"], sections=[row]
+                    )
+                info = self.call("song_data", review=view["review"], section=1)["info"]
+                self.assertEqual(info["quality"]["A"]["status"], "N/A")
+                self.assertEqual(info["quality"]["B"]["integrity"], "PASS")
+                self.assertEqual(info["alternatives"]["B"]["warnings"], ["attack"])
+                self.assertTrue(info["alternatives"]["B"]["review"])
+                self.assertEqual(self.call("song_open")["quality"]["1"]["B"], cue)
+                self.assertFalse(view["complete"])
+                result = self.export(self.save(view, 1, "B"))
+                receipt = Path(result["export"]) / "receipt.json"
+                self.assertEqual(
+                    json.loads(receipt.read_bytes())["choices"]["1"]["quality"], cue
+                )
+
     def test_reopen_approve_and_render_use_the_listened_map(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         folder = home / "raw"
