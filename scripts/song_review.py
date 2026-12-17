@@ -192,6 +192,9 @@ def _space(path, size):
 
 
 def _prepare(req, root, state):
+    from live_review import validate_reply
+
+    validate_reply(req)
     projects.cancel_point(req.get("job"))
     _require(state["ready"], "원본 위치와 파일을 다시 확인해 주세요.")
     cfg = _config(state, req)
@@ -268,6 +271,7 @@ def _prepare(req, root, state):
                 **checks,
             }
             projects.cancel_point(req.get("job"))
+            validate_reply(req)
             staged.rename(out)
             state = projects.record_version(root, state["revision"], metadata)
         finally:

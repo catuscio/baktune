@@ -16,8 +16,10 @@ import tempfile
 import threading
 import time
 import unicodedata
+from collections import defaultdict, deque
 from importlib.metadata import version as installed_version
 from pathlib import Path
+from statistics import median
 from uuid import uuid4
 
 from core.tracks import (
@@ -358,6 +360,11 @@ def _create(req):
     ):
         raise ValueError("1마디 시작점이 0인 4/4 고정 템포 녹음과 BPM을 확인하세요.")
     scan_result = scan(req["folder"])
+    if req.get("snapshot") is not None:
+        from session_setup import fingerprint
+
+        if fingerprint(scan_result) != req["snapshot"]:
+            raise ValueError("폴더의 파일 목록이 바뀌었어요. 다시 불러와 주세요.")
     tracks = scan_result["tracks"]
     roles = req.get("roles", {})
     if roles and set(roles) != {t["id"] for t in tracks}:
@@ -525,6 +532,43 @@ def _analysis_tracks(state):
     return groups, signatures
 
 
+def listening_candidates(events, reference=None):
+    """Scan every event. Keep the strongest cue per bar and up to 64 extra hits.
+
+    The ranking orders listening, never an edit. Reference and fallback grid
+    observations have separate local baselines for each recorded source.
+    """
+    history = defaultdict(deque)
+    bars = {}
+
+    def scored():
+        for position, row in enumerate(events):
+            value = row.get("reference_ms")
+            if value is None and reference:
+                value = row.get(reference)
+            matched = value not in (None, "")
+            delta = float(value) if matched else row["ms"]
+            previous = history[(row["source"], matched)]
+            bar = row["bar"]
+            while previous and previous[0][0] < bar - 4:
+                previous.popleft()
+            if len(previous) >= 3:
+                row["local_ms"] = round(delta - median(x[1] for x in previous), 1)
+            previous.append((bar, delta))
+            if len(previous) > 16:
+                previous.popleft()
+            rank = abs(delta), -position
+            if bar not in bars or rank > bars[bar][0]:
+                bars[bar] = rank, row
+            yield rank, row
+
+    extra = heapq.nlargest(64, scored(), key=lambda pair: pair[0])
+    peaks = sorted(bars.values(), key=lambda pair: pair[0], reverse=True)
+    candidates = [row for _, row in peaks]
+    candidates.extend(row for _, row in extra if row is not bars[row["bar"]][1])
+    return candidates, len(peaks)
+
+
 def _run_engine(spec, folder, job):
     cfg = folder / "input.json"
     _write(cfg, spec)
@@ -581,13 +625,16 @@ def _run_engine(spec, folder, job):
             yield event
 
     with (report / "hits.csv").open(encoding="utf-8-sig", newline="") as csvfile:
-        candidates = heapq.nlargest(64, hits(csvfile), key=lambda x: abs(x["ms"]))
+        candidates, bars = listening_candidates(
+            hits(csvfile), spec.get("referenceRole")
+        )
     result = {
         k: report_data[k]
         for k in ("listen_bars", "warnings", "polarity", "sample_rate", "frames")
     }
     result.update(
         count=report_data["candidates"],
+        bars=bars,
         candidates=candidates,
     )
     return result
@@ -611,6 +658,9 @@ def cached_analysis(path, job=None):
         "downbeat_sec": 0,
         "beats": 4,
         "instrument": performance(state),
+        "referenceRole": next(
+            (t["role"] for t in state["tracks"] if t["id"] == state["reference"]), None
+        ),
     }
     if style := playing_style(state):
         inputs["style"] = style
@@ -627,7 +677,7 @@ def cached_analysis(path, job=None):
     )
     key = _digest(
         [
-            2,
+            3,
             _sha(engine),
             *(_sha(p) for p in dependencies),
             _sha(engine.with_name("timing_map.py")),

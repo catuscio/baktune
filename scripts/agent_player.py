@@ -9,6 +9,8 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from connection import active, installation
+
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
 
@@ -18,44 +20,53 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def paired_binary(runtime):
+    info = json.loads((runtime / ".player.json").read_bytes())
+    player = Path(info["player"])
+    if (
+        player.parts[-3:] != ("Contents", "MacOS", "BakTune")
+        or player.resolve() != player
+        or not player.is_file()
+        or digest(player) != info["sha256"]
+    ):
+        raise ValueError(
+            "Open BakTune and update the plugin after moving or replacing the app."
+        )
+    return player
+
+
+def launch_env(runtime, home):
+    env = {
+        k: os.environ[k]
+        for k in ("HOME", "LANG", "TMPDIR", "CFFIXED_USER_HOME")
+        if k in os.environ
+    }
+    env.update(PATH="/usr/bin:/bin", BAKTUNE_AGENT_RUNTIME=str(runtime))
+    if installation(home) != home:
+        env["BAKTUNE_CONNECTION"] = home.name
+    return env
+
+
 def register_player(server: "FastMCP", home: Path, root: Path | None = None):
+    base = installation(home)
     runtime = Path(__file__).resolve().parents[1]
     receipt = runtime / ".player.json"
-    if not receipt.is_file() or runtime.parent != home:
+    if not receipt.is_file() or runtime.parent != base:
         return
 
     def check_pairing() -> None:
-        if (home / "active").read_text() != str(runtime) or (
-            home / "folder.txt"
-        ).read_text() != (str(root) if root else ""):
+        if not active(home, runtime) or (home / "folder.txt").read_text() != (
+            str(root) if root else ""
+        ):
             raise ValueError("Connection changed. Restart your agent.")
 
     @server.tool()
     def open_player() -> dict[str, Any]:
         """Open the paired Mac player for this agent's recording folder or demo. Does not edit or approve."""
         check_pairing()
-        info = json.loads(receipt.read_bytes())
-        player = Path(info["player"])
-        if (
-            player.parts[-3:] != ("Contents", "MacOS", "BakTune")
-            or player.resolve() != player
-            or not player.is_file()
-            or digest(player) != info["sha256"]
-        ):
-            raise ValueError(
-                "Open BakTune and update the plugin after moving or replacing the app."
-            )
-        # The MCP transport owns stdio. Wait for the WebView before reporting success.
-        env = {
-            k: os.environ[k]
-            for k in ("HOME", "LANG", "TMPDIR", "CFFIXED_USER_HOME")
-            if k in os.environ
-        }
-        env.update(
-            PATH="/usr/bin:/bin",
-            BAKTUNE_AGENT_SCOPE=str(root) if root else "demo",
-            BAKTUNE_AGENT_RUNTIME=str(runtime),
-        )
+        player = paired_binary(runtime)
+        env = launch_env(runtime, home)
+        env["BAKTUNE_AGENT_SCOPE"] = str(root) if root else "demo"
         process = subprocess.Popen(
             [str(player), "--player"],
             stdin=subprocess.DEVNULL,
@@ -87,11 +98,11 @@ def register_player(server: "FastMCP", home: Path, root: Path | None = None):
             import fcntl
 
             with os.fdopen(
-                os.open(home / ".setup.lock", os.O_RDONLY | os.O_NOFOLLOW)
+                os.open(base / ".setup.lock", os.O_RDONLY | os.O_NOFOLLOW)
             ) as lock:
                 fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
                 check_pairing()
-                with tempfile.NamedTemporaryFile(dir=home, delete=False) as signal:
+                with tempfile.NamedTemporaryFile(dir=base, delete=False) as signal:
                     signal.write(os.fsencode(runtime))
-                Path(signal.name).replace(home / "player-ready")
+                Path(signal.name).replace(base / "player-ready")
         return {"opened": True, "mode": "folder" if root else "demo"}

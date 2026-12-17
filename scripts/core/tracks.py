@@ -45,15 +45,16 @@ def accompaniment(name):
 
 # These are suggestions for the import form, never a source of edit membership.
 _HINTS = {
-    "bottom": r"bottom|btm|snb|스네어하단|바텀",
-    "kick": r"kick|bd|킥|bassdrum",
-    "snare": r"snare|sd|sn|snt|스네어",
-    "hat": r"hh|hihat|hat|하이햇",
+    "bottom": r"bottom|btm|snb|snarebottom|snarebtm|스네어하단|스네어바텀|바텀",
+    "kick": r"(?:kick|bd)(?:in|out|sub)?|킥|킥인|킥아웃|bassdrum",
+    "drum": r"drums?|drumkit|드럼|드럼킷",
+    "snare": r"snare|snaretop|sntop|sd|sn|snt|스네어|스네어탑",
+    "hat": r"hh|hihats?|hats?|하이햇|하이헷",
     "tom": r"tom|toms|floor|탐|플로어",
-    "oh": r"oh|overheads?|ohl|ohr|오버헤드",
-    "room": r"rooms?|ambience|룸|앰비언스",
-    "bass": r"bass|베이스",
-    "guitar": r"guitars?|gtr|gt|기타",
+    "oh": r"(?:oh|overheads?)(?:l|r|left|right)?|오버헤드",
+    "room": r"rooms?(?:l|r|left|right)?|ambience|룸|앰비언스",
+    "bass": r"bass(?:di|amp)?|베이스",
+    "guitar": r"(?:guitars?|gtr|gt)(?:di|amp)?|기타",
     "lead": r"lead|solo|리드|리드기타",
     "rhythm": r"rhythms?|리듬|리듬기타",
     "vocal": r"vox|vocals?|보컬|코러스",
@@ -76,6 +77,8 @@ def suggest_role(name):
     if any(a == "bass" and b == "drum" for a, b in pairwise(tokens)):
         matches.discard("bass")
         matches.add("kick")
+    if (matches & MICS) - {"drum"}:
+        matches.discard("drum")
     return matches.pop() if len(matches) == 1 else "other"
 
 

@@ -9,6 +9,24 @@ from project_link import HOME, exchange, read, running, select_project
 
 
 def execute(req):
+    if req["action"] == "passage":
+        from live_review import envelope
+
+        return envelope(req)
+    if req["action"] in ("scan", "setup_hint"):
+        from session_setup import fingerprint, matching_hint
+
+        if req["action"] == "setup_hint":
+            return {"hint": matching_hint(HOME, req["folder"], req["snapshot"])}
+        from projects import scan
+
+        scanned = scan(req["folder"])
+        snapshot = fingerprint(scanned)
+        return {
+            **scanned,
+            "snapshot": snapshot,
+            "hint": matching_hint(HOME, scanned["folder"], snapshot),
+        }
     if req["action"] in ("archive_inspect", "archive_create"):
         from legacy_import import study
 
@@ -54,7 +72,6 @@ def execute(req):
         return exchange(req)
     if req["action"] not in {
         "cache_location",
-        "scan",
         "create",
         "open",
         "relink",

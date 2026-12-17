@@ -14,6 +14,7 @@ import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from connection import desktop_home, installation
 from core.tracks import performance
 from group_edits import sections as build_sections
 from measurement_view import render
@@ -24,7 +25,7 @@ from ui_language import preferences, tag
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
 
-HOME = Path.home().resolve() / "Library/Application Support/BakTune"
+HOME = desktop_home()
 
 
 def atom(path, data):
@@ -86,10 +87,20 @@ def player_language(home, root, requested=None):
 @contextlib.contextmanager
 def _locked(base):
     """Serialize snapshot changes and note decisions across local clients."""
-    if base.is_symlink() or base.is_junction():
-        raise ValueError("Invalid desktop link")
-    base.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with lock_file(base / "share.lock") as stream:
+    home = base.parent
+    common = installation(home) / "DesktopLink"
+    scoped = common != base
+    if scoped and (home.resolve() != home or not folder(home)):
+        raise ValueError(
+            "This connection has closed. Reopen BakTune from your assistant."
+        )
+    # The per-song notes file survives the connection that created it. Use
+    # one lock for the installed clients so concurrent decisions cannot race.
+    for directory in (common, base) if scoped else (base,):
+        if directory.is_symlink() or directory.is_junction():
+            raise ValueError("Invalid desktop link")
+        directory.mkdir(parents=not scoped, exist_ok=True, mode=0o700)
+    with lock_file(common / "share.lock") as stream:
         acquire(stream)
         yield
 
@@ -97,7 +108,7 @@ def _locked(base):
 def _notes_file(base, scope, song):
     # Scope and project ID come from the desktop snapshot, never the caller.
     key = hashlib.sha256(json.dumps([scope, song]).encode()).hexdigest()
-    return base / f"notes-{key}.json"
+    return installation(base.parent) / "DesktopLink" / f"notes-{key}.json"
 
 
 def _notes(path):
@@ -115,6 +126,7 @@ def exchange(req, home=HOME):
 def _stop(base):
     atom(base / "shared.json", {})
     atom(base / "reply.json", {})
+    atom(base / "activity.json", {})
 
 
 def select_project(state, previous, home=HOME):
@@ -316,7 +328,9 @@ def _exchange(req, home, base):
         reply["view"] = render(
             reply.get("layout", ""), reply["sections"], language=lang
         )
+    cue = read(base / "activity.json")
     return {
+        **({"activity": cue} if data and cue.get("token") == data.get("token") else {}),
         "id": data.get("id"),
         "song_notes": _notes(_notes_file(base, scope, data["id"]))
         if scope and data.get("id")
@@ -410,7 +424,15 @@ def register_project(server: FastMCP, home: Path, root: Path):
         return data
 
     def reply(data, **extra):
-        atom(base / "reply.json", {"token": data["token"], "at": time.time(), **extra})
+        atom(
+            base / "reply.json",
+            {
+                "id": secrets.token_hex(12),
+                "token": data["token"],
+                "at": time.time(),
+                **extra,
+            },
+        )
 
     @server.tool()
     def current_project() -> dict[str, Any]:
@@ -466,6 +488,8 @@ def register_project(server: FastMCP, home: Path, root: Path):
             old = read(base / "reply.json")
             if old.get("token") != token:
                 reply(data)
+            else:
+                atom(base / "reply.json", {**old, "notesChanged": secrets.token_hex(6)})
             return suggestion
 
     @server.tool()

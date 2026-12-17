@@ -3,6 +3,6 @@ interface:
   icon_large: "./assets/brand/app-dark.png"
   display_name: "BakTune"
   short_description: "Coordinate drum, guitar and bass timing decisions"
-  default_prompt: "Use $baktune to map these performances and recommend which part should lead each passage."
+  default_prompt: "Use $baktune to open the recording folder picker and help me check the timing of my performance."
 policy:
   allow_implicit_invocation: true

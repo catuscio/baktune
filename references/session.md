@@ -2,21 +2,25 @@
 
 ## Where to start
 
-- In a hosted browser conversation without local BakTune tools, explain how to open BakTune.app on the recording Mac, choose the local AI app, select the song folder and restart that AI app. Ordinary web chat cannot read the Mac through this plugin. If the browser controls an existing local agent session, check that session’s tools first.
-- In a local desktop or terminal client, use the existing connection. If only `open_player` and `demo_decisions` are available, the client is connected to the example. To work on a recording, have the musician select their folder in BakTune.app and restart the client. The example never exports.
-- In folder mode, list the song with `inventory(compact=true)`. An @ID represents one revision. Recheck chosen IDs using `inventory(check=[...])`. Refresh if the source changed. Never include backups, project packages or recordings from a different song.
+- Check this conversation’s actual BakTune tools. If missing, show the [Mac setup guide](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md) or [한국어 안내](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md). On the recording Mac, choose the local app in BakTune. Send its draft in a new conversation with local tool access. Standard web chats can guide setup. A browser controlling an existing local agent can use that agent’s available tools.
+- In Preview 6, `connection_status` returns `unselected`, `example` or `folder`. Use `choose_recordings()` for the Mac picker. Never supply a path. Cancellation leaves the old selection intact. Stop and wait. Use `source="disconnect"` to release this connection on request. A client may reuse its connection across chats. Check the active song before continuing.
+- For the example, call `choose_recordings(source="example")`, then `open_player`. After listening, `demo_decisions` reports the example choices. No export.
+- The picker returns compact rows with IDs, relative filenames and format indices, plus suggested roles in row order. Continue with `inventory(compact=true, offset=next)`. Recheck IDs with `inventory(check=[...])` if sources change. Never include backups, project packages or another song.
+- Older installations without `choose_recordings` may already expose a fixed recording folder. Start with `inventory(compact=true)` there. If only example tools appear, guide the musician to update and reconnect.
 
 ## One performance
 
-Open the player. Ask which part to work on. The musician confirms the tracks for that performance, the timing reference, origin and tempo. Use one project per performance. Backing and independent takes stay out of the exported group. All tracks start together at the same sample rate. Linked WAVs must also end together. Use mono or stereo 24-bit PCM or 32-bit float WAVs for edits.
+Honor the requested instrument. If missing, ask which part to check first. Identify the timing reference by listening role. Confirm that linked recordings capture one take and all tracks share an origin and rate. Linked WAVs must also end together. Use mono or stereo PCM24 or float32 for edits. Preserve double tracks as separate performances.
 
-Ask the musician to analyze and share in the player. Use `current_project` and the returned language, version and token. Only confirmed song notes express intent. Ask before suggesting a note. The musician can confirm or forget it.
+After confirmation use `suggest_setup(instrument, recordings, bpm, reference, roles, style)`. Put the analysis track first. Use the compact IDs, including for any role corrections. Omit the reference for a grid comparison. The hint makes no edits. Open the player for the musician to check the group and tempo map. The musician chooses whether to share the analysis, saves and listens.
+
+Read `current_project` for the shared version, language, choices and token. Start with a few high-priority passages from `analysis`. The ranking helps choose where to listen. It cannot establish whether a note is wrong. Only confirmed song notes express intent. Ask before suggesting a note.
 
 ## Evidence and proposals
 
-Use existing measurements first. For a passage, call `measure_window` with first and last bars. For several passages, use `screen_performance` once and read `performance_events(id, first, last)`. Use `window_events(id, offset=next)` to continue a passage only if needed.
+Use existing measurements first. In the connected player call `inspect_passage(token, first, last)` to show a passage and measure the shared performance. Use `measure_window` for an explicit setup before sharing or in a legacy session. For several passages, use `screen_performance` once and read `performance_events(id, first, last)`. Use `window_events(id, offset=next)` to continue a passage only if needed.
 
-Both measurements take `instrument`, quarter-note `bpm` and ordered `recordings` @IDs. Put the main capture first. Set `confirmed=true` for multiple files only after confirming one take. Keep `reference` separate. Match `roles` to the file order. Preserve `tempo_changes` and `downbeat_frame` when present. Read the returned columns. Both offsets are target minus baseline in milliseconds. Positive is late. Missing matches stay unknown. See [listening checks](listening.md).
+The explicit measurement tools take `instrument`, quarter-note `bpm` and ordered `recordings` @IDs. Put the main capture first. Set `confirmed=true` for multiple files only after confirming one take. Keep `reference` separate. Match `roles` to the file order. Preserve `tempo_changes` and `downbeat_frame` when present. Read the returned columns. Both offsets are target minus baseline in milliseconds. Positive is late. Missing matches stay unknown. See [listening checks](listening.md).
 
 Send `propose_sections` with the current token and language. Each section needs first and last bars, bar, beat and signed ms. Beats count denominator units from one. A negative move advances the audio. Use the zero-based WAV frame in `sample` only when a measured attack identifies the intended note. This keeps the requested displacement and lets the player place shared fades around nearby attacks. Omit `sample` for a grid position. Keep the same reference for each comparison. Use at most 20 seconds per window, including any lead-in.
 

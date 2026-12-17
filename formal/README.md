@@ -17,6 +17,13 @@ the mode, runtime, scope and readiness checks. This models cooperating
 processes and atomic activation. It does not authenticate the operating
 system user or model macOS dialogs.
 
+[Conversation.tla](Conversation.tla) covers the picker, one active connection,
+sharing, stale suggestions, playback, follow mode and musician authority.
+TLC explored 124 distinct states. Seven independent controls omit the picker,
+share, client, binding, playback, follow and authority checks in turn. Each
+must violate the matching invariant. This covers the transition rules only.
+Native dialogs, third-party clients and real scheduling need separate tests.
+
 [Review.tla](Review.tla) describes two sections, four possible selections
 per section (including pending), independent revisit flags, one writer,
 one render and delayed requests from any prior revision. [Review.cfg](Review.cfg)

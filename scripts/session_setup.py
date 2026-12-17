@@ -1,0 +1,96 @@
+"""Turn scoped inventory IDs into a proposal for the musician's import form."""
+
+import re
+import secrets
+from pathlib import Path
+
+from core.tracks import ROLES, TARGETS, accompaniment, playing_style
+from project_link import atom, folder, read
+from track_index import TrackIndex, identity
+
+
+def fingerprint(scanned):
+    return {t["id"]: identity(Path(t["path"])) for t in scanned["tracks"]}
+
+
+def suggest(home, instrument, recordings, bpm, reference=None, roles=None, style=None):
+    from projects import scan
+
+    scope = folder(home)
+    if not scope:
+        raise ValueError("Select recordings before proposing a setup.")
+    index = TrackIndex(Path(scope))
+    if instrument not in TARGETS or not 30 <= bpm <= 300:
+        raise ValueError("Confirm the instrument and recording tempo (30–300 BPM).")
+    if instrument == "drums" and style:
+        raise ValueError("Omit the playing style for drums.")
+    technique = playing_style({"instrument": instrument, "style": style})
+    roles = roles or {}
+    keys = [*recordings, *([reference] if reference else [])]
+    if not recordings or any(
+        not re.fullmatch("@[a-f0-9]{12}", k) for k in [*keys, *roles]
+    ):
+        raise ValueError("Use @IDs from this song's compact inventory.")
+    if not set(roles.values()) <= ROLES:
+        raise ValueError("Choose a known track role.")
+    scanned = scan(scope)
+    snapshot = fingerprint(scanned)
+    by_key = {snapshot[t["id"]]: t for t in scanned["tracks"]}
+    if len(by_key) != len(snapshot) or not {*keys, *roles} <= by_key.keys():
+        raise ValueError("The recordings changed. Refresh the inventory.")
+    index.known.update({k: Path(t["path"]) for k, t in by_key.items()})
+    index.check(keys)
+    for k, role in roles.items():
+        by_key[k]["role"] = role
+    anchor = by_key[recordings[0]]
+    for key in recordings:
+        t = by_key[key]
+        if t["role"] not in TARGETS[instrument] or (
+            t["role"] == "other" and key not in roles
+        ):
+            raise ValueError("Confirm this recording's role with the musician first.")
+        if not t["eligible"] or (t["rate"], t["frames"]) != (
+            anchor["rate"],
+            anchor["frames"],
+        ):
+            raise ValueError("Use matching full-length 24-bit or float WAVs.")
+    if reference:
+        ref = by_key[reference]
+        if (
+            ref["role"] not in accompaniment(instrument)
+            or ref["rate"] != anchor["rate"]
+            or ref["channels"] not in (1, 2)
+        ):
+            raise ValueError("Choose a separate reference at the same sample rate.")
+    hint = {
+        "id": secrets.token_hex(16),
+        "instrument": instrument,
+        "microphones": [by_key[key]["id"] for key in recordings],
+        "roles": {t["id"]: t["role"] for t in scanned["tracks"]},
+        "reference": by_key[reference]["id"] if reference else "",
+        "bpm": bpm,
+        "style": technique or "",
+    }
+    if folder(home) != scope or fingerprint(scanned) != snapshot:
+        raise ValueError("The recordings changed. Refresh the inventory.")
+    atom(home / "DesktopLink/setup.json", {"tracks": snapshot, "hint": hint})
+    return {
+        "requires_confirmation": True,
+        "recordings": len(recordings),
+        "instrument": instrument,
+    }
+
+
+def proposal(home, scanned):
+    """A hint never confirms grouping and expires if any file changes."""
+    return matching_hint(home, scanned["folder"], fingerprint(scanned))
+
+
+def matching_hint(home, scope, snapshot):
+    """Poll metadata only. Creation checks every recording identity again."""
+    if not scope or not snapshot or scope != folder(home):
+        return None
+    record = read(home / "DesktopLink/setup.json")
+    if record and record.get("tracks") == snapshot:
+        return record["hint"]
+    return None

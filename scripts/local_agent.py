@@ -5,6 +5,8 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from connection import installation
+
 
 class PairedMCP(FastMCP):
     def __init__(
@@ -20,7 +22,7 @@ class PairedMCP(FastMCP):
         self._runtime_dir = runtime or Path(__file__).resolve().parents[1]
         self._home_dir = home
         self._song_scope = str(folder) if folder else ""
-        self._installed_runtime = self._runtime_dir.parent == home
+        self._installed_runtime = self._runtime_dir.parent == installation(home)
         self._connection = self._marker() if self._installed_runtime else None
 
     def _marker(self):
@@ -40,7 +42,9 @@ class PairedMCP(FastMCP):
             ("active", str(self._runtime_dir)),
             ("folder.txt", self._song_scope),
         ):
-            marker = self._home_dir / key
+            marker = (
+                installation(self._home_dir) if key == "active" else self._home_dir
+            ) / key
             try:
                 if not marker.is_symlink() and marker.read_text() == expected:
                     continue
