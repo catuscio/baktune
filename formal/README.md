@@ -103,3 +103,10 @@ weighting, stale files, CLI status and sign probabilities separately.
 The [decision tests](../tools/test_decision_score.py) cover the rubric and
 the [audio tests](../tools/test_decision_audio.py) inject faults into linked
 channels. The model treats their results as inputs.
+
+[Inspection.tla](Inspection.tla) checks two successive trials with a hit
+and a reference. A comparison can earn credit only if this trial returned
+both measurements and its receipt still matches. Four negative controls
+allow a stale session, one missing endpoint, a failed call or a changed
+receipt. The [inspection tests](../tools/test_decision_inspect.py) replay
+the actual pages and exercise movement and evidence IDs.
