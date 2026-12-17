@@ -192,6 +192,29 @@ receipts and declare every relevant file. It cannot establish those facts
 from counts. Keep exploratory comparisons separate. Do not reuse a held-out
 set for tuning. Neither command changes the product or approves an edit.
 
+#### Drum techniques to test
+
+Give the musician control of feel. Separate the agent's choice of a musical
+reference from the checks that must hold for **every** proposed edit. The
+table defines developer tests. Some measurements are experimental. See the
+[current client tools](local-mcp.md) for what an installed client can use.
+
+| Situation | Agent decides | Tool measures or tries | Always check | Musician chooses |
+| --- | --- | --- | --- | --- |
+| [Kick and hat on the downbeat](https://drumtonelab.catuscio.dev/studio/editing-the-downbeat/) | Which cue leads the phrase? Could the high sound be spill? | Compare kick attack, low end, overheads and bass. Retain nearby observations separately from the hit count. | Preserve within-kit arrival differences. Do not infer a separate stroke from a second mic. | Original, kick-led or hat-led entrance with the same backing |
+| [Backbeat or shared push](../references/analysis.md) | Compare click, rhythm, bass, lead and a natural repeat. | Show signed offsets and gaps on both sides. Check tempo changes and bar origin. | Missing evidence stays unknown. Protect rests, subdivisions and independent takes. | Which note carries the pulse |
+| [Roll, flam or fill](../references/fill-review.md) | Identify intended strokes, pickup and landing. Consider masking. | Compare individual mic lanes, spacing, total span and the next accent. Extend the listening window before adding a note. | Preserve order, fixed hits and simultaneous strokes. Check for missing and extra attacks. | Even roll, acceleration or the existing phrasing |
+| [A grouped move](../references/review.md) | Propose one timing change and name the hits that should stay. | Find shared cuts outside attacks. Try several fade positions, lengths and curves. | Require source handles, a common sample map, unchanged gain and polarity, and a return to zero delay. | Whether the change helps in context |
+| [A gap or a short decay](../references/gaps.md) | Distinguish a timing problem from a repeated or shortened tail. | Compare short and long energy windows, overheads, pairs and mono. Try a different join at the same timing. | Reject PCM mismatches and new overloads. Flag repeats, clicks and energy losses for listening. | Tom sustain and cymbal continuity |
+| [DAW and delivery](../references/logic.md) | Choose timing references and the channels belonging to each performance. | Inspect groups, compare polarity with matched levels, audition the actual stereo and mono bounce. | Keep the originals and approval state. Distinguish a simulated sum from the DAW mix. Verify dry exports. | Approve, revise or keep the original |
+
+For a timing-only request, hold gain, attack shaping and dynamics fixed.
+The downbeat article's 5–15 ms crossfades are a starting range to compare.
+Test the available handles and the neighboring attacks for each join. A
+shift in milliseconds and a fade length in milliseconds are different
+parameters. The [performance guide](../references/performance.md) covers
+recording intent independently of automatic detections.
+
 #### Fixed observations
 
 Use version 2 to ask what a musician should try after locating the notes.
