@@ -86,7 +86,7 @@ for guard in UserOnly CheckInputs RejectFailed RejectUnknown BindOutput HonorCan
     echo "$guard disabled: expected counterexample ($expected)"
 done
 run Evidence Evidence
-for guard in CheckPair CheckSafe CheckLoss CheckGain CheckScope CheckHashes; do
+for guard in CheckPair CheckSafe CheckLoss CheckGain CheckScope CheckHashes CheckBlind CheckAudio CheckCredit; do
     case "$guard" in
         CheckPair) expected=CompletePair ;;
         CheckSafe) expected=Safety ;;
@@ -94,6 +94,9 @@ for guard in CheckPair CheckSafe CheckLoss CheckGain CheckScope CheckHashes; do
         CheckGain) expected=Benefit ;;
         CheckScope) expected=Independent ;;
         CheckHashes) expected=Bound ;;
+        CheckBlind) expected=Blind ;;
+        CheckAudio) expected=AudioVerified ;;
+        CheckCredit) expected=Attributed ;;
     esac
     sed "s/$guard = TRUE/$guard = FALSE/" Evidence.cfg >"$guard.cfg"
     if run "$guard" Evidence >"$guard.log" 2>&1 || ! grep -Fq "Invariant $expected is violated" "$guard.log"; then

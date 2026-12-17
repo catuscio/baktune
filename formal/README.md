@@ -90,7 +90,9 @@ and Release covers recovery of earlier deliveries.
 [Evidence.tla](Evidence.tla) models one evaluation with two submitted
 conditions and a terminal decision. Promotion requires both sides, safe
 execution, no protected regression, a benefit, independent held-out
-support and unchanged evidence. Disabling any one of six guards must
+support and unchanged evidence. Fixed-observation trials must also preserve
+the blind, verify eligible renders and attribute the gain to the intervention.
+Disabling any one of nine guards must
 produce a counterexample. A developer's local finding does not grant
 promotion or musician approval.
 
@@ -98,3 +100,6 @@ The model abstracts the statistical test and checks one decision at a
 time. It cannot verify a trust boundary, recording independence or the
 scorer. [Python cases](../tools/test_agent_gate.py) exercise counting,
 weighting, stale files, CLI status and sign probabilities separately.
+The [decision tests](../tools/test_decision_score.py) cover the rubric and
+the [audio tests](../tools/test_decision_audio.py) inject faults into linked
+channels. The model treats their results as inputs.
