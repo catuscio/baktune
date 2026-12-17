@@ -76,7 +76,7 @@ def markers(x, rate, bpm, instrument, style=None, *, grid=None, start=0, divisio
     return found
 
 
-def _measure(path, bpm, grid, instrument, style=None, *, stop=None):
+def _measure(path, bpm, grid, instrument, style=None, *, start=0, stop=None):
     """Keep markers and 5 ms levels, never full-song PCM or spectra."""
     main = instrument != "reference"
     positions = []
@@ -87,14 +87,14 @@ def _measure(path, bpm, grid, instrument, style=None, *, stop=None):
         step = round(rate * 0.005)
         size = step * min(2400, 576000 // step)
         pad = round(rate * 0.25)
-        envelope = np.empty(end // step if main else 0)
-        for left in range(0, end, size):
+        envelope = np.empty(max(0, end - start) // step if main else 0)
+        for left in range(start, end, size):
             right = min(end, left + size)
             base = max(0, left - pad)
             stream.seek(base)
             x = stream.read(min(end, right + pad) - base, always_2d=True)
             if main:
-                envelope[left // step : right // step] = rms_blocks(
+                envelope[(left - start) // step : (right - start) // step] = rms_blocks(
                     x[left - base : right - base], rate
                 )
             points = markers(x, rate, bpm, instrument, style, grid=grid, start=base)
@@ -252,12 +252,22 @@ def window_evidence(
     return evidence, rows
 
 
-def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames):
+def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames, *, start=0):
     positions, envelope, levels = data
     # Keep an early attack nearest to beat one, but omit earlier pickup material.
     first = max(0, grid.offset - int(grid.measure(1)[1] / 8)) if grid else 0
     slots = [_position(t, rate, bpm, grid) for t in positions]
-    notes = _notes(envelope, frames, rate, positions, refs, slots, ref_frames)
+    # The envelope is local to this read. Keep the song grid, output samples
+    # and phase probes in original WAV frames, even for a late passage.
+    notes = _notes(
+        envelope,
+        frames - start,
+        rate,
+        [t - start for t in positions] if start else positions,
+        [t - start for t in refs] if start else refs,
+        slots,
+        max(0, ref_frames - start),
+    )
     counts = Counter(
         key for (key, _, _), t in zip(slots, positions, strict=True) if t >= first
     )
@@ -282,7 +292,7 @@ def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames):
         ]
     )
     for note, level, (key, seconds, step) in zip(notes, levels, slots, strict=True):
-        t = note["sample"]
+        t = note["sample"] + start
         if t < first:
             continue
         bar, slot = key
@@ -307,8 +317,8 @@ def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames):
                 "reference1" if note["ref"] is not None else None,
                 note["delta"],
                 t,
-                round(1000 * (release - t) / rate, 1)
-                if release is not None and release >= t
+                round(1000 * (release - note["sample"]) / rate, 1)
+                if release is not None and release >= note["sample"]
                 else None,
                 note["gap_ms"],
                 round(float(20 * np.log10(level / maximum)), 1)
@@ -338,7 +348,7 @@ def _phase(captures, instrument, positions, rate):
     return list(rows.values())
 
 
-def analyze(config: Path, out: Path):
+def analyze(config: Path, out: Path, *, window=None):
     c = json.loads(config.read_text(encoding="utf-8"))
     instrument = c["instrument"]
     groups = c["tracks"]
@@ -384,21 +394,30 @@ def analyze(config: Path, out: Path):
     grid = song_grid(c, rate, frames)
     if grid:
         bpm = grid.fields["bpm"]
+    start, stop = window or (0, frames)
+    if not 0 <= start < stop <= frames:
+        raise ValueError("Invalid window")
     out.mkdir(parents=True, exist_ok=False)
-    data = _measure(main, bpm, grid, instrument, style)
+    data = _measure(main, bpm, grid, instrument, style, start=start, stop=stop)
     refs = []
     warnings = []
     if "reference1" in paths:
         # A different analysis window on the reference would create a timing
         # difference even when both recordings contain identical samples.
         refs = _measure(
-            paths["reference1"], bpm, grid, "reference", style, stop=ref_frames
+            paths["reference1"],
+            bpm,
+            grid,
+            "reference",
+            style,
+            start=start,
+            stop=min(ref_frames, stop),
         )[0]
         if not refs:
             warnings.append("reference1 no clear attacks")
     with (out / "hits.csv").open("x", encoding="utf-8-sig", newline="") as stream:
         count, bars = _rows(
-            stream, data, refs, tag, rate, frames, bpm, grid, ref_frames
+            stream, data, refs, tag, rate, stop, bpm, grid, ref_frames, start=start
         )
     if not count:
         warnings.append(tag + " no clear attacks")

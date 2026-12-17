@@ -20,17 +20,24 @@ def check(ok, msg):
         raise ValueError(msg)
 
 
-def events(path, role):
+def events(path, role, *, window=None):
     # Process bounded chunks with overlap. Preserve channel energy on stereo sources.
     peaks = []
     with audio_io.reader(path) as f:
         sr = f.samplerate
         step = round(0.002 * sr)
         w = step * 8
-        for start in range(0, len(f), 12 * sr):
+        first, stop = window or (0, len(f))
+        block = 12 * sr
+        for start in range(first // block * block, min(stop, len(f)), block):
+            # Keep the original detector's hop lattice even after a seek.
+            # Read only the requested interval and bounded transient context.
             a = max(0, start - sr)
+            if window:
+                a += max(0, (first - sr - a) // step) * step
             f.seek(a)
-            x = f.read(14 * sr, dtype="float32", always_2d=True)
+            size = min(start + block + sr, stop + sr) - a if window else 14 * sr
+            x = f.read(size, dtype="float32", always_2d=True)
             if len(x) < w * 3 or np.max(np.abs(x)) < 1e-5:
                 continue
             frames = np.lib.stride_tricks.sliding_window_view(x, w, axis=0)[::step]
@@ -53,9 +60,9 @@ def events(path, role):
             for j in signal.find_peaks(
                 strength, distance=32, prominence=max(0.00001, 0.03 * strength.max())
             )[0]:
-                time = (a + (j + 3) * step + w / 2) / sr
-                if start / sr <= time < start / sr + 12:
-                    peaks.append((time, float(strength[j])))
+                frame = a + (j + 3) * step + w // 2
+                if max(first, start) <= frame < min(stop, start + block):
+                    peaks.append((frame / sr, float(strength[j])))
     if not peaks:
         return []
     top = np.percentile([v for _, v in peaks], 97)
@@ -134,7 +141,7 @@ def phase(p, q, hits, band, sr):
     return phase_rows(p, q, hits, band, sr, "reference", "comparison")[0][3:]
 
 
-def analyze(config, out, *, cache=None):
+def analyze(config, out, *, cache=None, window=None, announce=True):
     c = json.loads(config.read_text(encoding="utf-8"))
     bpm = float(c["bpm"])
     beats = c.get("beats", 4)
@@ -177,6 +184,11 @@ def analyze(config, out, *, cache=None):
         "Drum sample rates or lengths differ. Check alignment and export common boundaries.",
     )
     sr = meta[drums[0]].samplerate
+    if window:
+        check(0 <= window[0] < window[1] <= meta[drums[0]].frames, "Invalid window")
+        check(all(m.samplerate == sr for m in meta.values()), "Different sample rates")
+    # Keep the legacy CLI column layout unless a performance was specified.
+    precise = c.get("instrument") == "drums"
     check(origin < meta[drums[0]].duration, "Downbeat outside recording")
     grid = song_grid(c, sr, meta[drums[0]].frames)
     first_frame = 0
@@ -215,7 +227,11 @@ def analyze(config, out, *, cache=None):
             ):
                 continue
             band = "snare" if role == "bottom" else role
-            found = cache(p, band, stamps[p]) if cache else events(p, band)
+            # The connection cache only stores whole recordings.
+            if window:
+                found = events(p, band, window=window)
+            else:
+                found = cache(p, band, stamps[p]) if cache else events(p, band)
             if not found:
                 warnings.append(tag + " no clear attacks")
             for t, v in found:
@@ -300,6 +316,7 @@ def analyze(config, out, *, cache=None):
                 *values[:6],
                 ",".join(flags),
                 *values[6:],
+                *([round(t * sr)] if precise else []),
             ]
         )
     with (out / "hits.csv").open("x", encoding="utf-8-sig", newline="") as f:
@@ -324,6 +341,7 @@ def analyze(config, out, *, cache=None):
                     for role in references[3:]
                     for field in (role, f"vs_{role}_ms")
                 ),
+                *(["sample"] if precise else []),
             ]
         )
         w.writerows(rows)
@@ -375,7 +393,8 @@ def analyze(config, out, *, cache=None):
     (out / "summary.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
     )
-    print(len(rows), "candidates;", summary["listen_bars"][:10], warnings)
+    if announce:
+        print(len(rows), "candidates;", summary["listen_bars"][:10], warnings)
 
 
 if __name__ == "__main__":
