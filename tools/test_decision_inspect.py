@@ -1,11 +1,12 @@
-"""Blind, event-level inspection. No files, accounts or recording required."""
+"""Blind, event-level inspection. No accounts or personal recordings required."""
 
 import json
 import unittest
 
 from agent_gate import sha
-from decision_audio import anchors
-from decision_bench import decision_result
+from decision_audio import anchors, preview, source_hash
+from decision_bench import check_audit, decision_result
+from decision_controls import control, observe
 from decision_inspect import PAGE, query, respond
 from decision_score import fingerprint, score, validate
 
@@ -97,6 +98,38 @@ def trace(case, reply, lanes=("kick",), tool="measure"):
 
 
 class Search(unittest.TestCase):
+    def test_distinct_traces_bind_the_same_linked_audio(self):
+        case, reply = setup()
+        _, _, pcm, spec = control(16)
+        task = case["task"]
+        close, far, _ = observe(pcm, spec["rate"])
+        self.assertEqual((close, far), (516, 520))
+        task["readings"].update(k2=close, r1=far)
+        task["inspect"]["tails"] = []
+        task["pairs"]["db"] = []
+        del task["readings"]["d1"], task["readings"]["d2"]
+        case.update(input=fingerprint(task), audio=source_hash(pcm, spec))
+        raw = trace(case, reply, ("kick", "right"))
+        other = trace(case, reply, ("kick", "right"), "phrase")
+        previous, current = (preview(case, s, pcm, spec)[0] for s in (raw, other))
+        self.assertEqual(previous["status"], "pass")
+        self.assertEqual(previous["report"], current["report"])
+        self.assertNotEqual(previous["binding"], current["binding"])
+        changed = {"answer": other, "audit": previous}
+        with self.assertRaisesRegex(ValueError, "unrelated"):
+            check_audit(case, changed, score(case, other))
+
+    def test_no_combining_incomplete_routes(self):
+        case, reply = setup()
+        case["key"]["contrasts"].append(["k2", "k1", 0.1])
+        case["key"]["routes"][0].append(["k2", "k3"])
+        reply["evidence"].append({"left": "k3", "right": "k2", "delta": 259})
+        result = score(case, trace(case, reply, ("kick", "right")))
+        self.assertEqual(result["supported"], 1)
+        self.assertFalse(result["diagnosis"])
+        reply["evidence"].append({"left": "k2", "right": "r1", "delta": 12})
+        self.assertTrue(score(case, trace(case, reply, ("kick", "right")))["diagnosis"])
+
     def test_file_clock_and_clip_guards_are_distinct(self):
         case, _ = setup()
         task = case["task"]
