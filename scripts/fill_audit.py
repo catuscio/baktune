@@ -15,25 +15,41 @@ from performance import clarity, review
 from studio import audio_io
 
 
+def _attack_levels(path, band, rate, offset, frames, song_start, side, *, bins=4096):
+    """Keep the causal filter state and the absolute 1 ms grid across reads."""
+    hop = round(rate / 1000)
+    skip = (-song_start) % hop
+    rms = np.empty(max(0, (frames - skip) // hop))
+    sos = butter(3, band, fs=rate, btype="bandpass", output="sos")
+    state = np.zeros((len(sos), 2))
+    start = offset
+    for i in range(0, len(rms), bins):
+        group = rms[i : i + bins]
+        size = len(group) * hop + skip
+        raw = audio_io.read(path, start=start, frames=size, dtype="float32")[0]
+        if len(raw) < size:
+            raise ValueError("Short read during attack check")
+        if raw.ndim == 2:
+            raw = raw[:, side]
+        signal, state = sosfilt(sos, raw[:size], zi=state)
+        group[:] = np.sqrt(np.mean(signal[skip:].reshape(-1, hop) ** 2, axis=1))
+        start += size
+        skip = 0
+    return rms
+
+
 def peaks(path, role, rate, offset, n, reference=None, *, song_start=0, side=0):
     # Keep the same reference for both renders. Distinct high/low mics can
     # nominate the same time without implying that two notes were played.
-    raw = audio_io.read(path, start=offset, frames=n, dtype="float32")[0]
-    if raw.ndim == 2:
-        raw = raw[:, side]
     hop = round(rate / 1000)
-    lo, hi = role["band"]
-    sig = sosfilt(butter(3, [lo, hi], fs=rate, btype="bandpass", output="sos"), raw)
-    # Anchor energy bins to the song, even when the rendered file starts at zero.
-    # Filter the leading partial bin for context but do not count it as a full bin.
     skip = (-song_start) % hop
-    sig = sig[skip:]
-    if len(sig) < hop:
+    rms = _attack_levels(path, role["band"], rate, offset, n, song_start, side)
+    if not len(rms):
         return [], reference or 1e-7
-    rms = np.sqrt(np.mean(sig[: len(sig) // hop * hop].reshape(-1, hop) ** 2, axis=1))
     env = uniform_filter1d(rms, 4)
     past = uniform_filter1d(env, 13, origin=6)
-    base = np.r_[np.zeros(5), past[:-5]]
+    base = np.zeros_like(env)
+    base[5:] = past[:-5]
     flux = np.maximum(env - base * 1.4, 0)
     ref = reference or float(max(np.percentile(flux, 99.95), 1e-7))
     floor = role.get("floor", 0.10) * ref

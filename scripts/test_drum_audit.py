@@ -2,13 +2,40 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+from scipy.signal import butter, sosfilt
 
-from fill_audit import match, peaks, sequences
+from fill_audit import _attack_levels, match, peaks, sequences
 from patterns import describe
 from seam_audit import runs
 
 
 class Test(unittest.TestCase):
+    def test_streamed_filter_matches_whole_stereo_take(self):
+        band = (75, 2500)
+        for rate in (22050, 44100, 48000, 96000):
+            data = np.random.default_rng(rate).normal(size=(rate + 19, 2)).astype("f")
+
+            def read(_path, start, frames, dtype, data=data, rate=rate):
+                return data[start : start + frames], rate
+
+            for origin in (0, 13):
+                hop = round(rate / 1000)
+                whole = sosfilt(
+                    butter(3, band, fs=rate, btype="bandpass", output="sos"),
+                    data[origin:, 1],
+                )
+                signal = whole[(-origin) % hop :]
+                expected = np.sqrt(
+                    np.mean(
+                        signal[: len(signal) // hop * hop].reshape(-1, hop) ** 2, axis=1
+                    )
+                )
+                with patch("fill_audit.audio_io.read", side_effect=read):
+                    actual = _attack_levels(
+                        None, band, rate, origin, len(whole), origin, 1, bins=7
+                    )
+                    np.testing.assert_array_equal(actual, expected)
+
     def test_excerpt_uses_song_bins(self):
         role = {"band": [1200, 8000]}
         for rate in (44100, 48000, 96000):
