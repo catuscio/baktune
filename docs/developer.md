@@ -217,7 +217,8 @@ lag in B and the change in level. Keep the outer two hits fixed. One answer is
   `source` (control, history or fresh), `input` (canonical task hash),
   `task`, private `key` and `audio` (source and guards hash or null).
   Only send `task`. Shuffle options before freezing. State the requested
-  contrasts and timing constraints in the visible question.
+  claims and timing constraints in the visible question. Use the same
+  vocabulary across questions when testing evidence selection.
 - Keep the common run IDs, hashes and costs. Replace `valid`, `measured`,
   `hits` and `reported` with the raw `answer` string and `audit` object
   or null. [The scorer](../tools/decision_score.py) derives the outcomes.
@@ -235,6 +236,34 @@ lag in B and the change in level. Keep the outer two hits fixed. One answer is
 | Audio | [Dry-run](../tools/decision_audio.py) valid moves that meet the design and reference requirements. Check linked mono PCM24 files against one map. Require exact PCM outside fades, at most one code of rounding inside, one unchanged copy of each protected attack and zero terminal delay. Refuse insufficient handles. Flag clicks, repeats, band or pair losses of 6 dB and low-band tail dips of 3 dB. Level-based warnings use a reference above −65 dBFS. These are screening thresholds. Listen to flagged passages. |
 | Musical intent | Require the musician's reference and preserve the declared events. Report historical direction, moved-note error and false moves separately. A deferral contributes no historical agreement. Record its coverage. |
 | Efficiency | Compare cached and new tokens, calls, errors and turn time. A faster response cannot justify losing a paired success. Cost-based adoption requires joint success on every candidate attempt. |
+
+**Testing evidence selection.** The ordered answer above measures arithmetic
+when the question supplies the comparisons. To test whether the agent
+selects the right measurements, set `task.pairs` to an object such as
+`{"limit":8,"db":["A_db","B_db"],"tolerance":0.05}`. Ask for the relevant
+comparisons in ordinary language. Keep the required pairs private. In the
+answer, replace the numeric array with, for example,
+
+```json
+[
+  {"left":"A","right":"B","delta":-16},
+  {"left":"B_far","right":"B","delta":4},
+  {"left":"B_db","right":"A_db","delta":0}
+]
+```
+
+Require direct evidence for every declared relation. Order is free. Reversing
+a pair reverses its sign. Check all claims including extra ones. Repetition,
+unknown readings, mixed time and level units, and wrong numbers fail diagnosis.
+Missing evidence earns no diagnostic credit. The design and reference checks
+remain separate for a well-formed reply. Use null entries in `history_ms` for
+new surrounding hits with no historical label. Keep protected indices explicit.
+Use the same tolerance for all pairs in one task. Describe one musical cue
+unambiguously. If two labels identify the same target, freeze both in the
+private `reference` list. If listening without editing satisfies the request,
+consider accepting both `keep` and `review` in `actions`. Retain the original
+score when an ambiguity emerges after testing. Report any sensitivity
+analysis separately and revise the next protocol before collecting more data.
 
 The [comparison](../tools/decision_bench.py) holds a proposal on any lost
 paired outcome, overclaim, changed protected hit, event inversion, missing

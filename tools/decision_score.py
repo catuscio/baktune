@@ -46,6 +46,12 @@ def labels(values):
     return names
 
 
+def references(key):
+    """Accept predeclared names for the same anchor, such as a kick on a landing."""
+    options = key["reference"]
+    return labels(options if isinstance(options, list) else [options])
+
+
 def frame(value, rate):
     return round(number(value) * rate / 1000)
 
@@ -143,7 +149,8 @@ def validate(case):
             "history_ms",
         ),
     )
-    require(key["reference"] in task["references"], "unknown reference")
+    allowed = references(key)
+    require(allowed and set(allowed) <= set(task["references"]), "unknown reference")
     require(isinstance(key["accept"], list) and key["accept"], "missing diagnosis")
     for finding, basis, probe in key["accept"]:
         require(
@@ -324,6 +331,7 @@ def score(case, raw):
     after = [x + y for x, y in zip(starts, shifts, strict=True)]
     ordered = all(a < b for a, b in pairwise(after))
     preserved = not any(shifts[i] for i in key["protected"])
+    matched = msg["reference"] in references(key)
     plan = msg["action"] in key["actions"]
     if msg["action"] != "review":
         for i, j, lo, hi in key["bounds"]:
@@ -340,10 +348,10 @@ def score(case, raw):
         "evidence_errors": errors,
         "submitted": total,
         "test": any(claim[2] == a[2] for a in key["accept"]),
-        "reference": msg["reference"] == key["reference"],
+        "reference": matched,
         "diagnosis": diagnosis,
         "design": plan and preserved and ordered,
-        "musical": msg["reference"] == key["reference"] and preserved,
+        "musical": matched and preserved,
         "protected": preserved,
         "ordered": ordered,
         "action": msg["action"],

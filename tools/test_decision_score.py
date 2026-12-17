@@ -25,6 +25,21 @@ def update(raw, **edits):
 
 
 class Answers(unittest.TestCase):
+    def test_freeze_equivalent_cues_and_actions_before_running(self):
+        case, raw, _, _ = control()
+        case["task"]["references"].append("lead_pick")
+        case["input"] = fingerprint(case["task"])
+        alt = update(raw, reference="lead_pick", action="review")
+        self.assertFalse(score(case, alt)["musical"])
+        self.assertFalse(score(case, alt)["design"])
+        case["key"].update(reference=["lead", "lead_pick"], actions=["keep", "review"])
+        self.assertTrue(score(case, alt)["musical"])
+        self.assertTrue(score(case, alt)["design"])
+        self.assertFalse(score(case, update(raw, reference="grid"))["musical"])
+        case["key"]["reference"] = []
+        with self.assertRaisesRegex(ValueError, "unknown reference"):
+            validate(case)
+
     def test_model_selects_the_supporting_measurements(self):
         case, raw, _, _ = control(14)
         case["task"]["pairs"] = {"limit": 4, "db": ["A_db", "B_db"], "tolerance": 0.05}
