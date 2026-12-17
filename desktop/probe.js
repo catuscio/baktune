@@ -5,10 +5,12 @@
   const log = (message) => invoke("report", { message: String(message) });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function until(f) {
-    for (let j = 0; j < 220; j++) {
-      if (f()) return f();
+    const deadline = Date.now() + 22000;
+    do {
+      const result = f();
+      if (result) return result;
       await wait(50);
-    }
+    } while (Date.now() < deadline);
     throw Error("timeout " + f);
   }
   try {
@@ -360,14 +362,23 @@
           const items = document.querySelectorAll(
             '.sf-instruments input[type="radio"]',
           );
-          return items.length === 3 && items;
+          return (
+            items.length === 3 &&
+            [...items].every(
+              (input) =>
+                !input.closest("[inert]") && !input.matches(":disabled"),
+            ) &&
+            items
+          );
         });
         if ([...inputs].some((i) => i.checked))
           throw Error("Preselected performance");
         const instrument = name.toLowerCase();
         const choose = [...inputs].find((i) => i.value === instrument);
-        choose.focus();
-        if (document.activeElement !== choose) throw Error("Instrument focus");
+        await until(() => {
+          choose.focus();
+          return document.activeElement === choose;
+        });
         choose.click();
         const file = async (label) =>
           until(() =>
@@ -426,7 +437,13 @@
           throw Error("Wrong sharing scope");
         await clickLabel("Stop sharing");
         await until(() => document.body.innerText.includes("Sharing stopped."));
-        document.querySelector("[data-tab-value=analysis]").click();
+        (
+          await until(() =>
+            document.querySelector(
+              ".tabs:not([inert]) [data-tab-value=analysis]",
+            ),
+          )
+        ).click();
         await until(() => document.querySelector(".hit-row"));
         const measured = await load("analyze");
         const i = measured.candidates.findIndex(
@@ -461,7 +478,13 @@
         el("#done").click();
         await until(() => window.songHost.read(1)?.approved === "B");
         await clickLabel("‹ Session");
-        document.querySelector("[data-tab-value=export]").click();
+        (
+          await until(() =>
+            document.querySelector(
+              ".tabs:not([inert]) [data-tab-value=export]",
+            ),
+          )
+        ).click();
         await clickLabel("Export in project");
         await until(() => document.body.innerText.includes(name + ".zip"));
         if (!(await load("song_open")).delivery?.verified)
