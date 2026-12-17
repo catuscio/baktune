@@ -4,7 +4,7 @@ Use unique working directories outside the skill. Keep the browser origin, port 
 
 ## Build a review from raw microphones
 
-`scripts/prepare.py` accepts common-origin mono PCM24 WAV microphones and optional aligned mono or stereo backing parts. Confirm the actual recording layout, microphone order, gain and first beat. In this example, four seconds at 48 kHz and 120 BPM span two bars. The second candidate delays a passage by 480 frames (10 ms) and returns to the original position.
+`scripts/prepare.py` accepts one or more common-origin mono or stereo PCM24 WAV recordings of the same take and optional aligned mono or stereo backing parts. Confirm the actual recording layout, microphone order, gain and first beat. In this example, four seconds at 48 kHz and 120 BPM span two bars. The second candidate delays a passage by 480 frames (10 ms) and returns to the original position.
 
 ```json
 {
@@ -37,7 +37,7 @@ Use unique working directories outside the skill. Keep the browser origin, port 
 }
 ```
 
-- File paths resolve from the config. Each matrix row gives one or two preview coefficients for a microphone. The matrix affects listening only. All audio inputs must share the same origin, length and sample rate. Optional part roles are `part`, `click` and `vocal`. Optional top-level `groups` uses the [dry audit indices](review.md).
+- File paths resolve from the config. Each matrix row gives one or two preview coefficients for a physical channel. In source order count mono once and stereo twice, left then right. For one mono file followed by a stereo file, `[[0.5,0.5],[0.5,0],[0,0.5]]` centers the first file and preserves the stereo pair. The matrix affects listening only. All audio inputs must share the same origin, length and sample rate. Optional part roles are `part`, `click` and `vocal`. Optional top-level `groups` uses the [dry audit indices](review.md).
 - Use consecutive section IDs beginning at 1. `start` and `end` bound the listening window in full-song frames, with the end excluded. Start on a bar. `bars` is an inclusive focus range. The optional `take` pair defines the absolute half-open range to assemble and defaults to the whole window. Do not assign padding to two edits.
 - Each version uses local [edit rows](review.md#common-edit-map) relative to its listening window. A is unedited. All delays must return to zero. Include enough handles for both arms and keep fades away from attacks. Timing rows are optional display markers. Provide measured values or omit them. Add `"locale":"ko"` for Korean controls.
 - Distinct review projects need distinct IDs. Keep source hashes pinned in the generated plan. Do not modify the plan or reuse a version letter for changed audio after approval.

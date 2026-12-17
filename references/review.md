@@ -31,13 +31,13 @@ A minimal `group.json` for `uv run --locked scripts/check_group.py group.json` l
 }
 ```
 
-Paths are relative to this file. Each pair is source and rendered output. Verify the complete microphone list. `start` is the source offset. Each edit holds a local fade start, **new cumulative delay**, fade length in frames and curve. Positive delay moves later. The initial delay is zero. Outside a fade the expected source index for output sample `i` is `start + i - delay`. A closed edit returns to zero.
+Paths are relative to this file. Each pair is source and rendered output. Verify the complete microphone list. Each file keeps its channel count. Channel indices in `groups`, measurement rules and monitor rows follow `pairs` order starting at zero. A mono kick followed by stereo overheads occupies channels 0, 1 and 2. `start` is the source offset. Each edit holds a local fade start, **new cumulative delay**, fade length in frames and curve. Positive delay moves later. The initial delay is zero. Outside a fade the expected source index for output sample `i` is `start + i - delay`. A closed edit returns to zero.
 
 Both arms follow complementary half-cosine weights. `linear_sum` keeps their sum constant, `power` normalizes their squared sum and `half` uses intermediate normalization. Omitted curve means `linear_sum`. The checker requires exact PCM16 or PCM24 outside fades and allows one quantization step inside. Inspect `first_bad_frame` on failure. Silence may hide movement. This test cannot establish sound quality or evaluate Flex stretching, dither or plugin processing.
 
 ## Refine an existing fade
 
-Use short dry mono PCM24 sections at 32 kHz or above. Add a `groups` object such as `{"tom":[0],"oh":[1,2],"close":[3]}`, assigning each microphone index once. Use real tom, overhead and other close microphones. Skip tools whose required groups are absent.
+Use short dry PCM24 sections. Choose 32 kHz or above for the full high band. If known, add `groups` such as `{"tom":[0],"oh":[1,2],"close":[3]}`. Use disjoint sets for fade ranking. With no explicit `close`, the checker combines assigned kick, snare, bottom and hat channels. The optimizer checks remaining channels at full bandwidth. Leave absent roles out.
 
 ```sh
 uv run --locked scripts/optimize_fades.py group.json NEW_DIRECTORY

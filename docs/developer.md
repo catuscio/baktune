@@ -56,7 +56,7 @@ Keep the plan, decisions, sources, working directories and receipts together. Sh
 
 [Agent tools](local-mcp.md) · [Guitar and bass guide](../references/strings.md) · [Research](../references/guitar-bass-research.md) · [Onset evaluation](verification.md#onset-evaluation)
 
-Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. Drum delivery requires mono PCM24 WAVs. Guitar and bass support mono or stereo PCM24 and float32 WAVs. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](#optional-audio-formats).
+Use common-origin WAV exports. The default installation reads PCM and IEEE float WAVs, including WAVEX. In the development source, drum delivery accepts one or more aligned mono or stereo PCM24 WAVs. [Preview 4](free-preview.md) accepts 2–32 mono files. Guitar and bass support mono or stereo PCM24 and float32 WAVs. For trusted AIFF, FLAC and other supported inputs, see [optional formats and native decoder risks](#optional-audio-formats).
 
 | What you have | Where to start |
 | --- | --- |
@@ -78,7 +78,7 @@ A dry-map check can catch an unintended channel move. It cannot decide whether a
 
 ### Scope and privacy
 
-- Drums support changes of tempo and meter at bar boundaries and a first downbeat offset. Guitar and bass use a fixed 4/4 grid. The fill auditor can use measured time slots or a stepped tempo map. The offline delivery path requires aligned mono PCM24 WAV microphones. Some high-band screens need at least 32 kHz and explicit mic groups.
+- Drums support changes of tempo and meter at bar boundaries and a first downbeat offset. Guitar and bass use a fixed 4/4 grid. The fill auditor can use measured time slots or a stepped tempo map. Confirm the drum take and its channel layout. Use 32 kHz or higher for the 15 kHz screens. The [audit guide](../references/fill-review.md) explains unavailable measurements.
 - Keep some audio before the first downbeat when counting attacks. Mapped screening includes an early attack if it is at most half a subdivision before the downbeat. Each beat has four subdivisions. The report keeps the measured timestamp and signed offset. Listening and edit boundaries stay on the original map. Run `uv run --locked --extra mcp python tools/check_onset_context.py` to compare a hard cut with two views of the same synthetic recording.
 - The player uses PCM16 listening copies and shared monitoring gain. Pre-mixed A/B exports support listening and decision tracking. Dry delivery requires the original microphones and their edit maps.
 - The scripts never operate Logic Pro directly. Perform any DAW import, grouping and bounce checks separately.
@@ -214,6 +214,14 @@ Test the available handles and the neighboring attacks for each join. A
 shift in milliseconds and a fade length in milliseconds are different
 parameters. The [performance guide](../references/performance.md) covers
 recording intent independently of automatic detections.
+
+#### Where a check runs
+
+- **Agent tools** inspect the selected files and prepare comparisons. The musician confirms which recordings capture the same take. Keep each independently played part separate, even when two files have the same role. Use [the role guide](../references/analysis.md) for repeated or unknown microphones.
+- **Delivery checks** verify the approved version, source identity, timing map and exported samples. A failed verification stops publication. [The file checks](../references/preflight.md) include exact PCM outside fades and allow one code of rounding inside for a shared drum map.
+- **Listening warnings** identify joins to revisit. A repeated dry source span can trigger a warning even without a detected attack. A local guitar or bass edit can carry that warning into its receipt. A warning never chooses a version.
+- **Offline measurements** are available with `uv run --locked scripts/dry_report.py group.json rules.json --phase-windows --decay-context`. See [custom channels and bands](../references/fill-review.md#choose-channels-and-bands). Keep the actual mono fold and DAW processing in the listening check.
+- **Development tests** compare methods before adoption. The earlier [decision benchmark](#fixed-observations) retains its original mono fixture, required groups and scoring rules for replay. Those fixture requirements apply only to that study.
 
 #### Fixed observations
 
@@ -405,7 +413,7 @@ For Python proposals, review `pyproject.toml` and `uv.lock`, run `make audit`, r
 
 After importing a dry drum delivery, point `--media` to the independent WAV
 copies with their original names. This verifies the edit map and ZIP, then
-compares every mono PCM24 sample while allowing DAW metadata chunks to differ.
+compares every PCM24 sample in each mono or stereo file while allowing DAW metadata chunks to differ.
 It cannot assess region positions, fades, plug-ins or playback routing.
 
 ```sh

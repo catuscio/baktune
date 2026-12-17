@@ -2,6 +2,149 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Recording layouts and listening checks
+
+December 18, 2026. Local source through `3de9feb`, Apple silicon, macOS 27.2.1,
+Python 3.12.13. [Preview 4](free-preview.md) predates these changes. No
+musician approvals, model defaults or released packages changed.
+
+Ten synthetic layouts ran twice with different filenames, folders and
+selection orders. There were 1–37 files and up to 39 physical channels.
+The fixtures included unknown roles, repeated kicks, ambient-only takes,
+mixed stereo and mono inputs and independent backing parts. Roles and
+membership were **explicit**. These tests measure preservation after mapping.
+
+| End-to-end requirement | `b7ecf5d` | Current |
+| --- | ---: | ---: |
+| Retain the selected recordings in the analysis input | 4/20 | 20/20 |
+| Export the correct files and match the independent PCM24 calculation | 8/20 | 20/20 |
+| Complete the dry report | 0/20 | 20/20 |
+
+The earlier path rejected 12 layouts before rendering. The other eight
+needed additional measurement groups. A completed report can still request
+listening. All paired exports matched after accounting for file order.
+Twelve earlier mono cases retained the same fade rankings and PCM hashes.
+See [layout tests](../scripts/test_track_layout.py) and [measurement rules](../references/fill-review.md#choose-channels-and-bands).
+
+On synthetic guitar and bass takes, the stdio client measured a target,
+13 linked files and 25 separate backing parts. Desktop worker and CLI
+exports of the 14 linked recordings matched byte for byte. Duplicate paths
+including hard links were rejected across roles. The compiled web UI with
+a simulated bridge preserved 37 selections in order, disabled three backing
+tracks and reset a removed reference to grid in both languages.
+
+### The first hi-hat after a fill
+
+A synthetic 120 BPM, 4/4 test used eight 48 kHz WAVs. The drum group was
+kick, hi-hat, snare, stereo overheads and room. Lead guitar, rhythm guitar
+and bass stayed independent. The first two sixteenth-note slots of bar 2
+had no hi-hat. The second kick and the first hi-hat shared the third slot.
+
+1. A local stdio client called `inventory`, checked the IDs and ran
+   `screen_drums`. In bar 2, `drum_hits` measured the kick and hat at
+   +12 and +22 ms relative to the lead guitar.
+2. After sharing a disposable project, the test read `current_project` and
+   sent `propose_sections` a 12 ms advance at bar 2, beat 1.5. The worker
+   prepared A (original), B (12 ms earlier) and C (6 ms earlier). Export
+   failed before a choice was recorded.
+3. The test simulated a B approval locally. Two 25 ms linear crossfades
+   moved the group by −576 samples and returned it to zero delay. The
+   output peaks shifted from 2,262 and 2,272 ms to 2,250 and 2,260 ms.
+   The 10 ms spacing survived. Five WAVs with six channels and the ZIP
+   verified against the edit map. The eight source hashes stayed unchanged.
+
+This tests the handoff and sample positions. The musician still chooses
+the reference, the linked tracks and the version to keep.
+
+### What the checks caught
+
+- [Source reuse](../scripts/test_join_review.py) without a detected attack
+  went from 0/96 to 96/96 detections with 0/224 false alerts on synthetic
+  controls. Two adjacent changing source frames must recur outside fades.
+  A warning invites listening.
+- [Decay checks](../scripts/test_decay_context.py) mapped the source arms
+  before smoothing. A nearby untouched burst triggered 288/288 false low-band
+  alerts with the old calculation and 0/288 with mapped energy. A simulated
+  high-band counterpart showed the same pattern. The new calculation flagged
+  24/24 cancellation controls, cleared 24/24 aligned examples and marked 24
+  silent windows weak.
+- [Pair measurements](../scripts/test_phase_windows.py) reproduced an
+  earlier 196-join table within 0.001 dB. On 199 joins of the same development
+  recording, 33,385 pair, band and window combinations were measurable and
+  47 were weak. None crossed the 3 dB loss threshold at 60 or 100 ms.
+  Individual-channel decay still warranted **review**. There were 72 short
+  warnings at 68 joins. Of these, 12 persisted at 24 ms and none at 40 ms.
+  Simulated sums cannot establish compatibility with the actual DAW mix.
+
+Two experimental searches revisited the same 22 unresolved move maps in
+the [inspection study](#inspecting-a-passage-on-demand). Neither met the
+five additional clear cases required. Both initially cleared five. Further
+attack, decay and simulated monitoring tests left **three** from 9,840
+trials in 9.4 s and **two** from 34,302 trials in 26.0 s. The second search
+had seen an earlier validation test. No automatic repair was adopted.
+A separate sensitivity check at the 12 persistent joins retained three
+technical candidates for listening. No audio was published from the search.
+
+### Cost and regression checks
+
+Two local process runs per version on that dry report averaged 13.60 s
+and 740 MiB peak RSS at `b7ecf5d`, then 10.72 s and 159 MiB after streaming
+the attack detector at `72b2a61`. A final run took 11.87 s and 162 MiB.
+The report matched after excluding the new channel-count and band metadata.
+These are observations on one machine and one song.
+
+- `make check` ran 277 tests with three optional skips. `make check-formats`
+  passed all 23 player tests. `make check-benchmark` passed 41 tests that
+  overlap the main suite.
+- `make check-tla` passed nine bounded models and 39 expected counterexamples.
+  The two new [models](../formal/README.md) covered 46,305 reuse states and
+  2,688 layout states. They check index and ownership logic. Signal checks
+  run separately.
+- `desktop/check-mac.sh` and the Rust release test passed on a disposable
+  build. The native WebView restored decisions across restarts, tested
+  playback, guitar and bass exports, drum verification and a blocked delivery.
+  Maximum steady stereo RMS error was 0.00001084 per side on the synthetic
+  monitor, excluding switches. The production frontend build passed with
+  a Vite warning about the size of its main JavaScript chunk.
+
+## Response size and round trips
+
+December 18, 2026. Source `3de9feb`. With synthetic WAVs and an actual
+local stdio MCP client, we read every row in four alternating trials.
+Sizes use compactly serialized UTF-8 structured responses. They exclude
+request bodies, protocol overhead and model usage.
+
+| Query | Whole response | Compact pages | Larger page |
+| --- | ---: | ---: | ---: |
+| One file | 100 B | 124 B | 124 B |
+| 129 files | 11,364 B | 5,923 B in 5 calls | 5,608 B in 2 calls |
+| One guitar note | 340 B | 354 B | — |
+| 64 guitar notes | 7,102 B | 3,132 B in 3 calls | — |
+| 64 bass notes | 7,082 B | 3,126 B in 3 calls | — |
+| 64 drum hits | — | 4,788 B in 3 calls | 4,456 B in 1 call |
+
+The default pages were 32 files or 24 events. Larger pages requested 128.
+The inventory rows preserved order, names and formats. Hit pages matched
+exactly. String pages agreed on sample positions, reference differences
+and gaps. Full mode includes ranking while compact mode adds other estimates.
+For local questions a single page may suffice.
+
+### Which calculations to keep optional
+
+We replayed 314 recorded calls from the study below with the original code.
+In 79 interval queries the basic lookup returned all the same raw rows and
+page boundaries. Derived fields raised their combined response size from
+112,858 to 225,053 bytes. The separate move check used 6,456 bytes over
+40 calls. In 29 of the 36 replies that used it, the submitted move matched
+a tested move. Holding each reply and its queries fixed, all 159 replies
+still had the same observable evidence IDs and expanded answers when we
+omitted move checks and substituted basic lookups for interval queries.
+
+This is a post-hoc test of data availability. A model could reason
+differently without the additional calculations. The two helpers were
+offered together in the experiment. The earlier study cannot attribute
+a gain or loss to either one alone. Keep them experimental.
+
 ## Inspecting a passage on demand
 
 December 17–18, 2026. Apple silicon, macOS 27.2.1, Python 3.12.13.

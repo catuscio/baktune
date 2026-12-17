@@ -8,12 +8,18 @@ For a browser-only conversation, use the [client guide](free-preview.md#clients)
 
 ## Small, precise requests
 
+These examples describe the source tree. [Preview 4](free-preview.md) supports 2–32 mono drum files. Check the tools advertised by your installed version before requesting a larger or stereo group.
+
 1. Call `inventory(compact=true)`. Each row contains an @ID, relative filename and format index. Formats contain sample rate, frames, channels and encoding. A null index means unreadable. Use the returned next offset only when needed. The default page is 32 rows. Legacy `inventory()` still returns every file.
 2. Confirm roles and resolve the selected IDs using `inventory(check=[...])`. IDs depend on local path and file metadata. A change requires refreshing the inventory. They are shortcuts, not proof of audio integrity.
 3. Call `screen_drums` once with confirmed tracks. Pass the result ID to `drum_hits(id,first,last)` in the same session to page through the relevant bars without running analysis again. Offsets use milliseconds. The default page is 24 hits.
 4. Use `review_drums` or `strings` for a listening link. To work in a native project, call `open_player`, ask the musician to confirm and share it, then use `current_project` and `propose_sections`. A listening link and a native project have separate choices. The agent cannot approve.
 
-For guitar and bass, call `strings(..., compact=true)` to get the first note page, then `string_notes(id,offset,limit)` with the same connection. Sample indices start at the listening window. Treat hold and pitch motion as estimates.
+In the development source, `screen_drums` accepts lists for `kick`, `snare`, `bottom`, `tom`, `hat`, `oh`, `room` and `drum` (confirmed drum recording with unknown role). Any one drum role suffices. Keep `rhythm`, `lead`, `guitar`, `bass`, `vocal` and `backing` separate. Only the explicit `microphones` list in `review_drums` links files for an edit. See [repeated roles](../references/analysis.md).
+
+For guitar and bass, call `strings(..., compact=true)` to get the first note page, then `string_notes(id,offset,limit)` with the same connection. Sample indices start at the listening window. Treat hold and pitch motion as estimates. Put simultaneous captures of the target in `linked`. Put separate performances in `backing`. Give each reference a distinct label.
+
+Use the first page for a local question. When you need every row, `inventory` in compact mode, `drum_hits` and `string_notes` each accept `limit=128`. Pass the returned `next` as `offset` until it is null. A larger page reduces calls when reading the entire result. [Measured trade-offs](verification.md#response-size-and-round-trips) depend on the query.
 
 For CLI equivalents, use `./baktune tracks SONG`, `./baktune tracks SONG --check @ID` and `./baktune hits REPORT 61 62`. REPORT is the local analysis directory with hits.csv.
 
@@ -46,7 +52,7 @@ For a manual stdio connection use the absolute path to `./baktune` as command wi
 | request_cancel | Request cancellation of the linked job |
 | demo | Synthetic drum comparison |
 | screen_drums | Role-based analysis with optional downbeat offset |
-| review_drums | 2–32 distinct aligned mono PCM24 captures with shared edits |
+| review_drums | One or more distinct aligned mono or stereo PCM24 WAVs from one take |
 | strings | Guitar or bass analysis and optional listening variants |
 | string_notes | Page through existing guitar or bass evidence in the same session |
 

@@ -1,10 +1,10 @@
 # Audit fills and seams
 
-Start with an aligned, mono PCM24 [group](review.md#common-edit-map) at 32 kHz or higher. Check the full dry group before interpreting any detection. Work only on authorized copies.
+Use an aligned mono or stereo PCM24 [group](review.md#common-edit-map) at 22.05 kHz or above. Use 32 kHz or higher for the full high band. Check the full dry group before interpreting any detection. Work only on authorized copies.
 
 ## Configure the detector
 
-Adapt [fill-example.json](fill-example.json) to this recording. Each lane has a zero-based index in `pairs`, a band in Hz, a minimum detection gap in ms and a floor relative to strong source attacks. Test a shorter gap separately for flams. Keep overhead cymbal evidence out of the combined sequence with `sequence: false`.
+Adapt [fill-example.json](fill-example.json) to this recording. Each lane has a zero-based channel index in source order (stereo takes two indices, left then right), a band in Hz, a minimum detection gap in ms and a floor relative to strong source attacks. Test a shorter gap separately for flams. Keep overhead cymbal evidence out of the combined sequence with `sequence: false`.
 
 Tempo is in quarter notes per minute. For a stepped tempo map use increasing `tempo_ms` rows of file milliseconds and BPM beginning at zero. Approximate ramps carefully or supply measured slot times. Define `durations` in quarter notes and `fit` as a relative tolerance. Leave unmatched intervals free.
 
@@ -23,6 +23,29 @@ uv run --locked scripts/dry_report.py group.json rules.json > report.json
 - `click_mics` compares second differences with both sources. `repeat_ms` estimates repeated material outside the fade when delay increases. `repeat_corr` measures high-band overhead similarity. Check `fade_db` against reference energy and `relative_pair_db` for changes in summed energy relative to individual channels. Confirm low-frequency outliers over longer windows and in mono. `clipping` lists runs at the PCM rails. Separate existing contacts from new ones.
 - `dry_report.py` returns a nonzero status for a failed map or listed attack and seam warnings. Inspect the detailed clipping, pair and decay data even when the map passes. Check output files again after every change.
 
+### Choose channels and bands
+
+For the current source, the following read-only command checks the dry map and both optional screens.
+
+```sh
+uv run --locked scripts/dry_report.py group.json rules.json --phase-windows --decay-context
+```
+
+Use `{}` in `rules.json` to run without attack lanes. For a mono file followed by a stereo file, the example below checks all pairs in two bands and the decay of channels 0 and 2. Replace those indices with the channels you intend to measure. Each option overrides its own preset. Give each decay measurement a distinct name and keep every upper frequency below half the sample rate.
+
+```json
+{
+  "phase_bands": [[45, 180], [45, 350]],
+  "decay_bands": {
+    "sustain": {"channels": [0, 2], "band": [60, 1800]}
+  }
+}
+```
+
+- `pcm_mismatch` stops analysis. `review` asks for inspection. Both return a nonzero exit code.
+- `map_verified` covers the samples and selected checks. Always read `skipped` at the top level and inside each screen. Missing roles or lanes and a single channel can make individual checks inapplicable.
+- A requested screen with incomplete context or only weak results on edited material requests review. Verify the actual DAW mix separately.
+
 ### Check a short cancellation over longer windows
 
 Run `uv run --locked scripts/dry_report.py group.json rules.json --phase-windows`
@@ -33,8 +56,7 @@ it compares the power of the sum divided by the sum of the two channel
 powers with the same ratio for the weighted source arms.
 
 `phase_windows.warnings` lists drops of at least 3 dB with a clip-local
-frame and zero-based channel pair. A warning, incomplete window or absence
-of any measurable pairs on an edited take requests review. `weak` counts
+frame and zero-based channel pair. A warning, incomplete window or lack of measurable pairs on an edited multichannel take requests review. `weak` counts
 comparisons excluded for low power (−100 dBFS or lower on either side)
 or a near-null reference sum. A single loud mic can dominate the ratio.
 Listen for changes in mono and check the actual stereo mix. This screen
@@ -43,7 +65,7 @@ cannot certify phase or decide whether to invert a mic.
 ### Check decays near a moved hit
 
 Add `--decay-context` to `dry_report.py`, alone or with `--phase-windows`.
-For each tom (45–180 Hz) and overhead (5–15 kHz), the check maps source
+For toms (45–180 Hz), overheads (5–15 kHz) and rooms (45 Hz–15 kHz), the default check maps source
 power through the neighboring edits before averaging it over 12 and 60 ms.
 This avoids counting a nearby hit on the unused side of a fade.
 The original `tom_windows` values remain available.
@@ -58,7 +80,7 @@ indicate partial cancellation. `similarity` is their normalized dot product.
 Both are null if either contribution has negligible energy.
 
 `weak` counts windows without an active reference. Warnings, incomplete
-context, or no measurements on an edited take request review. A brief dip
+context, or only weak results on an edited take request review. A brief dip
 does not establish an audible cut. Both checks leave the audio and
 approval state untouched.
 
