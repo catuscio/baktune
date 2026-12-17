@@ -135,3 +135,27 @@ column for every side. All 2,688 cases also run against the Python
 recordings, merging by role or dropping a stereo side must yield a
 counterexample. This checks the chosen mapping. Only the musician can tell
 which microphones captured the same performance.
+
+## One performance per project
+
+[Performance.tla](Performance.tla) checks the same project lifecycle for
+drums, guitar and bass. A musician selects one or both simultaneous captures
+in either order. An independent double and a timing reference remain outside
+the edit. Sharing requires a matching folder, project ID, revision,
+instrument and ordered target list.
+
+Mandatory checks must pass before approval and publication. An advisory
+warning or inconclusive listening check leaves both the original and the edit
+available to the musician. Neither the agent nor a check may approve. A revisit
+flag or a changed decision, source, preview, dry signal or edit map blocks
+publication. The export must retain file order, mono PCM24 and stereo float32
+formats, and the chosen map on every channel.
+
+TLC explores 1,011 distinct states. Eighteen negative controls include a
+wrong folder, a substituted instrument, a changed encoding and a policy
+that wrongly blocks a healthy choice with a listening warning. The model
+uses symbolic hashes and maps for one passage. It assumes accurate grouping
+by the musician. It cannot establish audibility, validate real samples or
+prove the implementation conforms. See the [project](../scripts/test_instrument_projects.py),
+[delivery](../scripts/test_performance_delivery.py) and [player](../desktop/session.test.mjs)
+tests for concrete cases.
