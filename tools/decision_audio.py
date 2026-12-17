@@ -60,8 +60,10 @@ def anchors(task, spec, shifts):
     rate = task["rate"]
     require(spec["rate"] == rate, "sample rate mismatch")
     result = [(pos, 0) for pos in spec["fixed"]]
+    # Inspection views carry absolute file times. Fixed guards are clip-local.
+    origin = spec["zero"] - task.get("inspect", {}).get("start", 0)
     for name, d in zip(task["events"], shifts, strict=True):
-        result.append((frame(task["readings"][name], rate) + spec["zero"], d))
+        result.append((frame(task["readings"][name], rate) + origin, d))
     result.sort()
     require(len({i for i, _ in result}) == len(result), "ambiguous anchor")
     return result

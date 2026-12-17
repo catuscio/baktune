@@ -39,6 +39,14 @@ def check_audit(case, row, result):
 
 
 def decision_result(case, row):
+    if "inspect" in case["task"]:
+        from decision_inspect import replay
+
+        payload, _, errors = replay(case["task"], row["answer"])
+        require(
+            len(payload["calls"]) == row["calls"] and errors == row["errors"],
+            "wrong inspection cost",
+        )
     result = score(case, row["answer"])
     result["joint"] = all(result[k] for k in AXES)
     result["audio"] = check_audit(case, row, result)

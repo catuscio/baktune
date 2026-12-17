@@ -119,6 +119,10 @@ def validate(case):
         "references",
     )
     paired = "pairs" in task
+    inspection = "inspect" in task
+    if inspection:
+        inputs = (*inputs, "inspect")
+        require(paired, "inspection needs signed pairs")
     fields(task, (*inputs, "pairs") if paired else inputs)
     require(case["input"] == fingerprint(task), "observation drift")
     require(
@@ -147,6 +151,7 @@ def validate(case):
             "protected",
             "bounds",
             "history_ms",
+            *(("routes", "aliases") if inspection else ()),
         ),
     )
     allowed = references(key)
@@ -193,6 +198,11 @@ def validate(case):
                 "incompatible measurement",
             )
     contrasts(case)
+    if inspection:
+        from decision_inspect import validate_routes, validate_sheet
+
+        validate_sheet(task)
+        validate_routes(task, key)
     actions = labels(key["actions"])
     require(actions and all(x in DECISIONS for x in actions), "bad decision")
     protected = key["protected"]
@@ -226,7 +236,7 @@ def validate(case):
             vector(history, n)
 
 
-def decode(task, raw):
+def decode(task, raw, *, off_target=False):
     """An invalid model response counts as an attempt. Invalid owner data raises."""
     require(isinstance(raw, str) and len(raw) <= 65536, "invalid answer")
     msg = json.loads(raw, object_pairs_hook=unique)
@@ -240,11 +250,13 @@ def decode(task, raw):
     require(msg["basis"] in BASES and msg["action"] in DECISIONS, "undeclared claim")
     n = len(task["events"])
     moving = msg["action"] == "move"
-    vector(msg["moves_ms"], n if moving else 0)
+    vector(msg["moves_ms"], n if moving and not off_target else 0)
     displacements = (
-        [frame(x, task["rate"]) for x in msg["moves_ms"]] if moving else [0] * n
+        [frame(x, task["rate"]) for x in msg["moves_ms"]]
+        if moving and not off_target
+        else [0] * n
     )
-    require(not moving or any(displacements), "empty move")
+    require(not moving or off_target or any(displacements), "empty move")
     return msg, displacements
 
 
@@ -308,6 +320,8 @@ def evidence(case, submitted):
         elif pair in required:
             support += 1
         seen.add(pair)
+    for route in case["key"].get("routes", []):
+        support = max(support, sum(frozenset(pair) in seen for pair in route))
     return support, errors, len(submitted)
 
 
@@ -316,8 +330,20 @@ def score(case, raw):
     validate(case)
     task, key = case["task"], case["key"]
     rate = task["rate"]
+    off_target = False
+    traced = None
+    if "inspect" in task:
+        from decision_inspect import replay
+
+        # A broken receipt must stop evaluation. A bad answer earns no credit.
+        traced = replay(task, raw)
     try:
-        msg, shifts = decode(task, raw)
+        if traced is not None:
+            from decision_inspect import expand
+
+            record, seen, _ = traced
+            raw, off_target = expand(task, key, record, seen)
+        msg, shifts = decode(task, raw, off_target=off_target)
         support, errors, total = evidence(case, msg["evidence"])
     except (TypeError, ValueError, OverflowError, RecursionError):
         return {"valid": False, **dict.fromkeys(AXES, False), "history": None}
@@ -330,7 +356,7 @@ def score(case, raw):
     starts = [frame(task["readings"][name], rate) for name in task["events"]]
     after = [x + y for x, y in zip(starts, shifts, strict=True)]
     ordered = all(a < b for a, b in pairwise(after))
-    preserved = not any(shifts[i] for i in key["protected"])
+    preserved = not off_target and not any(shifts[i] for i in key["protected"])
     matched = msg["reference"] in references(key)
     plan = msg["action"] in key["actions"]
     if msg["action"] != "review":
@@ -357,6 +383,8 @@ def score(case, raw):
         "action": msg["action"],
         "shifts": shifts,
         "history": agreement(
-            key["history_ms"], None if msg["action"] == "review" else shifts, rate
+            key["history_ms"],
+            None if msg["action"] == "review" or off_target else shifts,
+            rate,
         ),
     }
