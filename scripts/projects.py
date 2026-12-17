@@ -23,6 +23,7 @@ from uuid import uuid4
 from core.tracks import BACKING, MICS, REFERENCES, ROLES, suggest_role
 from platform_io import acquire, lock_file
 from timing_map import song_grid
+from track_index import song_folder, wav_files
 
 APP = Path.home() / "Library/Application Support/BakTune"
 DEFAULT_CACHE = Path.home() / "Library/Caches/BakTune"
@@ -170,57 +171,43 @@ def _sha(path, job=None):
 def scan(folder):
     from studio import audio_io
 
-    root = Path(folder).resolve(strict=True)
-    if not root.is_dir() or root in (Path.home(), Path(root.anchor)):
-        raise ValueError("이 곡의 WAV 폴더를 선택하세요.")
+    try:
+        root = song_folder(folder)
+    except ValueError as exc:
+        raise ValueError("이 곡의 WAV 폴더를 선택하세요.") from exc
     tracks: list[dict] = []
-    for parent, dirs, files in os.walk(root):
-        dirs[:] = [
-            d
-            for d in dirs
-            if not d.startswith(".")
-            and not d.lower().endswith((".baktune", ".logicx", ".app"))
-        ]
-        for name in files:
-            path = Path(parent) / name
-            if (
-                name.startswith(".")
-                or path.suffix.lower() != ".wav"
-                or path.is_symlink()
-                or not path.is_file()
-            ):
-                continue
-            rel = unicodedata.normalize("NFC", str(path.relative_to(root)))
-            track = {
-                "id": hashlib.sha256(rel.encode()).hexdigest()[:16],
-                "name": rel,
-                "path": str(path),
-                "role": suggest_role(path.stem),
-                "bytes": path.stat().st_size,
-            }
-            try:
-                info = audio_io.info(path)
-                track.update(
-                    rate=info.samplerate,
-                    channels=info.channels,
-                    frames=info.frames,
-                    format=info.subtype,
-                    eligible=info.channels in (1, 2)
-                    and info.subtype == "PCM_24"
-                    and info.samplerate >= 22050
-                    and info.frames > 0,
-                )
-            except (OSError, ValueError, RuntimeError):
-                track.update(
-                    eligible=False,
-                    role="skip",
-                    rate=0,
-                    channels=0,
-                    frames=0,
-                    format="invalid",
-                    error="WAV를 다시 내보내세요.",
-                )
-            tracks.append(track)
+    for path in wav_files(root):
+        rel = unicodedata.normalize("NFC", str(path.relative_to(root)))
+        track = {
+            "id": hashlib.sha256(rel.encode()).hexdigest()[:16],
+            "name": rel,
+            "path": str(path),
+            "role": suggest_role(path.stem),
+            "bytes": path.stat().st_size,
+        }
+        try:
+            info = audio_io.info(path)
+            track.update(
+                rate=info.samplerate,
+                channels=info.channels,
+                frames=info.frames,
+                format=info.subtype,
+                eligible=info.channels in (1, 2)
+                and info.subtype == "PCM_24"
+                and info.samplerate >= 22050
+                and info.frames > 0,
+            )
+        except (OSError, ValueError, RuntimeError):
+            track.update(
+                eligible=False,
+                role="skip",
+                rate=0,
+                channels=0,
+                frames=0,
+                format="invalid",
+                error="WAV를 다시 내보내세요.",
+            )
+        tracks.append(track)
     if len({t["id"] for t in tracks}) != len(tracks):
         raise ValueError("같은 이름으로 인식되는 파일이 있어요. 이름을 구분해 주세요.")
     return {

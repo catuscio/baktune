@@ -40,9 +40,8 @@ IDs and measurements unchanged. Omit locale for automatic player controls."""
 
 
 def bridge(root: Path, output: Path):
-    root = root.expanduser().resolve(strict=True)
-    if not root.is_dir() or root == Path(root.anchor) or root == Path.home():
-        raise ValueError("Choose a dedicated WAV folder")
+    index = TrackIndex(root.expanduser())
+    root = index.root
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     server = PairedMCP("BakTune", home=HOME.resolve(), folder=root, instructions=GUIDE)
     register(server, HOME.resolve())
@@ -66,8 +65,6 @@ def bridge(root: Path, output: Path):
             + "\nUse the available MCP tools for local actions.\n"
             + (skill if skill.exists() else base / "SKILL.md").read_text()
         )
-
-    index = TrackIndex(root)
 
     def wav(name: str):
         return str(index.resolve(name))
@@ -103,12 +100,8 @@ def bridge(root: Path, output: Path):
         if offset or limit != 32:
             raise ValueError("Use compact=true for pagination")
         rows = []
-        for path in sorted(root.rglob("*")):
-            if path.suffix.lower() != ".wav" or path.is_symlink() or not path.is_file():
-                continue
+        for path in index.files():
             name = str(path.relative_to(root))
-            if any(p.startswith(".") for p in path.relative_to(root).parts):
-                continue
             try:
                 info = audio_io.info(Path(wav(name)))
                 rows.append(

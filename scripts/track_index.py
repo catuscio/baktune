@@ -6,7 +6,40 @@ import json
 import os
 from pathlib import Path
 
-from studio import audio_io
+_PACKAGES = (".baktune", ".logicx", ".app")
+
+
+def song_folder(folder):
+    path = Path(folder)
+    root = path.resolve(strict=True)
+    if (
+        path.is_symlink()
+        or not root.is_dir()
+        or root in (Path.home().resolve(), Path(root.anchor))
+        or root.name.lower().endswith(_PACKAGES)
+    ):
+        raise ValueError("Choose one song folder")
+    return root
+
+
+def _visible(name):
+    return not name.startswith(".") and not name.lower().endswith(_PACKAGES)
+
+
+def wav_files(root):
+    """One discovery boundary for the picker, agent and project importer."""
+    for parent, folders, files in os.walk(root):
+        folders[:] = [name for name in folders if _visible(name)]
+        for name in files:
+            if name.startswith(".") or not name.lower().endswith(".wav"):
+                continue
+            path = Path(parent) / name
+            if (
+                path.suffix.lower() == ".wav"
+                and path.is_file()
+                and path.resolve() == path
+            ):
+                yield path
 
 
 def identity(path):
@@ -22,25 +55,11 @@ def identity(path):
 
 class TrackIndex:
     def __init__(self, root):
-        self.root = root.resolve(strict=True)
-        if not self.root.is_dir() or self.root in (
-            Path.home().resolve(),
-            Path(self.root.anchor),
-        ):
-            raise ValueError("Choose one song folder")
+        self.root = song_folder(root)
         self.known = {}
 
     def files(self):
-        for path in sorted(self.root.rglob("*")):
-            if (
-                path.suffix.lower() != ".wav"
-                or not path.is_file()
-                or path.resolve() != path
-            ):
-                continue
-            rel = path.relative_to(self.root)
-            if not any(p.startswith(".") for p in rel.parts):
-                yield path
+        yield from sorted(wav_files(self.root))
 
     def resolve(self, name):
         if name.startswith("@") and not name.lower().endswith(".wav"):
@@ -59,7 +78,7 @@ class TrackIndex:
         path = self.root / rel
         if (
             rel.is_absolute()
-            or any(p.startswith(".") for p in rel.parts)
+            or not all(map(_visible, rel.parts))
             or path.suffix.lower() != ".wav"
             or not path.is_file()
             or path.resolve() != path
@@ -68,6 +87,8 @@ class TrackIndex:
         return path
 
     def compact(self, offset=0, limit=32):
+        from studio import audio_io
+
         if offset < 0 or not 1 <= limit <= 128:
             raise ValueError("Use offset >= 0 and limit 1–128")
         paths = list(self.files())
