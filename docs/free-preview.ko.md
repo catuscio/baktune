@@ -1,6 +1,6 @@
 # Mac에 박튠 설치하기
 
-[English](free-preview.md) · Apple M 시리즈 Mac · macOS 13 이상 · Preview 9
+[English](free-preview.md) · Apple M 시리즈 Mac · macOS 13 이상 · Preview 10
 
 [다운로드](#install) · [첫 실행 경고](#security) · [AI 앱 연결](#clients) · [내 녹음](#ai) · [업데이트](#manage)
 
@@ -8,7 +8,7 @@
 
 ## 1. 박튠 열기
 
-1. 녹음이 있는 Mac에서 [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.9/BakTune-preview-arm64.zip)를 누르세요. 처음 연결할 때는 인터넷이 필요해요.
+1. 녹음이 있는 Mac에서 [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.10/BakTune-preview-arm64.zip)를 누르세요. 처음 연결할 때는 인터넷이 필요해요.
 2. **Finder → 다운로드**에서 **BakTune-preview-arm64.zip**을 더블클릭하세요. 이미 **BakTune** 폴더가 보이면 다음으로 넘어가세요.
 3. **BakTune** 폴더를 통째로 왼쪽 **응용 프로그램**으로 끌어 놓으세요.
 4. **응용 프로그램 → BakTune**에서 **BakTune** 앱을 더블클릭하세요.
@@ -18,7 +18,7 @@
 <details>
 <summary>선택 사항 · 다운로드한 ZIP이 배포본과 같은지 확인하기</summary>
 
-[**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.9/SHA256SUMS)와 원본 ZIP을 다운로드 폴더에 보관하세요. 파일명은 그대로 두고 터미널에 아래 한 줄을 붙여 넣으세요.
+[**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.10/SHA256SUMS)와 원본 ZIP을 다운로드 폴더에 보관하세요. 파일명은 그대로 두고 터미널에 아래 한 줄을 붙여 넣으세요.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -137,11 +137,11 @@ AI 앱을 연결한 뒤 박튠 시작 화면에서 **최근 작업 이어하기*
 
 ## 업데이트와 연결 해제
 
-Preview 7 이하에서는 위 링크로 Preview 9를 직접 받으세요. Preview 8부터 Mac 메뉴 막대에서 **BakTune → 업데이트 확인…**을 누르면 새 프리뷰의 GitHub 배포 페이지를 열 수 있어요. 설치는 직접 진행하세요.
+Preview 9 이하는 위 링크로 Preview 10을 직접 설치하세요. Preview 10부터는 작업을 저장하고 플레이어와 AI 앱을 닫은 뒤 **BakTune → 업데이트 확인…**을 누르세요. 서명된 새 프리뷰가 있으면 **다운로드 및 설치**를 선택하세요. 박튠이 파일을 검증하고 앱을 교체한 뒤 기존 연결을 갱신하고 다시 열립니다. 쓰기 권한이 있는 응용 프로그램 폴더에서 실행하세요.
 
 오브 설정에서 **피드백 보내기**를 선택하거나 AI에게 초안을 요청하세요. 이메일 없이도 보낼 수 있고 Mac에서 확인한 뒤 전송돼요. [개인정보 안내](privacy.md)
 
-- **업데이트**하려면 작업을 저장하고 플레이어와 AI 앱을 종료하세요. 이전 앱을 따로 옮기고 [새 버전을 설치](#install)하세요. 새 앱의 **설정 → 이 버전으로 업데이트**는 기존 연결 방식을 유지해요. 대화 중에 폴더를 고르려면 사용하는 앱마다 [연결 버튼](#clients)을 한 번씩 누르세요. 새 버전이 열리면 이전 앱만 휴지통에 넣으세요.
+- **직접 업데이트**하려면 작업을 저장하고 플레이어와 AI 앱을 종료하세요. 이전 앱을 따로 옮기고 [새 버전을 설치](#install)하세요. 새 앱의 **설정 → 이 버전으로 업데이트**는 기존 연결 방식을 유지해요. 대화 중에 폴더를 고르려면 사용하는 앱마다 [연결 버튼](#clients)을 한 번씩 누르세요. 새 버전이 열리면 이전 앱만 휴지통에 넣으세요.
 - **현재 곡 연결을 해제**하려면 AI에게 “박튠에서 이 녹음 폴더 연결을 해제해 줘”라고 하세요. **공유 중단**은 프로젝트 요약 공유만 멈춰요.
 - **삭제**하려면 새 앱의 **설정 → 제거 확인**에서 제거를 완료하고 앱을 휴지통에 넣으세요. 녹음, 프로젝트와 설정 백업은 남아요. 백업에는 인증 정보가 있을 수 있어요.
 

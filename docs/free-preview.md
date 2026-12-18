@@ -1,6 +1,6 @@
 # Install BakTune on Mac
 
-[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 9
+[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 10
 
 [Download](#install) · [First launch](#security) · [Connect your assistant](#clients) · [Open your recordings](#ai) · [Update](#manage)
 
@@ -8,7 +8,7 @@
 
 ## 1. Open BakTune
 
-1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.9/BakTune-preview-arm64.zip) on the Mac with your recordings. Stay online for the first connection.
+1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.10/BakTune-preview-arm64.zip) on the Mac with your recordings. Stay online for the first connection.
 2. In **Finder → Downloads**, double-click **BakTune-preview-arm64.zip**. If you already see the **BakTune** folder, go to the next step.
 3. Drag the entire **BakTune** folder to **Applications** in the sidebar.
 4. In **Applications → BakTune**, double-click the **BakTune** app.
@@ -18,7 +18,7 @@ This preview has no Apple notarization. Continue only if you trust the publisher
 <details>
 <summary>Optional · Check the ZIP against the published checksum</summary>
 
-Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.9/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
+Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.10/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -137,11 +137,11 @@ With **Import archived drums**, select the original WAV folder, check the tempo 
 
 ## Update or disconnect
 
-On Preview 7 or earlier, download Preview 9 directly above. Starting with Preview 8, choose **BakTune → Check for Updates…** in the Mac menu bar to find newer previews and open their GitHub release page. Install manually.
+On Preview 9 or earlier, install Preview 10 manually from the link above. From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates…**. When a newer signed preview is available, choose **Download and install**. BakTune verifies the archive, replaces the app, refreshes existing connections and reopens. Run the app from a writable Applications folder.
 
 Choose **Send feedback** in orb settings or ask your AI for a draft. Email is optional. Confirm on your Mac to send. [Privacy](privacy.md)
 
-- **Update** after saving and quitting the player and AI apps. Set the old app aside and [install the new one](#install). **Settings → Update to this version** preserves existing connections. To pick a song from chat, click the [connection button](#clients) once for each app you use. Once the new version works, trash only the old app.
+- **Update manually** after saving and quitting the player and AI apps. Set the old app aside and [install the new one](#install). **Settings → Update to this version** preserves existing connections. To pick a song from chat, click the [connection button](#clients) once for each app you use. Once the new version works, trash only the old app.
 - **Release a song** by asking “Disconnect this recording folder in BakTune.” **Stop sharing** revokes only the shared project snapshot.
 - **Uninstall** using **Settings → Review removal** in the new app. Complete the removal and move the app to the Trash. Recordings, projects and settings backups remain. Backups may contain credentials.
 
