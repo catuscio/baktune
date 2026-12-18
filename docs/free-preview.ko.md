@@ -1,6 +1,6 @@
 # Mac에 박튠 설치하기
 
-[English](free-preview.md) · Apple M 시리즈 Mac · macOS 13 이상 · Preview 8
+[English](free-preview.md) · Apple M 시리즈 Mac · macOS 13 이상 · Preview 9
 
 [다운로드](#install) · [첫 실행 경고](#security) · [AI 앱 연결](#clients) · [내 녹음](#ai) · [업데이트](#manage)
 
@@ -8,7 +8,7 @@
 
 ## 1. 박튠 열기
 
-1. 녹음이 있는 Mac에서 [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.8/BakTune-preview-arm64.zip)를 누르세요. 처음 연결할 때는 인터넷이 필요해요.
+1. 녹음이 있는 Mac에서 [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.9/BakTune-preview-arm64.zip)를 누르세요. 처음 연결할 때는 인터넷이 필요해요.
 2. **Finder → 다운로드**에서 **BakTune-preview-arm64.zip**을 더블클릭하세요. 이미 **BakTune** 폴더가 보이면 다음으로 넘어가세요.
 3. **BakTune** 폴더를 통째로 왼쪽 **응용 프로그램**으로 끌어 놓으세요.
 4. **응용 프로그램 → BakTune**에서 **BakTune** 앱을 더블클릭하세요.
@@ -18,7 +18,7 @@
 <details>
 <summary>선택 사항 · 다운로드한 ZIP이 배포본과 같은지 확인하기</summary>
 
-[**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.8/SHA256SUMS)와 원본 ZIP을 다운로드 폴더에 보관하세요. 파일명은 그대로 두고 터미널에 아래 한 줄을 붙여 넣으세요.
+[**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.9/SHA256SUMS)와 원본 ZIP을 다운로드 폴더에 보관하세요. 파일명은 그대로 두고 터미널에 아래 한 줄을 붙여 넣으세요.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -127,11 +127,17 @@ ChatGPT는 [로컬 Codex 도구](https://learn.chatgpt.com/docs/extend/mcp?surfa
 
 다른 연주는 **‹ 곡 목록 → 다른 연주 시작**에서 이어 가세요.
 
+## 이전 작업 열기
+
+AI 앱을 연결한 뒤 박튠 시작 화면에서 **최근 작업 이어하기**를 누르세요. 다른 곡은 **프로젝트 열기**에서 최근 목록을 확인하거나 **녹음 또는 작업 열기**로 저장한 `.baktune` 폴더를 선택하세요.
+
+**예전 드럼 편집 가져오기**에서는 원본 WAV 폴더를 열고 템포와 첫 박을 확인한 뒤 기존 출력의 `group.json`을 선택하세요. **새 프로젝트로 저장**하면 승인 내역을 복사하지 않고 비교안을 만듭니다. 기타와 베이스는 **기타·베이스 비교 복원**을 선택하세요.
+
 <a id="manage"></a>
 
 ## 업데이트와 연결 해제
 
-Preview 7 이하에서는 위 링크로 Preview 8을 직접 받으세요. Preview 8부터 Mac 메뉴 막대에서 **BakTune → 업데이트 확인…**을 누르면 새 프리뷰의 GitHub 배포 페이지를 열 수 있어요. 설치는 직접 진행하세요.
+Preview 7 이하에서는 위 링크로 Preview 9를 직접 받으세요. Preview 8부터 Mac 메뉴 막대에서 **BakTune → 업데이트 확인…**을 누르면 새 프리뷰의 GitHub 배포 페이지를 열 수 있어요. 설치는 직접 진행하세요.
 
 오브 설정에서 **피드백 보내기**를 선택하거나 AI에게 초안을 요청하세요. 이메일 없이도 보낼 수 있고 Mac에서 확인한 뒤 전송돼요. [개인정보 안내](privacy.md)
 

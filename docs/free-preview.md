@@ -1,6 +1,6 @@
 # Install BakTune on Mac
 
-[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 8
+[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 9
 
 [Download](#install) · [First launch](#security) · [Connect your assistant](#clients) · [Open your recordings](#ai) · [Update](#manage)
 
@@ -8,7 +8,7 @@
 
 ## 1. Open BakTune
 
-1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.8/BakTune-preview-arm64.zip) on the Mac with your recordings. Stay online for the first connection.
+1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.9/BakTune-preview-arm64.zip) on the Mac with your recordings. Stay online for the first connection.
 2. In **Finder → Downloads**, double-click **BakTune-preview-arm64.zip**. If you already see the **BakTune** folder, go to the next step.
 3. Drag the entire **BakTune** folder to **Applications** in the sidebar.
 4. In **Applications → BakTune**, double-click the **BakTune** app.
@@ -18,7 +18,7 @@ This preview has no Apple notarization. Continue only if you trust the publisher
 <details>
 <summary>Optional · Check the ZIP against the published checksum</summary>
 
-Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.8/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
+Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.9/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -127,11 +127,17 @@ Export every track from the same start at the same sample rate. Keep leading sil
 
 For another take, choose **‹ Sessions → New performance**.
 
+## Reopen a session
+
+After connecting an AI app, choose **Resume latest** on the BakTune start screen. For another song, choose **Open project** to see recent sessions or **Open recording or project** to select a saved `.baktune` folder.
+
+With **Import archived drums**, select the original WAV folder, check the tempo and downbeat, then select the archived `group.json`. **Save as new project** creates comparisons without carrying over approvals. For guitar and bass, choose **Recover guitar or bass reviews**.
+
 <a id="manage"></a>
 
 ## Update or disconnect
 
-On Preview 7 or earlier, download Preview 8 directly above. Starting with Preview 8, choose **BakTune → Check for Updates…** in the Mac menu bar to find newer previews and open their GitHub release page. Install manually.
+On Preview 7 or earlier, download Preview 9 directly above. Starting with Preview 8, choose **BakTune → Check for Updates…** in the Mac menu bar to find newer previews and open their GitHub release page. Install manually.
 
 Choose **Send feedback** in orb settings or ask your AI for a draft. Email is optional. Confirm on your Mac to send. [Privacy](privacy.md)
 
