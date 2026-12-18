@@ -27,3 +27,9 @@
 - 곡 메모는 Mac의 박튠 DesktopLink 폴더에 남아요. 같은 프로젝트와 녹음 폴더를 다시 공유하면 연결된 AI가 확인 전 메모와 확인한 메모를 읽을 수 있어요. 메모를 삭제해도 이전 AI 대화는 남아요.
 - 폴더나 프로젝트를 바꾸거나 원본, 버전, 선택 내역이 달라지면 이전 공유를 해제해요. 새 제안을 받으려면 현재 상태를 다시 공유하세요.
 - **공유 중단**을 누르면 현재 공유한 요약만 해제돼요. 폴더 접근까지 끝내려면 AI에게 박튠 녹음 폴더 연결을 해제해 달라고 하세요. [연결 및 설치 파일 제거](free-preview.ko.md#manage)를 해도 녹음, 프로젝트와 백업은 남아요. AI 서비스에 이미 전달된 정보는 서비스에서 따로 확인하세요.
+
+## Feedback · 피드백
+
+In a feedback-enabled build, review your message and optional category and email. The final Mac confirmation sends them over HTTPS to feedback.catuscio.dev with a random request ID. The development team uses them to review the issue and respond if requested. The inbox records the receipt time and processing status. Entries expire after 90 days. The network provider and proxy may process connection metadata, including IP address. The intake uses it temporarily for abuse prevention. Do not include sensitive details. There are no automatic attachments or retries. Local test builds use only a test receiver on this Mac. Your assistant can open a draft without song access and cannot submit through MCP or read the inbox.
+
+피드백을 지원하는 빌드에서는 본문과 선택한 분류·이메일을 검토하고 Mac 확인 창에서 전송을 결정합니다. 전송하면 임의 요청 ID와 함께 HTTPS로 feedback.catuscio.dev에 전달됩니다. 개발팀은 피드백 검토와 요청한 답장에만 사용합니다. 수신함에 접수 시각과 처리 상태가 기록되며 접수 90일 후 자동 삭제됩니다. 네트워크 제공자와 프록시가 IP 주소 등 연결 정보를 처리할 수 있으며 접수 서버는 남용 방지를 위해 일시적으로 사용합니다. 민감한 정보는 적지 마세요. 자동 첨부와 자동 재전송은 없습니다. 로컬 테스트 빌드는 이 Mac의 테스트 수신기만 사용합니다. AI는 곡 접근 없이 초안을 열 수 있고 MCP로 제출하거나 수신함을 읽을 수 없습니다.

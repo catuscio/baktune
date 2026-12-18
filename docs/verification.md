@@ -731,3 +731,11 @@ console.log(await checkResponsive(page))
 ```
 
 This test switches versions, resizes the viewport, scrolls the strip, then opens and dismisses nested dialogs. It leaves decisions unchanged. For the retry check, use a disposable server with only the demo index. Load it without section data, restore the numbered demo folder and press Retry. Apply the [review checklist](../assets/player/DESIGN.md#repeatable-interface-review) to screenshots and manual checks.
+
+## Local feedback development checks
+
+Tested with synthetic text on macOS. The native debug setup window acknowledged stdin from a test launcher. Browser checks with simulated IPC covered editing reply preferences, cancellation and retry after an unconfirmed response. The Rust transport and isolated Unix socket receiver were tested together for duplicate delivery and changed content under the same ID. The installed conversation tool was tested without song selection using a mocked launcher. No hosted delivery, production retention policy or live assistant session was tested.
+
+## Feedback-enabled Mac candidate
+
+Built separately with BAKTUNE_FEEDBACK_LIVE=1. Verified the ad hoc signature and temporary Codex and Claude Desktop registration, then called prepare_feedback over installed MCP stdio without granting song access. The packaged app acknowledged the draft. Tested the same macOS HTTPS transport with one synthetic message and no email. The receiver returned 201. Verified inbox access controls, status changes and deletion of that test record. A separate Python HTTP client received 403. No live AI conversations, signed distribution, or automated clicks on the native send confirmation were tested.

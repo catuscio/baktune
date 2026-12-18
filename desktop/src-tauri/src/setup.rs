@@ -553,8 +553,13 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
         crate::snapshot::snapshot
     ]);
     #[cfg(not(feature = "probe"))]
-    let builder =
-        builder.invoke_handler(tauri::generate_handler![setup_request, crate::orb_palette]);
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        setup_request,
+        crate::orb_palette,
+        crate::feedback::feedback_draft,
+        crate::feedback::feedback_enabled,
+        crate::feedback::submit_feedback
+    ]);
     let app = builder
         .setup(move |app| {
             if !probe {

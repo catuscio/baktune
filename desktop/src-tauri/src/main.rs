@@ -1,3 +1,4 @@
+mod feedback;
 #[cfg(target_os = "macos")]
 mod handoff;
 #[cfg(target_os = "macos")]
@@ -200,8 +201,12 @@ fn player_commands(
     player: impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     #[cfg(target_os = "macos")]
-    let home: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool =
-        tauri::generate_handler![setup::setup_request, orb_palette];
+    let home: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        setup::setup_request,
+        orb_palette,
+        feedback::feedback_enabled,
+        feedback::submit_feedback
+    ];
     move |invoke| match invoke.message.webview().label() {
         "main" => player(invoke),
         #[cfg(target_os = "macos")]
@@ -299,6 +304,8 @@ fn main() {
             finish_player,
             agent_scope,
             orb_palette,
+            feedback::feedback_enabled,
+            feedback::submit_feedback,
             player_ready,
             load_review,
             choose,
@@ -349,6 +356,8 @@ fn main() {
         finish_player,
         player_preference,
         orb_palette,
+        feedback::feedback_enabled,
+        feedback::submit_feedback,
         agent_scope,
         player_ready,
         load_review,

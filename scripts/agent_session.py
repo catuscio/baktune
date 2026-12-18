@@ -25,9 +25,40 @@ from track_index import TrackIndex
 RUNTIME = Path(__file__).resolve().parents[1]
 GUIDANCE = (
     """Use BakTune only. If unavailable, help reconnect it. Never fall back to a DAW.
+Only on explicit requests to send product feedback, use prepare_feedback with a short plain summary. Never include chat, paths, names, email or logs. Never claim delivery.
 Do not request uploads or paste local paths.\n"""
     + GUIDE
 )
+
+
+async def open_feedback(home: Path, message: str) -> None:
+    """Pass the draft over stdin to the verified app, outside any song scope."""
+    env = launch_env(RUNTIME, home)
+    env.pop("BAKTUNE_AGENT_RUNTIME", None)
+    proc = await asyncio.create_subprocess_exec(
+        str(paired_binary(RUNTIME)),
+        "--feedback-draft",
+        cwd=home,
+        env=env,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    ready = False
+    try:
+        assert proc.stdin and proc.stdout
+        proc.stdin.write(message.encode())
+        await proc.stdin.drain()
+        proc.stdin.close()
+        async with asyncio.timeout(15):
+            ready = await proc.stdout.readline() == b"DRAFT_READY\n"
+        if not ready:
+            raise ValueError("Reopen BakTune to review feedback.")
+    finally:
+        if not ready and proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.terminate()
+            await proc.wait()
 
 
 async def choose_native(home: Path) -> Path | None:
@@ -78,6 +109,15 @@ class Conversation(FastMCP):
         self.mode = "unselected"
         self.tempo = Estimate()
         self.switch = asyncio.Lock()
+
+        @self.tool()
+        async def prepare_feedback(message: str) -> dict[str, str]:
+            """Only when explicitly asked to share product feedback. Open an editable local draft without choosing a song. Summarize the experience only. No chat transcripts, identifiers, paths or contact info. Only the musician can send."""
+            await open_feedback(self.home, message)
+            return {
+                "status": "draft_ready",
+                "next_step": "Review in BakTune. Nothing sent.",
+            }
 
         @self.tool()
         async def choose_recordings(
@@ -246,6 +286,20 @@ class Conversation(FastMCP):
     async def call_tool(self, name: str, arguments: dict[str, Any]):
         async with self.switch:
             self.verify()
+            if name == "prepare_feedback":
+                message = arguments.get("message")
+                if (
+                    set(arguments) != {"message"}
+                    or type(message) is not str
+                    or not 1 <= len(message) <= 2000
+                    or message != message.strip()
+                    or any(c != "\n" and not c.isprintable() for c in message)
+                    or any(c in message for c in ("@", "/Users/", "file://", ":\\"))
+                ):
+                    raise ValueError(
+                        "Provide only a short, anonymous feedback summary."
+                    )
+                return await super().call_tool(name, arguments)
             if (
                 name == "connection_status" and set(arguments) - {"guide", "language"}
             ) or (name == "choose_recordings" and set(arguments) - {"source"}):

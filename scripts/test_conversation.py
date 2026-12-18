@@ -59,6 +59,29 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         assert isinstance(result, tuple)
         return result[1]
 
+    async def test_feedback_draft_without_song(self):
+        tools = {t.name for t in await self.server.list_tools()}
+        self.assertIn("prepare_feedback", tools)
+        self.assertNotIn("send_feedback", tools)
+        with patch.object(agent_session, "open_feedback") as draft:
+            for payload in (
+                {"message": "x", "send": True},
+                {"message": "x", "email": "a@b.com"},
+                {"message": " "},
+                {"message": "a" * 2001},
+                {"message": "/Users/me/song"},
+                {"message": "a@b.com"},
+                {"message": "x\r\nBcc: y"},
+            ):
+                with self.assertRaises(ValueError):
+                    await self.call("prepare_feedback", **payload)
+            draft.assert_not_called()
+            reply = await self.call("prepare_feedback", message="버튼이 작아요")
+            draft.assert_awaited_once_with(self.home, "버튼이 작아요")
+            self.assertEqual(reply["status"], "draft_ready")
+            self.dialog.assert_not_called()
+            self.assertIsNone(self.server.session)
+
     async def pick(self):
         page = await self.call("choose_recordings")
         self.assertNotIn(str(self.root), json.dumps(page))

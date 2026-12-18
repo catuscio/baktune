@@ -1,3 +1,4 @@
+import {useFeedback} from "./Feedback";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowUpRight, Check, Copy, Download, Terminal } from "lucide-react";
@@ -99,6 +100,7 @@ function Connect() {
   const colors = useOrbPalette();
   const [manage, settings] = useState<SettingsState>(false);
   const shortcuts = useShortcuts(en, settings);
+  const feedbackForm = useFeedback(en, settings, true);
   const [info, setInfo] = useState<Reply>();
   const [result, report] = useState<Reply>({});
   const [target, setTarget] = useState("");
@@ -368,7 +370,7 @@ function Connect() {
           <OrbSettings
             state={manage}
             palette={colors.palette}
-            covered={shortcuts.open}
+            covered={feedbackForm.open || shortcuts.open}
             mode={
               !stage
                 ? "compact"
@@ -398,6 +400,7 @@ function Connect() {
                   en={en}
                   disabled={busy}
                   onChange={changeDisplay}
+                  feedback={feedbackForm.button}
                   onShortcuts={shortcuts.show}
                 />
               </div>
@@ -595,6 +598,7 @@ function Connect() {
         )}
       </main>
       {shortcuts.dialog}
+      {feedbackForm.dialog}
     </Theme>
   );
 }

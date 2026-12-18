@@ -1,0 +1,53 @@
+.feedback-entry {
+  flex-basis: 100%;
+  border-top: 1px solid var(--color-border);
+  padding-top: 4px;
+}
+.manage-row .feedback-entry {
+  text-align: right;
+  border: 0;
+  padding: 0;
+}
+.manage-row .preference-actions {
+  justify-content: flex-end;
+}
+.feedback-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  max-height: calc(100dvh - 44px);
+  overflow: auto;
+  padding: 24px;
+  font:
+    14px -apple-system,
+    system-ui,
+    sans-serif;
+  color: var(--color-text-primary);
+}
+.feedback-sheet h2 {
+  margin: 0 0 6px;
+  font-size: 21px;
+  letter-spacing: -0.02em;
+}
+.feedback-sheet p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.feedback-sheet [role="alert"] {
+  color: var(--color-text-error);
+}
+.feedback-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.feedback-sheet div.feedback-row button:last-child {
+  margin-left: auto;
+}
+.feedback-sheet footer.feedback-row {
+  justify-content: flex-end;
+}

@@ -1,3 +1,4 @@
+import {useFeedback} from "./Feedback";
 import { locale, setLocale } from "./locale";
 import {
   DisplayOptions,
@@ -140,6 +141,7 @@ function App() {
   const [preferences, settings] = useState<SettingsState>(false);
   const [uiLanguage, retranslate] = useState(locale);
   const shortcuts = useShortcuts(uiLanguage === "en", settings);
+  const feedback = useFeedback(uiLanguage === "en", settings);
   useLayoutEffect(() => {
     document.documentElement.lang = uiLanguage;
   }, [uiLanguage]);
@@ -200,7 +202,7 @@ function App() {
     <div className="actions">
       <OrbSettings
         working={busy || sessionBusy || audioLoading || colors.saving}
-        covered={shortcuts.open || openingHome}
+        covered={feedback.open || shortcuts.open || openingHome}
         state={preferences}
         palette={colors.palette}
         label={t("설정", "Settings")}
@@ -211,6 +213,7 @@ function App() {
           dark={dark}
           en={uiLanguage === "en"}
           onChange={changeDisplay}
+          feedback={feedback.button}
           onShortcuts={shortcuts.show}
           colors={colors}
         />
@@ -349,6 +352,7 @@ function App() {
         </main>
       )}
       {shortcuts.dialog}
+      {feedback.dialog}
     </Theme>
   );
 }

@@ -19,6 +19,7 @@ export function DisplayOptions({
   en,
   disabled,
   onChange,
+  feedback,
   onShortcuts,
   colors,
 }: {
@@ -26,6 +27,7 @@ export function DisplayOptions({
   en: boolean;
   disabled?: boolean;
   onChange: (value: DisplayPreference) => void;
+  feedback: ReactNode;
   onShortcuts: () => void;
   colors?: ReturnType<typeof useOrbPalette>;
 }) {
@@ -82,6 +84,7 @@ export function DisplayOptions({
         isDisabled={disabled}
         clickAction={onShortcuts}
       />
+      {feedback}
       {colors?.failed && (
         <p role="alert">
           {en
