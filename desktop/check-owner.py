@@ -121,7 +121,8 @@ def check(binary, base):
                 alien.settimeout(8)
                 alien.connect(os.fspath(path))
                 try:
-                    alien.sendall(b"null")
+                    # A well-formed setup request must still fail peer authentication.
+                    alien.sendall((4).to_bytes(4, "big") + b"null")
                     alien.shutdown(socket.SHUT_WR)
                     assert alien.recv(1) != b"\x01"
                 except (BrokenPipeError, ConnectionResetError):
@@ -144,7 +145,9 @@ def check(binary, base):
                 "BAKTUNE_AGENT_RUNTIME": str(runtime),
                 "BAKTUNE_AGENT_SCOPE": "demo",
             }
-            assert closed_reader(binary, ["--player"], demo) == 0
+            # Exercise back-to-back launches with the owner still open.
+            for attempt in range(16):
+                assert closed_reader(binary, ["--player"], demo) == 0, attempt
             check_draft(binary, env, owner, runtime)
             check_switch(binary, env, root, runtime)
             assert owner.poll() is None

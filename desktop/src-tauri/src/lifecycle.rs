@@ -219,6 +219,34 @@ fn draft_isolated(kind: &setup::Launch, updating: bool) -> io::Result<bool> {
     Ok(true)
 }
 
+// One authenticated request and one status byte per connection. On Darwin a
+// peer may have sent the whole JSON value and still time out waiting for EOF
+// while the sender waits for our reply. Both peers run the same executable.
+const MAX_LAUNCH_BYTES: usize = 64 * 1024;
+
+fn send_launch(mut writer: impl Write, value: &Value) -> io::Result<()> {
+    let mut frame = vec![0; 4];
+    serde_json::to_writer(&mut frame, value)?;
+    let size = frame.len() - 4;
+    if size > MAX_LAUNCH_BYTES {
+        return Err(invalid());
+    }
+    frame[..4].copy_from_slice(&(size as u32).to_be_bytes());
+    writer.write_all(&frame)
+}
+
+fn receive_launch(mut reader: impl Read) -> io::Result<Value> {
+    let mut header = [0; 4];
+    reader.read_exact(&mut header)?;
+    let size = u32::from_be_bytes(header) as usize;
+    if !(1..=MAX_LAUNCH_BYTES).contains(&size) {
+        return Err(invalid());
+    }
+    let mut body = vec![0; size];
+    reader.read_exact(&mut body)?;
+    Ok(serde_json::from_slice(&body)?)
+}
+
 pub fn claim(kind: &setup::Launch) -> io::Result<bool> {
     // A draft owns a private stdin/stdout exchange and cannot activate a player.
     if setup::draft_only() {
@@ -252,8 +280,7 @@ pub fn claim(kind: &setup::Launch) -> io::Result<bool> {
         };
         authorize(&stream)?;
         stream.set_read_timeout(Some(Duration::from_secs(14)))?;
-        serde_json::to_writer(&mut stream, &msg)?;
-        stream.shutdown(std::net::Shutdown::Write)?;
+        send_launch(&mut stream, &msg)?;
         let mut response = [0u8];
         stream.read_exact(&mut response)?;
         if response != [1] {
@@ -303,12 +330,7 @@ pub fn listen(app: &AppHandle) {
 
 fn forward(app: &AppHandle, s: &UnixStream) -> io::Result<()> {
     authorize(s)?;
-    let mut bytes = Vec::new();
-    s.take(65537).read_to_end(&mut bytes)?;
-    if bytes.len() > 65536 {
-        return Err(invalid());
-    }
-    let value: Value = serde_json::from_slice(&bytes)?;
+    let value = receive_launch(s)?;
     if value.is_null() {
         let view = app
             .get_webview_window("main")
@@ -414,6 +436,42 @@ fn open(app: &AppHandle, pair: Pair) -> Result<(), &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launch_does_not_wait_for_the_sender_to_close() {
+        let (client, server) = UnixStream::pair().unwrap();
+        server
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .unwrap();
+        for value in [
+            Value::Null,
+            json!({"scope":"/곡/드럼", "runtime":"/example"}),
+        ] {
+            send_launch(&client, &value).unwrap();
+            assert_eq!(receive_launch(&server).unwrap(), value);
+        }
+    }
+
+    #[test]
+    fn launch_checks_size_before_reading_and_requires_complete_json() {
+        for bad in [
+            &b"\0\0\0"[..],
+            b"\0\0\0\0",
+            b"\xff\xff\xff\xff",
+            b"\0\0\0\x04nul",
+            b"\0\0\0\x05null!",
+        ] {
+            assert!(receive_launch(bad).is_err());
+        }
+        let mut frame = Vec::new();
+        let exact = Value::String("a".repeat(MAX_LAUNCH_BYTES - 2));
+        send_launch(&mut frame, &exact).unwrap();
+        assert_eq!(receive_launch(&frame[..]).unwrap(), exact);
+        frame.clear();
+        let oversized = Value::String("a".repeat(MAX_LAUNCH_BYTES - 1));
+        assert!(send_launch(&mut frame, &oversized).is_err());
+        assert!(frame.is_empty());
+    }
 
     #[test]
     fn draft_cannot_boot_an_updater_or_player() {

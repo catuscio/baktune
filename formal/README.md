@@ -220,6 +220,18 @@ Run the same check-tla target for these models and their negative controls.
 The bounded models describe protocol rules. Native package tests exercise
 the actual filesystem, process termination and socket behavior.
 
+## Preview 12 launch messages
+
+[LaunchFrame.tla](LaunchFrame.tla) checks a single native launch request.
+Two units represent the 64 KiB body limit. The receiving process authenticates
+the peer before accepting a size, then waits for exactly that much JSON.
+Once a complete, valid message is available the receiver can dispatch it
+even when the sender is still waiting for a reply. Five negative controls
+exercise these guards, including the previous dependence on end of stream.
+This checks whether the next step is enabled. It makes no claim about OS
+scheduling or how quickly a window opens. The Rust socket tests and
+the disposable macOS owner check exercise the actual transport.
+
 ## Timing proposals
 
 [TimingPlan.tla](TimingPlan.tla) abstracts four attacks, two linked channels,

@@ -438,7 +438,9 @@ the app ZIP. Do not repack or replace assets under a published tag. A new
 model version needs a reviewed digest, size, URL, compatibility check and
 an updated third-party notice. Keep the Spotify artifact upstream.
 
-Build from a clean main checkout with `tools/mac/free-preview.sh`. The build
+Build from a clean main checkout with `tools/mac/free-preview.sh`. Use
+`BAKTUNE_FEEDBACK_LIVE=1 tools/mac/free-preview.sh` for a distribution
+with the user-confirmed feedback form enabled. The build
 fetches pinned inputs listed in `tools/mac/runtime.sha256` and verifies them
 before embedding Python 3.12.13 and the scientific libraries. The deployment
 target is macOS 13. The app can set up its local engine offline. Connecting
