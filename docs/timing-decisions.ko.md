@@ -61,3 +61,11 @@
 [Beat This!](../research/beat_candidates.md)는 공식 가중치에서 ONNX로 변환했다. [GuitarSet 녹음 12개](../research/real_model_validation.md)에서 정답 BPM의 3% 안에 들어온 건 Small 10개, Full 7개였고 기본 DSP는 이 표본 전체에서 판정을 보류했다. 먼저 시험한다면 Small을 권한다. 72 BPM 합성 신호에서 두 모델이 모두 142.86으로 판단한 사례도 있어 배속 충돌을 표시한다. Basic Pitch는 기타의 기존 후보와 35ms 이내에서 일대일로 연결한다. 일치한 후보만 남기면 ±30ms에서 정답 62개를 잃어 참고 정보만 표시한다.
 
 Masked Diffusion, [ADTOF·Noise-to-Notes](../research/drum_candidates.md), [TART·PF2N](../research/string_candidates.md)은 배포 조건 또는 가중치 확보 문제로 제품에서 제외했다. 드럼 프레임 오차 모의실험과 현악기 특징 실험만으로 이 모델들의 성능을 판단할 수 없다.
+
+## 8. 실제 처리 비용과 배포 검증
+
+[15분 길이의 합성 드럼 12마이크](../research/drum_cost.md)에서 첫 분석은 Preview 11이 5.99초, 새 검출기의 최적화 전 버전이 11.72초, 배포한 Preview 12가 9.44초였다. 같은 순서로 첫 분석의 프로세스 최대 메모리 사용량은 156.5, 242.1, 215.2MiB였다. 같은 프로세스에서 다시 분석하면 각각 72ms, 6,868ms, 100ms가 걸렸다. 최적화 전후 새 검출기의 결과 파일은 일치했다. Preview 11보다 첫 분석과 반복 분석 모두 느리고 메모리도 더 쓴다.
+
+[그래픽과 전송 측정](verification.md#preview-12-processing-cost)에서는 같은 파형을 두 번 그리던 경로를 정리했다. WebKit에서 화면 밖 캔버스에 36개 위치를 순서대로 그리고 마지막 픽셀을 읽는 시간의 중앙값이 60ms에서 31ms로 줄었다. 별도 검사에서 36개 위치의 화면 체크섬이 모두 일치했다. GPU 사용률과 전력, 실제 재생 프레임 속도는 측정하지 않았다.
+
+[공개 배포본 검증](verification.md#preview-12-package-checks)에서는 임시 프로필 두 개에서 Preview 11 업데이트 도구로 12를 내려받아 설치했다. 고정 폴더 방식과 대화에서 곡을 고르는 방식 모두 AI 앱 세 곳의 설정과 원본 WAV가 유지됐다. 자동으로 설치된 분석 팩은 없었다. 별도의 네이티브 테스트 앱에서 공개된 팩 네 개를 선택해 다운로드와 추론, 오류 시 내장 분석 전환을 확인했다.

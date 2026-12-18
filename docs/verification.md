@@ -4,7 +4,7 @@
 
 ## Local checks
 
-[Preview 12 checklist](timing-todo.md) · [Previous Mac release](#preview-11-package-checks)
+[Preview 12 checklist](timing-todo.md) · [Preview 12 package checks](#preview-12-package-checks) · [Preview 11](#preview-11-package-checks)
 
 ### Preview 12 timing and comparison proposals
 
@@ -26,6 +26,7 @@ December 19, 2026 · Source comparison against `2aedac1`. See the [Korean decisi
 - For 288 paired synthetic guitar and bass jobs, planning in memory preserved both report files byte for byte. Producing the rows, timing plan and CSV for 2,392 synthetic hits took a median 46.42 → 42.55 ms over ten alternating measurements. Peak Python allocations traced in that step fell from 4.73 to 3.81 MB.
 - A local macOS arm64 test passed four synthetic base64 layers totalling 16,384,000 bytes through the Rust worker. Median Rust body processing was 7.34 → 3.57 ms. Including Python serialization and the pipe gave 48.64 → 43.07 ms. One of three paired runs was slower. Each process used three warmups and eleven measured responses. Median peak Rust RSS was 465 → 248 MiB on repeated large encoded frames and 10.9 → 11.9 MiB at 1,024,000 bytes. No webview or DSP work was timed here.
 - A four-track, 1,280-pixel synthetic waveform navigation test retained 36 playback restarts and the same endpoint. Eliminating duplicate paints reduced redraws from 74 to 37 and canvas rectangle calls from 353,424 to 176,712. GPU frame times, power and hardware utilization were not measured. Optional inference uses the CPU provider.
+- A separate Tauri WebKit probe compared the navigation and drawing code from `2aedac1` and `9f61af6` on four synthetic tracks. All 36 offscreen canvas checksums and final positions matched in an untimed pass. Across 14 pairs with alternating run order, median elapsed time for initial paint, a simulated resize, 36 selections and one final pixel readback fell from 60 ms (59–61) to 31 ms (30–32). The test stubbed audio playback and excluded screen composition. It does not measure GPU utilization or live frame rate.
 
 ### Player navigation on macOS
 
@@ -808,6 +809,26 @@ The owner test checks launch forwarding and rejects a foreign socket client
 and a mismatched folder. The engine test uses a synthetic WAV, checks its
 digest and measures cold recovery after forced termination. The last command
 adds a sustained load test. Record its result separately from the restart run.
+
+## Preview 12 package checks
+
+December 19, 2026 · [Preview 12](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.12) · [`9f61af6`](https://github.com/catuscio/baktune/commit/9f61af6f23f35a4075febff61693fbdf3a00acf6) · Apple M4 Pro · macOS 27.2.1
+
+The Apple silicon ZIP is 61,635,470 bytes. SHA-256 is `5eabc9863cd66f826a588cfb086801739694c8981c9b34ab450e643d66ee8b2f`. The build uses an ad hoc macOS signature and a separate Ed25519 update signature. It has no Apple notarization.
+
+| Check | Observed result |
+| --- | --- |
+| Native player | Korean and English development probes exercised the WebGL orb and fallback, repeated launch, display preferences, playback, save recovery, linked edits, approval and WAV delivery on synthetic sessions. The release app excludes the probe switches. |
+| Relaunch | During stress testing a complete 124-byte request timed out waiting for the socket to close. The receiver now checks the declared length and reads exactly that many bytes. Eight 64-request runs passed on the test build. The signed app passed 16 and 64 consecutive launches with a closed stdout reader in separate disposable profiles. It rejected an unrelated client, a wrong folder and an attempt to replace a real session with the demo. |
+| Recovery | After forced termination during a synthetic WAV scan the packaged engine recovered in 352 ms. All 100 restarts passed with median cold scan time of 324 ms and p95 of 467 ms. The source digest was unchanged. These times include startup for one second of mono audio. There was no extended soak test. |
+| Update | A temporary copy of Preview 11 rejected a modified archive and accepted the signed Preview 12 ZIP. The local installer test checked replay rejection, the selected folder, connection entries for three clients and unchanged source samples. Both update helpers verified the detached signature. |
+| Packs | A separate native setup probe used the packaged engine in a disposable profile. It checked explicit import with a fixture file picker, activation, mutual exclusion of beat models, independent guitar selection, a corrupted runtime, repeated DSP fallback warnings, and removal with cancel and confirm. |
+| Published update | In two disposable homes, the stock Preview 11 helper downloaded the public release, verified the signature, installed Preview 12 and relaunched it. A fixed-folder session exposed 11 tools. A chat session started without a song, exposed 17 tools, returned English and Korean analysis guidance and refreshed the Codex and Claude Code skill files. Both preserved three client configurations and two WAV digests without installing packs. The helper was invoked directly. The menu click and a live model turn were not tested. |
+| Published downloads | The sizes and SHA-256 digests of all eight published assets matched the local files. A native test build using the packaged engine downloaded the selected runtime and both beat models from the release and Basic Pitch from Spotify. All four passed integrity checks. On six seconds of synthetic notes at 120 BPM, Small returned 120 BPM, Full returned 230.77 BPM and the guitar model reported 11 candidates. This checks delivery and inference. It also illustrates the risk of doubling the tempo. |
+| Regression tests | 493 Python tests, 29 optional format cases, 14 Node tests, 40 Rust desktop tests and 4 Rust updater tests passed. The older approval fixture reproduced four WAVs byte for byte. The [compatibility run](https://github.com/catuscio/baktune/actions/runs/50382302864) covers Linux, macOS and bounded models. |
+| Formal checks | TLC completed 23 bounded models and found 126 expected counterexamples with selected safeguards disabled. The [launch frame model](../formal/LaunchFrame.tla) explored 40 states, including a complete request with the sender still waiting for a response. |
+
+The two local recording sessions were evaluated on `a2e3ab6`. Analysis, editing and player source remained unchanged in the launch fix. File hashes and automated checks cannot establish perceived quality or the timing of unlabelled hits. Musician listening and manual annotations remain open.
 
 ### Optional analysis packs
 

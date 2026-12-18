@@ -34,5 +34,5 @@ Preview 11 baseline `2aedac1`. Phases 1–2 use no external weights. Keep musici
 - [x] Separate ONNX Runtime, Small, Full and guitar artifacts
 - [x] Tempo disagreement, guitar corroboration, DSP fallback and cache invalidation
 - [x] Setup controls, offline child and synthetic model probes
-- [ ] Hosted runtime and beat artifacts and end-to-end packaged UI verification
+- [x] [Published pack downloads and native setup checks with the packaged engine](verification.md#preview-12-package-checks)
 - [x] [Real annotated beat and guitar accuracy comparison](../research/real_model_validation.md) on 12 recordings, with upstream training overlap disclosed
