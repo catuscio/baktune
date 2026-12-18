@@ -129,6 +129,17 @@
     check(!get("blockquote").textContent.includes("/Users/"), "private prompt");
     inView(".clients");
     inView(".caption");
+    inView(".session-launch");
+    const choices = all(".session-launch button");
+    check(choices.length === 2, "Both session routes");
+    for (const label of initial === "ko"
+      ? ["최근 작업 이어하기", "프로젝트 열기"]
+      : ["Resume latest", "Open project"]) {
+      await press(".session-launch button", label);
+      await until("session action complete", () =>
+        choices.every((button) => !button.matches(disabled)));
+      check(!get(".session-launch + [role=status]"), "Session route " + label);
+    }
     inView(".repository button");
     const repository = get(".repository button");
     const mark = get(".repository svg").getBoundingClientRect();

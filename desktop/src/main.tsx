@@ -1,4 +1,4 @@
-import {useFeedback} from "./Feedback";
+import { useFeedback } from "./Feedback";
 import { locale, setLocale } from "./locale";
 import {
   DisplayOptions,
@@ -167,7 +167,9 @@ function App() {
     window.bakResume = () => {
       setOpeningHome(false);
       window.dispatchEvent(new Event("focus"));
-      document.querySelector<HTMLButtonElement>(".home-mark")?.focus({ preventScroll: true });
+      document
+        .querySelector<HTMLButtonElement>(".home-mark")
+        ?.focus({ preventScroll: true });
     };
     return () => {
       delete window.bakDisplayChange;
@@ -180,7 +182,9 @@ function App() {
     settings(false);
     failHome(false);
     try {
-      document.querySelector("iframe")?.contentWindow?.dispatchEvent(new Event("baktune-pause"));
+      document
+        .querySelector("iframe")
+        ?.contentWindow?.dispatchEvent(new Event("baktune-pause"));
       await invoke("open_home", { en: uiLanguage === "en", dark });
     } catch {
       failHome(true);
@@ -195,7 +199,14 @@ function App() {
         palette={colors.palette}
         onHome={window.bakHome ? home : undefined}
       />
-      {homeError && <span role="alert">{t("홈을 열지 못했어요. 다시 시도해 주세요.", "Couldn’t open home. Try again.")}</span>}
+      {homeError && (
+        <span role="alert">
+          {t(
+            "홈을 열지 못했어요. 다시 시도해 주세요.",
+            "Couldn’t open home. Try again.",
+          )}
+        </span>
+      )}
     </>
   );
   const actions = (
@@ -289,7 +300,10 @@ function App() {
             <Songs
               loading={loading}
               onBusy={setSessionBusy}
-              initialFolder={scope}
+              initialFolder={
+                scope === "sessions" || scope === "recent" ? null : scope
+              }
+              resumeLatest={scope === "recent"}
               listening={listening}
               listen={listen}
               actions={actions}

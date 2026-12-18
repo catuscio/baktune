@@ -743,3 +743,7 @@ Built separately with BAKTUNE_FEEDBACK_LIVE=1. Verified the ad hoc signature and
 ## Preview 8 update checks
 
 On Apple silicon, the Rust tests cover numeric preview ordering, stable promotion, incomplete assets and malformed tags. The public GitHub list returned Preview 7 before publication. Preview 7 uses only the stable endpoint and requires a manual download. Future in-app update notifications have not been exercised against a published Preview 9.
+
+## Preview 9 local candidate
+
+The Mac setup probe exercised both session buttons in Korean and English with an isolated home and simulated handoff. Rust tests checked pairing with empty and selected folder markers and rejected symlinks. Legacy import tests covered mismatched sources, changes during import and reopening unapproved comparisons. Existing releases through Preview 8 still require entry through the assistant.

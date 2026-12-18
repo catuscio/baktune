@@ -111,6 +111,59 @@ fn route(
     Err("Ask your connected agent to open BakTune.")
 }
 
+// Use the existing agent pairing without changing its folder or selecting a
+// project on the agent's behalf. The player owns the picker and recent list.
+#[cfg(any(not(feature = "probe"), test))]
+fn library_pair(home: &Path) -> Option<(String, String)> {
+    let active = job::marker(home, "active")?;
+    let root = home.join("Library/Application Support/BakTune");
+    let file = root.join("folder.txt");
+    if !file
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() <= 16384)
+    {
+        return None;
+    }
+    let selected = std::fs::read_to_string(file).ok()?;
+    let scope = if selected.is_empty() {
+        "demo".to_string()
+    } else {
+        selected
+    };
+    route(true, Some(&scope), Some(Path::new(&active)), home).ok()?;
+    if !Path::new(&active).join(".venv/bin/python").is_file() {
+        return None;
+    }
+    Some((active, scope))
+}
+
+#[cfg(not(feature = "probe"))]
+fn open_library(home: &Path, recent: bool) -> Result<(), &'static str> {
+    let (active, scope) = library_pair(home).ok_or("Connect the plugin first")?;
+    let mut command = Command::new(std::env::current_exe().map_err(|_| "Missing app")?);
+    command.env_clear();
+    for name in ["HOME", "LANG", "TMPDIR", "CFFIXED_USER_HOME"] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    let mut child = command
+        .env("PATH", "/usr/bin:/bin")
+        .env("BAKTUNE_AGENT_RUNTIME", active)
+        .env("BAKTUNE_AGENT_SCOPE", scope)
+        .arg("--player")
+        .arg(if recent { "--recent" } else { "--sessions" })
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "Could not launch player")?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 pub fn launch() -> Result<Launch, &'static str> {
     #[cfg(feature = "probe")]
     {
@@ -128,7 +181,7 @@ pub fn launch() -> Result<Launch, &'static str> {
         }
         route(
             std::env::args_os().any(|a| a == "--player"),
-            crate::agent_scope().as_deref(),
+            crate::paired_scope().as_deref(),
             std::env::var_os("BAKTUNE_AGENT_RUNTIME")
                 .as_deref()
                 .map(Path::new),
@@ -440,6 +493,18 @@ pub(crate) async fn setup_request(
             std::fs::write(home.join(".client"), b"").map_err(|_| "missing test home")?;
             return Ok(json!({"opened":target.download()}));
         }
+        "sessions" | "recent"
+            if window.window().label() == "setup"
+                && !busy(app)
+                && clients.is_empty()
+                && prompt.is_empty() =>
+        {
+            #[cfg(not(feature = "probe"))]
+            open_library(&home, action == "recent")?;
+            #[cfg(feature = "probe")]
+            std::fs::write(home.join(".library"), &action).map_err(|_| "Missing probe home")?;
+            return Ok(json!({"opened":true}));
+        }
         "copy" => return Ok(json!({"copied":copy_prompt(&prompt)})),
         "status" => {
             let active = session()?.activated.clone();
@@ -644,7 +709,12 @@ mod tests {
         fs::write(&selected, b"").unwrap();
         assert_eq!(route(true, Some("demo"), &home), Ok(Launch::Player));
         assert!(super::route(true, Some("demo"), Some(&root.join("runtime.old")), &home).is_err());
+        assert!(super::library_pair(&home).is_none());
+        fs::create_dir_all(runtime.join(".venv/bin")).unwrap();
+        fs::write(runtime.join(".venv/bin/python"), "").unwrap();
+        assert_eq!(super::library_pair(&home).unwrap().1, "demo");
         fs::write(&selected, "/Song A").unwrap();
+        assert_eq!(super::library_pair(&home).unwrap().1, "/Song A");
         assert!(route(true, Some("demo"), &home).is_err());
         assert!(route(true, Some("/Song B"), &home).is_err());
         assert_eq!(route(true, Some("/Song A"), &home), Ok(Launch::Player));
@@ -652,6 +722,7 @@ mod tests {
         fs::write(home.join("other"), "/Song A").unwrap();
         std::os::unix::fs::symlink(home.join("other"), &selected).unwrap();
         assert!(route(true, Some("/Song A"), &home).is_err());
+        assert!(super::library_pair(&home).is_none());
         fs::remove_dir_all(home).unwrap();
     }
 

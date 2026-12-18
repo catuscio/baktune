@@ -1,4 +1,4 @@
-import {useFeedback} from "./Feedback";
+import { useFeedback } from "./Feedback";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowUpRight, Check, Copy, Download, Terminal } from "lucide-react";
@@ -112,6 +112,21 @@ function Connect() {
   const [activity, setActivity] = useState<Activity>();
   const [showActivity, setShowActivity] = useState(!window.bakReturn);
   const [resumeFailed, setResumeFailed] = useState(false);
+  const [libraryError, setLibraryError] = useState(false);
+  async function library(action: "recent" | "sessions") {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setLibraryError(false);
+    try {
+      setLibraryError(!(await send(action, en)).opened);
+    } catch {
+      setLibraryError(true);
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
   const started = useRef(0);
   const lock = useRef(false);
   const t = (ko: string, eng: string) => (en ? eng : ko);
@@ -366,7 +381,12 @@ function Connect() {
     <Theme theme={neutralTheme} mode={dark ? "dark" : "light"}>
       <main className="setup">
         <header>
-          <Wordmark dark={dark} en={en} palette={colors.palette} onHome={busy ? undefined : home} />
+          <Wordmark
+            dark={dark}
+            en={en}
+            palette={colors.palette}
+            onHome={busy ? undefined : home}
+          />
           <OrbSettings
             state={manage}
             palette={colors.palette}
@@ -495,11 +515,7 @@ function Connect() {
         </header>
         <section className="launch start" inert={!!manage}>
           {working ? (
-            <ConversationProgress
-              stage={working.stage}
-              t={t}
-              back={home}
-            />
+            <ConversationProgress stage={working.stage} t={t} back={home} />
           ) : (
             <>
               <h1>
@@ -571,6 +587,32 @@ function Connect() {
                   "Or copy the prompt above and paste it into your favorite agent.",
                 )}
               </p>
+              {!window.bakReturn && (
+                <>
+                  <div className="session-launch">
+                    <Button
+                      variant="secondary"
+                      label={t("최근 작업 이어하기", "Resume latest")}
+                      isDisabled={busy}
+                      clickAction={() => void library("recent")}
+                    />
+                    <Button
+                      variant="ghost"
+                      label={t("프로젝트 열기", "Open project")}
+                      isDisabled={busy}
+                      clickAction={() => void library("sessions")}
+                    />
+                  </div>
+                  {libraryError && (
+                    <p role="status">
+                      {t(
+                        "먼저 AI 앱을 연결해 주세요. 이미 연결했다면 설정에서 이 버전으로 업데이트하세요.",
+                        "Connect an AI app first. If already connected, update to this version in Settings.",
+                      )}
+                    </p>
+                  )}
+                </>
+              )}
               {window.bakReturn && (
                 <Button
                   variant="secondary"
@@ -579,7 +621,14 @@ function Connect() {
                   clickAction={() => void resume()}
                 />
               )}
-              {resumeFailed && <p role="status">{t("플레이어를 찾을 수 없어요. AI 대화에서 다시 열어 주세요.", "Reopen the player from your AI conversation.")}</p>}
+              {resumeFailed && (
+                <p role="status">
+                  {t(
+                    "플레이어를 찾을 수 없어요. AI 대화에서 다시 열어 주세요.",
+                    "Reopen the player from your AI conversation.",
+                  )}
+                </p>
+              )}
               {activity && (
                 <Button
                   variant="ghost"

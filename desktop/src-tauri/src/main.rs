@@ -121,6 +121,16 @@ fn live_case() -> (&'static str, &'static str) {
 
 #[tauri::command]
 fn agent_scope() -> Option<String> {
+    if std::env::args_os().any(|a| a == "--recent") {
+        return Some("recent".into());
+    }
+    if std::env::args_os().any(|a| a == "--sessions") {
+        return Some("sessions".into());
+    }
+    paired_scope()
+}
+
+fn paired_scope() -> Option<String> {
     std::env::var("BAKTUNE_AGENT_SCOPE").ok()
 }
 

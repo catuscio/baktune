@@ -16,6 +16,8 @@ Available controls depend on your installed Mac app. Your assistant can read the
 - Settings also manages terminal connections, installation, updates and removal. Cancel when offered. Use the BakTune menu to check for updates or enable weekly checks.
 - Give the assistant your goal and what you know. For example, “These are drums at 72 BPM. Check timing and suggest where to listen.” Respond to folder or sharing prompts in the app. Some clients require another chat message after sharing, such as “I shared it. Please continue.”
 
+- From Preview 9 on a paired Mac, choose **Resume latest** to reopen your last project. **Open project** shows recent sessions. Choose **Open recording or project** for a saved .baktune folder. For **Import archived drums**, select the original WAV folder, check tempo and downbeat, then select group.json. The new comparisons start without approvals.
+
 <a id="project"></a>
 ## Recordings and saving a project
 

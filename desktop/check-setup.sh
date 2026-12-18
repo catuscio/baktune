@@ -34,6 +34,7 @@ for language in ko en; do
   test "$status" = 0
   grep -q "^PASS $language " "$home/log"
   test ! -e "$home/Library/Application Support/BakTune/active"
+  test "$(cat "$home/.library")" = sessions
   test "$(cat "$home/.orb")" = ocean
   test "$(cat "$home/.repository")" = https://github.com/catuscio/baktune
   if [[ -n "${BAKTUNE_SCREENSHOTS:-}" ]]; then

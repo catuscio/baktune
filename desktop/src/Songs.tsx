@@ -118,7 +118,15 @@ type Recent = {
 };
 function recent(): Recent[] {
   try {
-    return JSON.parse(localStorage.getItem(key) || "[]");
+    const list = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(list)
+      ? list.filter(
+          (e) =>
+            typeof e?.name === "string" &&
+            typeof e.path === "string" &&
+            e.path.endsWith(".baktune"),
+        )
+      : [];
   } catch {
     return [];
   }
@@ -138,7 +146,8 @@ export function Songs({
   locale,
   t,
   initialFolder,
-}: Props & { initialFolder: string | null }) {
+  resumeLatest,
+}: Props & { initialFolder: string | null; resumeLatest?: boolean }) {
   const [archive, setArchive] = useState<Obj>();
   const [legacy, setLegacy] = useState<Obj[]>();
   const [items, remember] = useState(recent);
@@ -413,7 +422,8 @@ export function Songs({
     select(r || editor?.active ? "compare" : "ai");
     saveList(p, r);
   }
-  async function browse(chosen?: string) {
+  const [recoverDrums, setRecoverDrums] = useState(false);
+  async function browse(chosen?: string, recover = false) {
     const source = chosen || (await pick("folder"));
     if (!source) return;
     await run(t("파일 확인 중", "Checking files"), async () => {
@@ -431,6 +441,7 @@ export function Songs({
             ),
           );
         clear();
+        setRecoverDrums(recover);
         setFolder(source);
         setTracks(
           scan.hint
@@ -453,11 +464,22 @@ export function Songs({
   });
   useEffect(() => {
     if (initialFolder) acceptFolder(initialFolder);
+    else if (resumeLatest) {
+      const entry = recent()[0];
+      if (entry) acceptFolder(entry.path);
+      else
+        note(
+          t(
+            "아직 최근 작업이 없어요. 기존 .baktune 프로젝트를 열어 주세요.",
+            "No recent sessions yet. Open a saved .baktune project.",
+          ),
+        );
+    }
     window.acceptFolder = (p) => acceptFolder(p);
     return () => {
       delete window.acceptFolder;
     };
-  }, [initialFolder]);
+  }, [initialFolder, resumeLatest]);
   async function restoreArchive() {
     const group = await pick("json");
     if (!group) return;
@@ -1171,19 +1193,29 @@ export function Songs({
             ))}
           </div>
         )}
-        <details className="manual">
-          <summary>
-            {t("이전 버전에서 작업했나요?", "Using an earlier version?")}
-          </summary>
-          {btn(t("이전 비교 복원", "Recover earlier reviews"), () =>
-            run(t("목록 확인 중", "Finding reviews"), async () => {
-              const previous = await api("take_list");
-              clear();
-              setLegacy(previous.items);
-              show(true);
-            }),
-          )}
-        </details>
+        <div className="manual">
+          <p>
+            {t(
+              "예전 드럼 편집은 원본 WAV 폴더를 열고 템포와 첫 박을 맞춘 뒤 group.json을 선택하세요.",
+              "For archived drums, choose the original WAV folder, set tempo and downbeat, then select group.json.",
+            )}
+          </p>
+          <div className="cluster">
+            {btn(t("예전 드럼 편집 가져오기", "Import archived drums"), () =>
+              browse(undefined, true),
+            )}
+            {btn(
+              t("기타·베이스 비교 복원", "Recover guitar or bass reviews"),
+              () =>
+                run(t("목록 확인 중", "Finding reviews"), async () => {
+                  const previous = await api("take_list");
+                  clear();
+                  setLegacy(previous.items);
+                  show(true);
+                }),
+            )}
+          </div>
+        </div>
       </div>
     );
   const navigate = (next: string) => {
@@ -1308,7 +1340,11 @@ export function Songs({
                 <div className="cluster">
                   {btn(t("기존 작업 열기", "Open a session"), () => browse())}
                 </div>
-                <details className="archive-import">
+                <details
+                  className="archive-import"
+                  open={recoverDrums}
+                  onToggle={(e) => setRecoverDrums(e.currentTarget.open)}
+                >
                   <summary>
                     {t("예전 드럼 편집 가져오기", "Import archived drum edits")}
                   </summary>

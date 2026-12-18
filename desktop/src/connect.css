@@ -339,3 +339,11 @@ main [role="alert"] {
     padding-block: 12px;
   }
 }
+.session-launch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
