@@ -250,6 +250,30 @@
         .join(" ");
     };
     const expected = () => document.documentElement.dataset.waveColors;
+    // While audio plays, the viewport can move between visits to Ocean.
+    // Verify actual painted pixels on every visit, independent of scrolling.
+    function hasInk(id, hex) {
+      const canvas = pane.querySelector(id);
+      const { data } = canvas
+        .getContext("2d")
+        .getImageData(0, 0, canvas.width, canvas.height);
+      const [r, g, b] = hex
+        .slice(1)
+        .match(/../g)
+        .map((v) => parseInt(v, 16));
+      let hits = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (
+          data[i + 3] >= 90 &&
+          Math.abs(data[i] - r) <= 3 &&
+          Math.abs(data[i + 1] - g) <= 3 &&
+          Math.abs(data[i + 2] - b) <= 3 &&
+          ++hits >= 8
+        )
+          return true;
+      }
+      return false;
+    }
     const waveImages = new Set();
     const overviewImages = new Set();
     const initialPair = wavePair();
@@ -278,6 +302,10 @@
       );
       if (color === "citrus" && wavePair() !== initialPair)
         throw Error("Returning to Yuja changed its colors");
+      const edit = expected().split(" ")[1];
+      for (const id of ["#waves", "#mini"]) {
+        if (!hasInk(id, edit)) throw Error(id + " did not paint " + edit);
+      }
       waveImages.add(pane.querySelector("#waves").toDataURL());
       overviewImages.add(snapshot());
       if (
@@ -286,7 +314,7 @@
       )
         throw Error("Palette switch reloaded playback or WebGL");
     }
-    if (waveImages.size !== 5 || overviewImages.size !== 5)
+    if (waveImages.size < 5 || overviewImages.size < 5)
       throw Error("Color changes must repaint both waveform views in place");
     if ((await window.__TAURI__.core.invoke("orb_palette", {})) !== "ocean")
       throw Error("Palette did not persist");
