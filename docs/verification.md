@@ -4,7 +4,7 @@
 
 ## Local checks
 
-These results cover changes tested from source. See [Mac release checks](#preview-6-on-mac) for the download.
+These results cover changes tested from source. See [Mac release checks](#preview-11-package-checks) for the download.
 
 ### Player navigation on macOS
 
@@ -755,6 +755,23 @@ Run `make check-tla` for Update and its five negative controls. Run `cargo test 
 Preview 10 was tested locally on Apple silicon using a disposable copy of Preview 9 as the previous bundle and the new helper as the installer. The signed ZIP passed replacement, startup, connection refresh, folder and recording preservation, tamper and replay checks. Preview 9 itself still requires manual installation. TLC explored 39 distinct update states and found the expected counterexample for each of five disabled guards. A future GitHub-hosted upgrade from Preview 10 remains untested.
 
 ## Preview 11 package checks
+
+December 19, 2026 · [Preview 11](https://github.com/catuscio/baktune/releases/tag/v0.1.0-preview.11) · `03ffe09` · Apple M4 Pro · macOS 27.2.1
+
+The arm64 ZIP is 61,508,661 bytes. Its SHA-256 is `4af29b428ace8e05a2275f34eafee1bb4753eb52bf5d926a1aca4d5efc173ff6`. The app uses an ad hoc signature. Its updater checks a separate Ed25519 signature. This build has no Apple notarization.
+
+| Check | Observed result |
+| --- | --- |
+| Installation | The packaged app prepared its local engine offline. A fresh connection, repair, relocation, reconnect, removal and an isolated feedback draft passed in disposable profiles. Setup and the player rejected invalid handoffs. |
+| Engine recovery | A forced stop during a synthetic WAV scan was followed by a successful scan in 305 ms. All 100 subsequent launches completed. Median cold scan time was 304 ms including startup. The WAV digest was unchanged. |
+| Forced host exit | The worker and its deliberately blocked analyzer both exited when their test host disappeared. The worker rejected a mismatched parent and a shared process group. |
+| Sustained run | The first 15-minute interval completed with 897 warm scans. The extended test was stopped after about 24 minutes. There is no eight-hour result. |
+| Local clients | In temporary profiles, Claude Code 2.1.334 connected over stdio. Codex CLI 0.179.0 exercised inventory, analysis, proposals, instrument previews, chat registration and disconnect. Neither test required a model turn. |
+| Player | Native and Rosetta development probes checked Korean and English setup, reopening work, approvals and WAV delivery for drums, guitar and bass. The packaged app rejected the probe switch. Older saved choices reproduced four identical WAV files. |
+| Updates | The Preview 10 and 11 installers each accepted the signed ZIP, retained three client profiles and source WAVs, and rejected tampered data and replay. Simulated loss of the installer progress pipe before verification or exchange kept the prior app intact. These were local installer tests using the release assets. |
+| Automated checks | The Mac run passed 396 Python tests, 28 optional format tests and 37 Rust tests. Separate integrations exercised local feedback and the signed installer. TLC checked 20 models and observed 109 expected counterexamples with individual guards disabled. |
+
+The timing measurements use a one-second, mono 48 kHz PCM24 file. They describe an engine inventory request on one Mac. They do not measure a full song analysis. The runs did not cover every supported macOS version, a physical Intel Mac, Windows packaging or a real cloud AI session.
 
 Set `app` to the path of the packaged BakTune.app on a Mac with a GUI.
 Use a test account for release checks.

@@ -561,14 +561,21 @@
             c.ms > 0,
         );
         if (i < 0 || !measured.cached) throw Error(name + " measured event");
-        while (document.querySelectorAll(".hit-row").length <= i) {
+        const candidateRows = () => document.querySelectorAll(".hit-row");
+        while (candidateRows().length <= i) {
+          const before = candidateRows().length;
           await clickLabel("More candidates");
-          await wait(70);
+          // The last page removes the button. Wait for the rendered rows
+          // before looking for it again, even on a slow WebView.
+          await until(() => candidateRows().length > before);
+          await log(
+            name + " candidates " + before + " → " + candidateRows().length,
+          );
         }
-        document
-          .querySelectorAll(".hit-row")
-          [i].querySelector("button")
-          .click();
+        const useHit = await until(() =>
+          candidateRows()[i]?.querySelector("button:not(:disabled)"),
+        );
+        useHit.click();
         await until(() =>
           document
             .querySelector(".sf-range")
