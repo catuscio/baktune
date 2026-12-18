@@ -16,20 +16,15 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-366553" alt="MIT 라이선스"></a>
 </p>
 
+![박튠에서 드럼 원본과 26ms 앞당긴 버전을 비교하는 화면](screenshots/hero-en.jpg)
+
 박튠은 Mac에서 드럼·기타·베이스의 박자를 다듬는 AI 플러그인입니다. 어색하게 들리는 구간을 AI에게 알려 주세요. 다른 악기와 함께 원본과 보정본을 들어 보고, 직접 승인한 연주를 WAV로 내보낼 수 있습니다.
 
 어디서부터 시작할지 모르겠다면 AI에게 “**박튠으로 내 녹음을 확인하려면 뭘 먼저 하면 돼?**”라고 물어보세요.
 
-![박튠에서 드럼 원본과 26ms 앞당긴 버전을 비교하는 화면](screenshots/hero-ko.jpg)
-
-<details>
-<summary>데모 영상 보기 · 45초</summary>
-
 https://github.com/user-attachments/assets/bdbf6409-8caf-459c-b688-bf981f193e29
 
 데모를 위해 AI 대화와 앱 전환을 연출했습니다.
-
-</details>
 
 ## For Agents
 
