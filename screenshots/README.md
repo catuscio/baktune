@@ -13,6 +13,4 @@ These Mac captures use generated recordings. The setup probe simulates the assis
 
 ![박튠 시작 화면](preview6/home-ko.png)
 
-[드럼 / Drums](preview6/checks-ko.png) · [기타 / Guitar](preview6/guitar-en.png) · [베이스 / Bass](preview6/bass-ko.png)
-
 ![A comparison with measured timing and join checks](preview6/checks-en.png)
