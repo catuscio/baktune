@@ -747,3 +747,7 @@ On Apple silicon, the Rust tests cover numeric preview ordering, stable promotio
 ## Preview 9 session recovery
 
 The Mac setup probe exercised both session buttons in Korean and English with an isolated home and simulated handoff. Rust tests checked pairing with empty and selected folder markers and rejected symlinks. Legacy import tests covered mismatched sources, changes during import and reopening unapproved comparisons. Existing releases through Preview 8 still require entry through the assistant.
+
+### Signed preview update checks
+
+Run `make check-tla` for Update and its five negative controls. Run `cargo test --release --locked --manifest-path desktop/updater/Cargo.toml` on macOS for invalid signatures, tag validation, startup and setup rollback. Use the [local roundtrip](developer.md#macos-preview-updates) with signed assets for tampering, bundle exchange, real startup and replay rejection. The disposable home has no live AI connection. Test the published release path separately with a later signed build.

@@ -14,6 +14,7 @@ Available controls depend on your installed Mac app. Your assistant can read the
 - The GitHub mark at the bottom of the start screen opens the BakTune repository in your default browser. The link contains no song information.
 - The start window follows recent activity through **Find tempo → Recordings → Tracks & tempo → Timing → Compare**. Go back to start and choose **View session progress** to return. The conversation itself stays in chat.
 - Settings also manages terminal connections, installation, updates and removal. Cancel when offered. Use the BakTune menu to check for updates or enable weekly checks.
+- From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates**. Confirm **Download and install** for a signed newer preview. Use a writable Applications folder. Preview 9 and earlier require a manual upgrade. macOS may still ask you to approve the app.
 - Give the assistant your goal and what you know. For example, “These are drums at 72 BPM. Check timing and suggest where to listen.” Respond to folder or sharing prompts in the app. Some clients require another chat message after sharing, such as “I shared it. Please continue.”
 
 - From Preview 9 on a paired Mac, choose **Resume latest** to reopen your last project. **Open project** shows recent sessions. Choose **Open recording or project** for a saved .baktune folder. For **Import archived drums**, select the original WAV folder, check tempo and downbeat, then select group.json. The new comparisons start without approvals.

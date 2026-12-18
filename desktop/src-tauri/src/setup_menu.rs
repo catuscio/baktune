@@ -277,7 +277,54 @@ fn installed() -> Option<(String, Option<u32>)> {
     ))
 }
 
-fn fetch() -> Option<Status> {
+struct Offer {
+    size: u64,
+    notes: String,
+}
+fn offer(body: &[u8], tag: &str, en: bool) -> Option<Offer> {
+    let releases: Value = serde_json::from_slice(body).ok()?;
+    let r = releases.as_array()?.iter().find(|r| r["tag_name"] == tag)?;
+    let (_, Some(_), _) = candidate(r)? else {
+        return None;
+    };
+    if !tag.starts_with("v0.1.0-preview.") {
+        return None;
+    }
+    let size = |name: &str| {
+        r["assets"]
+            .as_array()?
+            .iter()
+            .find(|a| a["name"] == name && a["state"] == "uploaded")?["size"]
+            .as_u64()
+    };
+    let bytes = size("BakTune-preview-arm64.zip")?;
+    if !(1..=128 * 1024 * 1024).contains(&bytes) || size("BakTune-preview-arm64.zip.sig")? != 64 {
+        return None;
+    }
+    // Only plain text enters the native dialog. All download URLs are fixed.
+    let notes = r["body"].as_str().unwrap_or_default();
+    let localized = notes
+        .split_once("## BakTune")
+        .map(|(ko, english)| if en { english } else { ko })
+        .unwrap_or(notes);
+    let lines = localized
+        .lines()
+        .filter_map(|s| s.strip_prefix("- "))
+        .take(3)
+        .map(|s| s.replace("**", ""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(Offer {
+        size: bytes,
+        notes: lines
+            .chars()
+            .filter(|c| !c.is_control() || *c == '\n')
+            .take(320)
+            .collect(),
+    })
+}
+
+fn fetch(en: bool) -> Option<(Status, Option<Offer>)> {
     let (installed, preview) = installed()?;
     let mut child = Command::new("/usr/bin/curl")
         .env_clear()
@@ -313,7 +360,12 @@ fn fetch() -> Option<Status> {
     if !child.wait().ok()?.success() || read.is_err() {
         return None;
     }
-    response(&data, &installed, preview)
+    let status = response(&data, &installed, preview)?;
+    let package = match &status {
+        Status::Available(tag) if preview.is_some() => offer(&data[..data.len() - 3], tag, en),
+        _ => None,
+    };
+    Some((status, package))
 }
 
 fn response(data: &[u8], installed: &str, preview: Option<u32>) -> Option<Status> {
@@ -331,10 +383,95 @@ fn response(data: &[u8], installed: &str, preview: Option<u32>) -> Option<Status
     }
 }
 
-fn notify(status: Option<Status>, en: bool, manual: bool) {
+fn install(app: &AppHandle, tag: &str, size: u64) -> bool {
+    use std::io::BufRead;
+    let state = app.state::<crate::setup::Shared>();
+    {
+        let Ok(mut session) = state.lock() else {
+            return false;
+        };
+        if session.updating || session.job.is_some() {
+            return false;
+        }
+        session.updating = true;
+    }
+    let progress = |n: i32| {
+        if let Some(w) = app.get_webview("setup") {
+            let _ = w.eval(format!("window.bakUpdate?.({n})"));
+        }
+    };
+    progress(0);
+    let run = || -> Option<bool> {
+        let exe = std::env::current_exe().ok()?;
+        let mut cmd = Command::new(exe.with_file_name("BakTuneUpdate"));
+        cmd.env_clear()
+            .env("HOME", std::env::home_dir()?)
+            .env("PATH", "/usr/bin:/bin");
+        for name in ["TMPDIR", "LANG", "CFFIXED_USER_HOME"] {
+            if let Some(value) = std::env::var_os(name) {
+                cmd.env(name, value);
+            }
+        }
+        let mut helper = cmd
+            .arg(tag)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .ok()?;
+        for line in std::io::BufReader::new(helper.stdout.take()?)
+            .lines()
+            .map_while(Result::ok)
+        {
+            match line.as_str() {
+                "verify" => progress(101),
+                "install" => progress(102),
+                _ => {
+                    if let Ok(n) = line.parse::<u64>() {
+                        progress((n.saturating_mul(100) / size).min(100) as i32)
+                    }
+                }
+            }
+        }
+        Some(helper.wait().ok()?.success())
+    };
+    let done = run() == Some(true);
+    if let Ok(mut s) = state.lock() {
+        s.updating = false;
+    }
+    if done {
+        app.exit(0);
+    } else {
+        progress(-1);
+    }
+    done
+}
+
+fn notify(app: &AppHandle, result: Option<(Status, Option<Offer>)>, en: bool, manual: bool) {
+    let (status, package) = match result {
+        Some((s, p)) => (Some(s), p),
+        None => (None, None),
+    };
     let text = |ko: &'static str, english: &'static str| if en { english } else { ko };
     let title = match status {
         Some(Status::Available(tag)) => {
+            if let Some(offer) = package {
+                let install_label = text("다운로드 및 설치", "Download and install");
+                let answer=MessageDialog::new()
+                    .set_title(if en{format!("Update BakTune to {tag}?")}else{format!("박튠을 {tag} 버전으로 업데이트할까요?")})
+                    .set_description(format!("{}\n\n{:.1} MB · {}",offer.notes,offer.size as f64/1e6,text(
+                        "작업을 저장하고 플레이어와 AI 앱을 닫아 주세요. 서명을 확인한 후 앱을 교체하고 연결을 갱신해요.",
+                        "Save your work and close the player and AI apps. BakTune will verify the signature, replace the app and refresh connections.")))
+                    .set_buttons(MessageButtons::OkCancelCustom(install_label.into(),text("나중에","Later").into())).show();
+                if answer != MessageDialogResult::Custom(install_label.into()) {
+                    return;
+                }
+                if !install(app, &tag, offer.size) {
+                    MessageDialog::new().set_title(text("업데이트를 완료하지 못했어요.","Update failed"))
+                        .set_description(text("인터넷 연결과 설치 위치를 확인하세요. 앱이 응용 프로그램 폴더에 있는지 확인하고 플레이어를 닫은 후 다시 시도하세요. 계속 실패하면 서명과 배포 파일을 확인하세요.","Check your connection, close the player and retry from Applications. If the issue persists, check the signature and release files."))
+                        .show();
+                }
+                return;
+            }
             let open = text("배포 페이지 열기", "Open release page");
             let result = MessageDialog::new()
                 .set_title(if en {
@@ -343,8 +480,8 @@ fn notify(status: Option<Status>, en: bool, manual: bool) {
                     format!("박튠 {tag}을 사용할 수 있어요")
                 })
                 .set_description(text(
-                    "GitHub에서 박튠을 받고 새 버전에서 업데이트를 선택하세요.",
-                    "Download BakTune from GitHub and choose Update in the new version.",
+                    "자동 설치를 지원하지 않는 버전이에요. GitHub에서 배포 정보를 확인하세요.",
+                    "This release does not support automatic installation. View its details on GitHub.",
                 ))
                 .set_buttons(MessageButtons::OkCancelCustom(
                     text("나중에", "Later").into(),
@@ -428,9 +565,10 @@ fn check(app: &AppHandle, trigger: Trigger) {
             {
                 write(LAST, "-date", &date);
             }
-            let result = fetch();
+            let result = fetch(menu.english.load(Relaxed));
             if allowed() && !crate::setup::busy(&app) {
                 notify(
+                    &app,
                     result,
                     menu.english.load(Relaxed),
                     trigger != Trigger::Scheduled,
@@ -535,6 +673,26 @@ mod tests {
         assert_eq!(decode(&data), Some(Status::Current));
         data.insert(0, b' ');
         assert_eq!(decode(&data), None);
+    }
+
+    #[test]
+    fn updater_requires_matching_uploaded_signature() {
+        let mut r: Value = serde_json::from_str(SAMPLE).unwrap();
+        let tag = "v0.1.0-preview.11";
+        r["tag_name"] = tag.into();
+        r["prerelease"] = true.into();
+        r["assets"][0]["name"] = "BakTune-preview-arm64.zip".into();
+        r["body"] = "- 한글\n## BakTune\n- English".into();
+        let get = |r: &Value, en| offer(&serde_json::to_vec(&[r]).unwrap(), tag, en);
+        assert!(get(&r, true).is_none());
+        r["assets"].as_array_mut().unwrap().push(serde_json::json!({"name":"BakTune-preview-arm64.zip.sig","state":"uploaded","size":64}));
+        assert_eq!(get(&r, true).unwrap().notes, "English");
+        assert_eq!(get(&r, false).unwrap().notes, "한글");
+        r["assets"][2]["size"] = 65.into();
+        assert!(get(&r, true).is_none());
+        r["assets"][2]["size"] = 64.into();
+        r["assets"][2]["state"] = "pending".into();
+        assert!(get(&r, true).is_none());
     }
 
     #[test]

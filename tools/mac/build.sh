@@ -9,10 +9,13 @@ uvroot="${UV_ROOT:-/opt/homebrew/opt/uv}"
 lipo "$uvroot/bin/uv" -verify_arch arm64
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
 desktop/build.sh
+PATH="$HOME/.cargo/bin:$PATH" cargo build --manifest-path desktop/updater/Cargo.toml --release --locked
 mkdir -p "$res" "$app/Contents/MacOS"
 # Tauri embeds the two Vite entry points. Only a paired launch gets player IPC.
 test -s desktop/dist/index.html && test -s desktop/dist/connect.html
 cp desktop/src-tauri/target/release/baktune-desktop "$app/Contents/MacOS/BakTune"
+cp desktop/updater/target/release/baktune-update "$app/Contents/MacOS/BakTuneUpdate"
+codesign --force --sign - "$app/Contents/MacOS/BakTuneUpdate"
 plutil -create xml1 "$app/Contents/Info.plist"
 plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
 plutil -insert CFBundleExecutable -string BakTune "$app/Contents/Info.plist"
@@ -20,7 +23,7 @@ plutil -insert LSMinimumSystemVersion -string 13.0 "$app/Contents/Info.plist"
 info="$app/Contents/Info.plist"
 plutil -replace CFBundleName -string 'BakTune' "$info"
 plutil -insert CFBundleIdentifier -string com.catuscio.baktune "$info"
-plutil -insert CFBundleVersion -string 9 "$info"
+plutil -insert CFBundleVersion -string 10 "$info"
 plutil -insert CFBundleShortVersionString -string 0.1.0 "$info"
 plutil -insert BakTunePreview -bool true "$info"
 mkdir -p "$res/source"

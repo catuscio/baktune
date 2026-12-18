@@ -414,3 +414,16 @@ It cannot assess region positions, fades, plug-ins or playback routing.
 ```sh
 ./baktune delivery verify /delivery/Drums/group.json /delivery/Drums.zip --media "/project/Media/Audio Files"
 ```
+
+### macOS preview updates
+
+Build on a clean main branch with `tools/mac/free-preview.sh`. Inspect the output and use OpenSSL 3+ to sign only that verified archive. Keep the Ed25519 private key (mode 0600) outside the repository, with a separate secure backup. The helper embeds the matching public key in `desktop/updater/public.hex`.
+
+```sh
+BAKTUNE_UPDATE_KEY=/secure/path/update-ed25519.pem tools/mac/sign-preview.sh "$out"
+BAKTUNE_TEST_RELEASE="$out" BAKTUNE_TEST_OLD="$previous_app" cargo test --release --locked --manifest-path desktop/updater/Cargo.toml local_roundtrip -- --ignored
+```
+
+Use a logged-in macOS session. The test copies the previous app to a disposable directory and fetches the local assets. Publish the matching v0.1.0-preview.N prerelease with BakTune-preview-arm64.zip, BakTune-preview-arm64.zip.sig (64 raw bytes) and SHA256SUMS together. Never replace an existing build. The signature covers the ZIP, including the build number. Release notes are untrusted display text. Key loss requires a manually installed trusted build. Apple Developer ID and notarization remain separate.
+
+The helper exchanges the bundles in place, then waits for the new UI before refreshing an existing runtime. Handled failures before runtime commit trigger rollback. After a forced stop or failed rollback, inspect the app and sibling .baktune-update-* backup before reconnecting. Avoid deleting the backup until the installed build is verified.

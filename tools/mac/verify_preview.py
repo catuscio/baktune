@@ -15,6 +15,7 @@ ZIP = "BakTune-preview-arm64.zip"
 APP_FILES = {
     "Info.plist",
     "MacOS/BakTune",
+    "MacOS/BakTuneUpdate",
     "Resources/setup.sh",
     "Resources/AppIcon.icns",
     "Resources/uv",
@@ -130,7 +131,7 @@ def verify(folder):
         require(
             info["CFBundleIdentifier"] == identity
             and info["CFBundleExecutable"] == exe
-            and info["CFBundleVersion"] == "9"
+            and info["CFBundleVersion"] == "10"
             and info["BakTunePreview"] is True,
             "Wrong preview application",
         )

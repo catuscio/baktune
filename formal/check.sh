@@ -12,7 +12,7 @@ jar="${TLA2TOOLS_JAR:-$HOME/.local/share/mise/installs/http-tla2tools/1.7.4/tla2
 if [[ ! -f "$jar" ]]; then echo "Set TLA2TOOLS_JAR to the absolute path of tla2tools.jar" >&2; exit 1; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp Inspection.* Evidence.* Authorization.* Review.* Projects.* Draft.* Release.* Relay.* Reuse.* Layout.* Performance.* Sharing.* Launch.* Conversation.* "$tmp/"
+cp Update.* Inspection.* Evidence.* Authorization.* Review.* Projects.* Draft.* Release.* Relay.* Reuse.* Layout.* Performance.* Sharing.* Launch.* Conversation.* "$tmp/"
 cd "$tmp"
 run(){
     "$java_bin" -Xmx512m -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -metadir "$1" -config "$1.cfg" "${2:-Review}"
@@ -221,4 +221,14 @@ for guard in picker share client binding playback follow authority; do
         exit 1
     fi
     echo "Conversation $guard disabled: expected counterexample ($expected)"
+done
+run Update Update
+for guard in Consent Version Signature Backup Ready; do
+    name=Update_$guard
+    sed "s/Omit = \"none\"/Omit = \"$guard\"/" Update.cfg >"$name.cfg"
+    if run "$name" Update >"$name.log" 2>&1 || ! grep -Fq "Invariant $guard is violated" "$name.log"; then
+        cat "$name.log"
+        exit 1
+    fi
+    echo "Update $guard disabled: expected counterexample"
 done

@@ -192,7 +192,8 @@ pub fn launch() -> Result<Launch, &'static str> {
 
 #[derive(Default)]
 pub(crate) struct Session {
-    job: Option<Arc<Job>>,
+    pub updating: bool,
+    pub(crate) job: Option<Arc<Job>>,
     activated: Option<String>,
 }
 pub(crate) type Shared = Mutex<Session>;
@@ -200,7 +201,7 @@ pub(crate) type Shared = Mutex<Session>;
 pub fn busy(app: &AppHandle) -> bool {
     app.state::<Shared>()
         .lock()
-        .map(|s| s.job.is_some())
+        .map(|s| s.updating || s.job.is_some())
         .unwrap_or(true)
 }
 
@@ -460,6 +461,33 @@ pub(crate) async fn setup_request(
             return Ok(json!({}));
         }
         "detect" => {
+            // React has mounted. The updater keeps this instance hidden until
+            // it commits the connection refresh. EOF means abandon startup.
+            static STARTED: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
+            if !cfg!(feature = "probe")
+                && std::env::args_os().any(|a| a == "--await-update")
+                && !STARTED.swap(true, std::sync::atomic::Ordering::AcqRel)
+            {
+                let handle = app.clone();
+                std::thread::spawn(move || {
+                    use std::io::Read;
+                    println!("BAKTUNE_MOUNTED");
+                    let mut signal = [0; 1];
+                    if std::io::stdin().read_exact(&mut signal).is_err() || signal != [b'1'] {
+                        handle.exit(1);
+                        return;
+                    }
+                    let target = handle.clone();
+                    let _ = handle.run_on_main_thread(move || {
+                        let _ = menu::attach(&target, en);
+                        if let Some(view) = target.get_webview_window("setup") {
+                            let _ = view.show();
+                            let _ = view.set_focus();
+                        }
+                    });
+                });
+            }
             // Hide only after the new view has mounted. Keep its editor intact.
             if window.window().label() == "main"
                 && let Some(player) = app.get_webview("main")
@@ -532,7 +560,7 @@ pub(crate) async fn setup_request(
     let task = Arc::new(Job::default());
     {
         let mut s = session()?;
-        if s.job.is_some() {
+        if s.updating || s.job.is_some() {
             return Err("Setup already running");
         }
         s.job = Some(task.clone());
@@ -595,6 +623,7 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
     let size = (player.width, player.height);
     context.config_mut().app.windows.clear();
     let probe = cfg!(feature = "probe");
+    let waiting = !probe && std::env::args_os().any(|a| a == "--await-update");
     #[cfg(feature = "probe")]
     let show_probe = crate::probe_home().join(".preview").is_file();
     #[cfg(not(feature = "probe"))]
@@ -627,7 +656,7 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
     ]);
     let app = builder
         .setup(move |app| {
-            if !probe {
+            if !probe && !waiting {
                 menu::attach(app.handle(), en)?;
             }
             let lang = if en { "en" } else { "ko" };
@@ -644,7 +673,7 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
                         _ => None,
                     })
                     .incognito(true)
-                    .visible(!probe || show_probe)
+                    .visible(!waiting && (!probe || show_probe))
                     .center()
                     .inner_size(width, height)
                     .min_inner_size(820., 620.)

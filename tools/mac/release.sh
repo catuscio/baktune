@@ -25,7 +25,7 @@ test ! -e "$app/Contents/MacOS/Player"
 test ! -e "$app/Contents/Resources/UI"
 archive=BakTune-preview-arm64.zip
 if [[ $# == 2 ]]; then
-  for binary in "$app/Contents/Resources/uv" "$app"; do
+  for binary in "$app/Contents/MacOS/BakTuneUpdate" "$app/Contents/Resources/uv" "$app"; do
     codesign --force --options runtime --timestamp --sign "$BAKTUNE_SIGN_ID" "$binary"
   done
   ditto -c -k --keepParent "$bundle" "$out/submission.zip"

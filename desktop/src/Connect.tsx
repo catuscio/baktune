@@ -41,6 +41,7 @@ declare global {
     bakTheme?: "dark" | "light" | "system";
     bakLanguage?: "en" | "ko";
     bakOrbPalette?: OrbPalette;
+    bakUpdate?: (progress: number) => void;
   }
 }
 const clients = { codex: "ChatGPT", desktop: "Claude" };
@@ -112,6 +113,13 @@ function Connect() {
   const [activity, setActivity] = useState<Activity>();
   const [showActivity, setShowActivity] = useState(!window.bakReturn);
   const [resumeFailed, setResumeFailed] = useState(false);
+  const [update, setUpdate] = useState(-1);
+  useEffect(() => {
+    window.bakUpdate = setUpdate;
+    return () => {
+      delete window.bakUpdate;
+    };
+  }, []);
   const [libraryError, setLibraryError] = useState(false);
   async function library(action: "recent" | "sessions") {
     if (lock.current) return;
@@ -379,7 +387,31 @@ function Connect() {
   );
   return (
     <Theme theme={neutralTheme} mode={dark ? "dark" : "light"}>
-      <main className="setup">
+      {update >= 0 && (
+        <section className="install-progress" role="status">
+          <div>
+            <ProgressBar
+              label={
+                update === 102
+                  ? t(
+                      "앱 교체 및 연결 갱신 중",
+                      "Installing and refreshing connections",
+                    )
+                  : update === 101
+                    ? t("업데이트 서명 확인 중", "Verifying update signature")
+                    : t("업데이트 다운로드 중", "Downloading update") +
+                      " · " +
+                      update +
+                      "%"
+              }
+              isIndeterminate={update > 100}
+              value={Math.min(100, update)}
+              max={100}
+            />
+          </div>
+        </section>
+      )}
+      <main className="setup" inert={update >= 0}>
         <header>
           <Wordmark
             dark={dark}

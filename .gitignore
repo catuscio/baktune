@@ -61,3 +61,6 @@ desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/*.app/
 desktop-preview.*/
+
+desktop/updater/target/
+*.pem

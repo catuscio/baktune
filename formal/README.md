@@ -203,3 +203,7 @@ These are bounded interleavings with symbolic file identities. They assume
 unique tokens and do not model the filesystem. The [client](../scripts/test_local_agent.py)
 and [snapshot](../scripts/test_instrument_projects.py) tests replace real
 files in temporary directories.
+
+### Preview updates
+
+`Update.tla` models one consent decision, a signed archive with a matching build, atomic exchange, startup readiness, connection commit and recovery. TLC checks six invariants and eventual termination under weak fairness. Five negative controls remove one guard each. A forced interruption can leave a verified new bundle with the old runtime and a hidden backup. This is a terminal state requiring manual inspection. The model assumes atomic filesystem exchange, transactional setup and eventual return of external tools. It does not model concurrent external writes or prove cryptographic correctness.
