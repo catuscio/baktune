@@ -1,13 +1,13 @@
 ------------------------- MODULE EngineSupervisor --------------------------
 EXTENDS Naturals
 CONSTANT Omit
-VARIABLES state, readOnly, prior, faults, sends, replies
-vars == <<state, readOnly, prior, faults, sends, replies>>
-Init == /\ state = "pending" /\ readOnly \in BOOLEAN
+VARIABLES state, readOnly, prior, faults, sends, replies, detached
+vars == <<state, readOnly, prior, faults, sends, replies, detached>>
+Init == /\ state = "pending" /\ readOnly \in BOOLEAN /\ detached = {}
         /\ prior \in 0..3 /\ faults = 0 /\ sends = 0 /\ replies = 0
 Terminal == state \in {"done", "failed", "cooldown"}
 Step(s) == /\ state' = s /\ UNCHANGED <<faults, sends, replies>>
-Next == /\ UNCHANGED <<readOnly, prior>>
+Live == /\ UNCHANGED <<readOnly, prior, detached>>
         /\ \/ /\ state = "pending"
               /\ IF prior + faults >= 3 /\ Omit # "Circuit"
                  THEN Step("cooldown") ELSE Step("starting")
@@ -25,6 +25,16 @@ Next == /\ UNCHANGED <<readOnly, prior>>
               /\ state' = IF replies' = sends \/ Omit = "Correlated"
                            THEN "done" ELSE "failed"
            \/ /\ Terminal /\ UNCHANGED vars
+\* Force Quit skips the host's normal cleanup. A worker can already have
+\* launched an analyzer that does not read the host's pipes.
+HostExit == /\ state \in {"starting", "sent"}
+            /\ Step("detached") /\ UNCHANGED <<readOnly, prior>>
+            /\ detached' \in IF state = "starting" THEN {{"engine"}}
+                            ELSE {{"engine"}, {"engine", "analyzer"}}
+Reap == /\ state = "detached" /\ Step("failed") /\ UNCHANGED <<readOnly, prior>>
+        /\ detached' = IF Omit = "NoOrphans" THEN detached \ {"engine"} ELSE {}
+Next == Live \/ HostExit \/ Reap
+NoOrphans == Terminal => detached = {}
 NoReplay == ~readOnly => sends <= 1
 Correlated == state = "done" => replies = sends
 Bounded == sends <= 2

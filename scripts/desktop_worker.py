@@ -14,6 +14,46 @@ from project_link import HOME, exchange, read, running, select_project
 RUNTIME = Path(os.environ.get("BAKTUNE_AGENT_RUNTIME", ""))
 
 
+def _watch_host():
+    """Stop this private group if the GUI is killed during a blocking request."""
+    if sys.platform != "darwin":
+        return
+    owner = os.environ.pop("BAKTUNE_HOST_PID", None)
+    if owner is None:
+        return
+
+    import select
+    import signal
+    import threading
+
+    parent, group = os.getppid(), os.getpid()
+    if owner != str(parent) or parent <= 1 or os.getpgrp() != group:
+        raise SystemExit(1)
+
+    def watch():
+        try:
+            with contextlib.closing(select.kqueue()) as queue:
+                event = select.kevent(
+                    parent,
+                    filter=select.KQ_FILTER_PROC,
+                    flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                    fflags=select.KQ_NOTE_EXIT,
+                )
+                queue.control([event], 0, 0)
+                # Close the race between validating the parent and registering.
+                if os.getppid() == parent:
+                    queue.control(None, 1)
+        except OSError:
+            # A restricted host may deny process notifications.
+            while os.getppid() == parent:
+                time.sleep(1)
+        # The group ID belongs to this still-live process, never to the host.
+        if os.getpgrp() == group:
+            os.killpg(group, signal.SIGKILL)
+
+    threading.Thread(target=watch, name="host-exit", daemon=True).start()
+
+
 def execute(req):
     if req["action"] in ("inspect_manifest", "restore_manifest"):
         from projects import recover_manifest
@@ -127,6 +167,7 @@ if __name__ == "__main__":
     diagnostics = sys.argv[1:] == ["--ipc-v1", "--diagnostics"]
     framed = diagnostics or sys.argv[1:] == ["--ipc-v1"]
     if framed:
+        _watch_host()
         print('{"ready":1}', flush=True)
     for line in sys.stdin:
         started = time.monotonic_ns()

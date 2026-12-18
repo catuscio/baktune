@@ -1,3 +1,4 @@
+import os
 import sqlite3
 import subprocess
 import sys
@@ -8,6 +9,63 @@ from pathlib import Path
 from unittest.mock import patch
 
 import engine_diagnostics as diag
+
+
+@unittest.skipUnless(sys.platform == "darwin", "macOS process groups")
+class WorkerLifetime(unittest.TestCase):
+    def test_requires_own_group_and_actual_parent(self):
+        worker = Path(__file__).with_name("desktop_worker.py")
+        for parent, group in [(str(os.getpid()), None), ("1", 0)]:
+            result = subprocess.run(
+                [sys.executable, "-EsB", worker, "--ipc-v1"],
+                env={"BAKTUNE_HOST_PID": parent},
+                process_group=group,
+                check=False,
+                input=b"",
+                capture_output=True,
+                timeout=10,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, b"")
+            self.assertEqual(result.stderr, b"")
+
+    def test_host_exit_during_analysis(self):
+        # Both descendants inherit the outer stderr. A leaked process keeps
+        # the pipe open past the timeout even though the fake host has exited.
+        blocked = """
+import runpy, subprocess, sys
+from pathlib import Path
+sys.argv = sys.argv[1:]
+sys.path.insert(0, str(Path(sys.argv[0]).parent))
+import projects
+def scan(folder):
+    analyzer = subprocess.Popen(["/bin/sleep", "15"])
+    print("analyzing", file=sys.__stdout__, flush=True)
+    analyzer.wait()
+projects.scan = scan
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        host = r"""
+import os, subprocess, sys
+env = dict(os.environ, BAKTUNE_HOST_PID=str(os.getpid()))
+p = subprocess.Popen([sys.executable, "-EsB", "-c", *sys.argv[1:], "--ipc-v1"],
+    process_group=0, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+assert p.stdout.readline() == b'{"ready":1}\n'
+p.stdin.write(b'[1,{"action":"scan","folder":"."}]\n')
+p.stdin.flush()
+assert p.stdout.readline() == b'analyzing\n'
+os._exit(0)
+"""
+        with tempfile.TemporaryDirectory() as home:
+            worker = Path(__file__).with_name("desktop_worker.py").resolve()
+            subprocess.run(
+                [sys.executable, "-EsB", "-c", host, blocked, worker],
+                cwd=home,
+                env={"HOME": home, "PATH": "/usr/bin:/bin"},
+                timeout=8,
+                capture_output=True,
+                check=True,
+            )
 
 
 @unittest.skipUnless(sys.platform == "darwin", "macOS diagnostic store")

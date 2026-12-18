@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import json
 import math
+import os
 import resource
 import sqlite3
 import statistics
@@ -72,6 +73,8 @@ async def run(args, home):
     starts, scans, warm = [], [], []
     peak = 0
     diagnostics = sys.platform == "darwin"
+    if diagnostics:
+        env["BAKTUNE_HOST_PID"] = str(os.getpid())
 
     async def cycle(*, fault=False, seconds=0):
         nonlocal peak
@@ -88,6 +91,7 @@ async def run(args, home):
             *(["--diagnostics"] if diagnostics else []),
             cwd=home,
             env=env,
+            process_group=0 if diagnostics else None,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

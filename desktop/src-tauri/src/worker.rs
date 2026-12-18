@@ -158,6 +158,8 @@ impl Engine {
         }
         #[cfg(all(target_os = "macos", not(feature = "probe")))]
         crate::lifecycle::configure(&mut command)?;
+        #[cfg(target_os = "macos")]
+        command.env("BAKTUNE_HOST_PID", std::process::id().to_string());
         command
             .args(["-EsB", "-u", "-X", "utf8"])
             .arg(script)
