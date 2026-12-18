@@ -143,13 +143,7 @@
         b.click();
         await wait(80);
       };
-      const recover = async () => {
-        const details = await until(() =>
-          document.querySelector(".workspace > .manual"),
-        );
-        if (!details.open) details.querySelector("summary").click();
-        await click("Recover earlier reviews");
-      };
+      const recover = () => click("Recover guitar or bass reviews");
       await recover();
       await click("Export external review");
       for (let i = 0; i < 3; i++) await click("Choose");

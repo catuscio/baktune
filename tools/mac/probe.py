@@ -19,10 +19,10 @@ async def probe(*, demo=False):
         song.mkdir()
         params = StdioServerParameters(
             command=sys.executable,
-            args=["-Es", "scripts/desktop_review.py"]
+            args=["-EsB", "scripts/desktop_review.py"]
             if demo
             else [
-                "-Es",
+                "-EsB",
                 "scripts/mcp_server.py",
                 "--root",
                 str(song),

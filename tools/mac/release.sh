@@ -25,7 +25,10 @@ test ! -e "$app/Contents/MacOS/Player"
 test ! -e "$app/Contents/Resources/UI"
 archive=BakTune-preview-arm64.zip
 if [[ $# == 2 ]]; then
-  for binary in "$app/Contents/MacOS/BakTuneUpdate" "$app/Contents/Resources/uv" "$app"; do
+  runtime="$app/Contents/Resources/runtime"
+  find "$runtime/lib" -type f \( -name '*.so' -o -name '*.dylib' \) -exec \
+    codesign --force --options runtime --timestamp --sign "$BAKTUNE_SIGN_ID" {} +
+  for binary in "$runtime/bin/python3" "$app/Contents/MacOS/BakTuneUpdate" "$app"; do
     codesign --force --options runtime --timestamp --sign "$BAKTUNE_SIGN_ID" "$binary"
   done
   ditto -c -k --keepParent "$bundle" "$out/submission.zip"
@@ -49,5 +52,7 @@ if [[ $# == 1 ]]; then
 else
   ditto -c -k --keepParent BakTune "$archive"
 fi
+# Preview 10 clients enforce this cap before extraction.
+test "$(stat -f %z "$archive")" -le 134217728
 shasum -a 256 "$archive" > SHA256SUMS
 echo "$out"

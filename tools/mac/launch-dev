@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+root="$HOME/Library/Application Support/BakTune"
+cd "$(cat "$root/active")"
+if [[ $# != 0 ]]; then
+  [[ $# == 1 && "$1" == --chat ]] || exit 64
+  exec .venv/bin/python -EsB scripts/agent_session.py
+fi
+if [[ ! -s "$root/folder.txt" ]]; then
+  exec .venv/bin/python -Es scripts/desktop_review.py
+fi
+exec .venv/bin/python -Es scripts/mcp_server.py

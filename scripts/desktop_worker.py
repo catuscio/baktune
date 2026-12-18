@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from connection import progress, reporting
@@ -14,6 +15,11 @@ RUNTIME = Path(os.environ.get("BAKTUNE_AGENT_RUNTIME", ""))
 
 
 def execute(req):
+    if req["action"] in ("inspect_manifest", "restore_manifest"):
+        from projects import recover_manifest
+
+        expected = req["proof"] if req["action"] == "restore_manifest" else None
+        return recover_manifest(req["project"], expected)
     if req["action"] == "comparison_draft":
         from projects import comparison_draft
 
@@ -117,14 +123,34 @@ def execute(req):
 
 
 if __name__ == "__main__":
+    # The CLI and existing handoff tools still use bare JSON lines.
+    diagnostics = sys.argv[1:] == ["--ipc-v1", "--diagnostics"]
+    framed = diagnostics or sys.argv[1:] == ["--ipc-v1"]
+    if framed:
+        print('{"ready":1}', flush=True)
     for line in sys.stdin:
+        started = time.monotonic_ns()
+        sequence = None
+        action = None
+        success = False
         locale = None
         try:
             with contextlib.redirect_stdout(sys.stderr):
                 req = json.loads(line)
+                if framed:
+                    sequence, req = req
+                action = req.get("action")
                 locale = req.get("locale")
                 result = execute(req)
                 encoded = json.dumps(result, allow_nan=False, separators=(",", ":"))
+                success = not (isinstance(result, dict) and "error" in result)
         except Exception as exc:
             encoded = json.dumps({"error": message(exc, locale) or type(exc).__name__})
+        if framed:
+            encoded = f"[{json.dumps(sequence)},{encoded}]"
         print(encoded, flush=True)
+        if diagnostics:
+            with contextlib.suppress(ImportError):
+                from engine_diagnostics import record
+
+                record(action, success, time.monotonic_ns() - started)

@@ -9,6 +9,11 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
+if __package__:
+    from .embedded_runtime import verify_runtime
+else:
+    from embedded_runtime import verify_runtime
+
 ROOT = Path(__file__).resolve().parents[2]
 ZIP = "BakTune-preview-arm64.zip"
 # UI files are embedded in the Tauri binary. Check all other files against Git.
@@ -18,9 +23,8 @@ APP_FILES = {
     "MacOS/BakTuneUpdate",
     "Resources/setup.sh",
     "Resources/AppIcon.icns",
-    "Resources/uv",
-    "Resources/LICENSE-MIT",
-    "Resources/LICENSE-APACHE",
+    "Resources/runtime/bin/python3",
+    "Resources/runtime/lib/libpython3.12.dylib",
     "_CodeSignature/CodeResources",
 }
 DENIED = {
@@ -77,10 +81,19 @@ def check_entries(package):
                 name.startswith(base)
                 and (
                     name[len(base) :] in APP_FILES
-                    or name.startswith(base + "Resources/source/")
+                    or name.startswith(
+                        (base + "Resources/source/", base + "Resources/runtime/")
+                    )
                 ),
                 "Unexpected file outside the tracked source tree",
             )
+        # The pinned wheel tree includes one public CA bundle and one SciPy table.
+        site = "BakTune/BakTune.app/Contents/Resources/runtime/lib/python3.12/site-packages/"
+        if name in {
+            site + "certifi/cacert.pem",
+            site + "scipy/stats/_sobol_direction_numbers.npz",
+        }:
+            continue
         require(
             not any(
                 part.lower().startswith((".env", "._"))
@@ -131,7 +144,7 @@ def verify(folder):
         require(
             info["CFBundleIdentifier"] == identity
             and info["CFBundleExecutable"] == exe
-            and info["CFBundleVersion"] == "10"
+            and info["CFBundleVersion"] == "11"
             and info["BakTunePreview"] is True,
             "Wrong preview application",
         )
@@ -148,7 +161,8 @@ def verify(folder):
             "Wrong app icon",
         )
         helper = root / "BakTune.app/Contents/Resources"
-        output("lipo", helper / "uv", "-verify_arch", "arm64")
+        verify_runtime(helper / "runtime")
+        output("lipo", helper / "runtime/bin/python3", "-verify_arch", "arm64")
         source = helper / "source"
         paths = set(
             output(

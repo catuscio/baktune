@@ -427,3 +427,24 @@ BAKTUNE_TEST_RELEASE="$out" BAKTUNE_TEST_OLD="$previous_app" cargo test --releas
 Use a logged-in macOS session. The test copies the previous app to a disposable directory and fetches the local assets. Publish the matching v0.1.0-preview.N prerelease with BakTune-preview-arm64.zip, BakTune-preview-arm64.zip.sig (64 raw bytes) and SHA256SUMS together. Never replace an existing build. The signature covers the ZIP, including the build number. Release notes are untrusted display text. Key loss requires a manually installed trusted build. Apple Developer ID and notarization remain separate.
 
 The helper exchanges the bundles in place, then waits for the new UI before refreshing an existing runtime. Handled failures before runtime commit trigger rollback. After a forced stop or failed rollback, inspect the app and sibling .baktune-update-* backup before reconnecting. Avoid deleting the backup until the installed build is verified.
+
+## Preview 11 candidate on Apple silicon
+
+Build from a clean main checkout with `tools/mac/free-preview.sh`. The build
+fetches pinned inputs listed in `tools/mac/runtime.sha256` and verifies them
+before embedding Python 3.12.13 and the scientific libraries. The deployment
+target is macOS 13. The app can set up its local engine offline. Connecting
+a cloud assistant still requires that assistant's usual network access.
+
+Keep the app in a stable Applications folder. The managed snapshot under
+Application Support/BakTune uses the interpreter inside that app. Reopen
+setup after moving the app to refresh the pairing. If interrupted during
+an update, keep the backup until setup and a test scan succeed. Quit the
+player and AI clients before restoring a backup and reopening setup.
+
+The desktop host owns the windows. Its worker is a separate process.
+After a transport failure only scan, share_status and setup_hint may be
+replayed once. Check the actual project state before repeating a write.
+Local diagnostics record bounded operation, outcome and timing data.
+Pruning on write retains at most 256 events and removes events over 14
+days old.

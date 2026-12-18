@@ -15,7 +15,7 @@ use std::{
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const ZIP: &str = "BakTune-preview-arm64.zip";
-const LIMIT: u64 = 128 * 1024 * 1024;
+const LIMIT: u64 = 256 * 1024 * 1024;
 fn check(ok: bool, why: &'static str) -> Result<()> {
     if !ok {
         return Err(why.into());

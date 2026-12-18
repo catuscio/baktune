@@ -1,49 +1,36 @@
 #!/bin/bash
-set -eu
+# All executables and dependencies come from this signed application.
+set -euo pipefail
 umask 077
-resources="$(cd "$(dirname "$0")" && pwd)"
+resources="$(cd "$(dirname "$0")" && pwd -P)"
+python="$resources/runtime/bin/python3"
 root="$HOME/Library/Application Support/BakTune"
-if [[ -L "$root" ]]; then echo "Linked BakTune directory" >&2; exit 1; fi
-if [[ "${1:-}" = --web ]]; then
-  echo "Choose a local AI client." >&2
-  exit 1
-fi
-if [[ "$1" = --remove ]]; then
-  cd "$resources/source"
-  exec "$resources/uv" run --no-config --offline --no-project --managed-python --python 3.12 python -EsB tools/connect.py --remove
-fi
-if [[ "$1" = --update && ! -f "$root/active" ]]; then echo "먼저 박튠을 설치하세요." >&2; exit 1; fi
-if [[ "$1" = --engine || ( "$1" != --update && "$#" -lt 2 ) ]]; then
-  echo "Choose an agent to install BakTune." >&2
-  exit 1
-fi
+[[ ! -L "$root" && -x "$python" && -f "$resources/source/tools/connect.py" ]] || exit 1
+case "${1:-}" in
+  --remove)
+    cd "$resources/source"
+    exec "$python" -EsB tools/connect.py --remove ;;
+  --repair|--update)
+    [[ $# = 1 && -f "$root/active" && ! -L "$root/active" ]] || exit 1 ;;
+  --demo|--connect|/*) [[ $# -ge 2 ]] || exit 64 ;;
+  *) exit 64 ;;
+esac
 mkdir -p "$root"
-# A repeated Start click should not rebuild the audio environment or replace
-# a running session. Only reuse the exact local package that was verified.
-if [[ "$1" = --connect && $# = 2 && -f "$root/active" && ! -L "$root/active" ]]; then
+player="$resources/../MacOS/BakTune"
+# Repeated connections and startup repair are idempotent. Never execute the
+# interpreter pointed to by an old or relocated installation during migration.
+if [[ "$1" = --repair || "$1" = --connect ]] && [[ -f "$root/active" && ! -L "$root/active" ]]; then
   active=$(cat "$root/active")
-  if [[ "$active" =~ ^"$root"/runtime\.[a-zA-Z0-9]{8}$ && ! -L "$active" && -x "$active/.venv/bin/python" && -f "$active/scripts/agent_session.py" ]]; then
-    if "$active/.venv/bin/python" -EsB - "$active" "$resources/../MacOS/BakTune" <<'CHECK'
-import hashlib, json, sys
-from pathlib import Path
-root = Path(sys.argv[1])
-player = Path(sys.argv[2]).resolve(strict=True)
-with player.open("rb") as f:
-    expected = {"player": str(player), "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
-# A Python-only update can retain the same native executable. The stamped
-# Info.plist also binds this runtime to the source revision in the bundle.
-expected["build"] = hashlib.sha256((player.parents[1] / "Info.plist").read_bytes()).hexdigest()
-raise SystemExit(json.loads((root / ".player.json").read_bytes()) != expected)
-CHECK
-    then
-      cd "$active"
-      [[ ! -f "${BAKTUNE_CANCEL:-}" ]] || exit 75
-      exec .venv/bin/python -EsB tools/connect.py "$@"
-    fi
+  if [[ "$active" =~ ^"$root"/runtime\.[a-zA-Z0-9]{8}$ && ! -L "$active" && -f "$active/.embedded" && -x "$active/.venv/bin/python" && -f "$active/scripts/agent_session.py" ]] &&
+     "$python" -EsB "$resources/source/tools/mac/pairing.py" check "$active" "$player" && cmp -s "$root/launch" "$resources/source/tools/mac/launch"; then
+    if [[ "$1" = --repair ]]; then exit 0; fi
+    cd "$active"
+    [[ ! -f "${BAKTUNE_CANCEL:-}" ]] || exit 75
+    exec "$python" -EsB tools/connect.py "$@"
   fi
 fi
+if [[ "$1" = --repair ]]; then set -- --update; fi
 release=$(mktemp -d "$root/runtime.XXXXXXXX")
-# Keep a failed staged runtime out of the activation path.
 cleanup() {
   if [[ ! -e "$root/active" ]] || [[ -r "$root/active" && "$(cat "$root/active")" != "$release" ]]; then
     [[ "$release" == "$root"/runtime.???????? ]] && /bin/rm -rf -- "$release"
@@ -55,20 +42,15 @@ check_cancel() {
 }
 check_cancel
 cd "$release"
+# Keep versioned agent scripts for the existing runtime identity checks.
+# The interpreter and native packages stay inside the application bundle.
 /usr/bin/ditto "$resources/source" .
-export UV_PROJECT_ENVIRONMENT="$release/.venv"
-"$resources/uv" sync --no-config --prerelease disallow --locked --no-dev --extra mcp --managed-python --python 3.12
+mkdir -p .venv/bin
+ln -s "$python" .venv/bin/python
+printf '1\n' > .embedded
+"$python" -EsB tools/mac/pairing.py bind "$release" "$player"
 check_cancel
-song_check=$(.venv/bin/python -Es tools/mac/probe.py "$1")
-.venv/bin/python -EsB - "$resources/../MacOS/BakTune" <<'PYTHON'
-import hashlib, json, sys
-from pathlib import Path
-player = Path(sys.argv[1]).resolve(strict=True)
-with player.open("rb") as stream:
-    checksum = hashlib.file_digest(stream, "sha256").hexdigest()
-build = hashlib.sha256((player.parents[1] / "Info.plist").read_bytes()).hexdigest()
-Path(".player.json").write_text(json.dumps({"player": str(player), "sha256": checksum, "build": build}))
-PYTHON
+song_check=$("$python" -EsB tools/mac/probe.py "$1")
 check_cancel
-.venv/bin/python -Es tools/connect.py "$@"
+"$python" -EsB tools/connect.py "$@"
 if [[ "$song_check" = BAKTUNE_SONG_analysis ]]; then echo "$song_check"; fi

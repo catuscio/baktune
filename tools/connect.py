@@ -45,7 +45,9 @@ def apply_settings(pending):
         raise
 
 
-def configure(home, folder, clients, *, remove=False, chat=False):
+def configure(home, folder, clients, *, remove=False, chat=False, refresh=False):
+    if refresh and (clients or remove or chat or folder is not None):
+        raise ValueError("Refresh cannot change the connection scope")
     if chat and (remove or folder is not None or len(clients) != 1):
         raise ValueError("Choose one assistant without a recording folder")
     root = home / "Library/Application Support/BakTune"
@@ -138,11 +140,19 @@ def configure(home, folder, clients, *, remove=False, chat=False):
     release = Path(__file__).resolve().parents[1]
     if not remove:
         state = {"folder.txt": b"" if folder is None else os.fsencode(folder)}
+        if refresh:
+            # A disconnected external drive must not block an app update.
+            # Leave folder permissions and every client profile unchanged.
+            scope = root / "folder.txt"
+            if scope.is_symlink() or not scope.is_file():
+                raise ValueError("Missing recording scope")
+            state.clear()
         if chat and (root / "folder.txt").is_file():
             # Never read or grant an earlier client's recording folder on launch.
             state.clear()
         if __name__ == "__main__":
-            state["launch"] = (release / "tools/mac/launch").read_bytes()
+            launcher = "launch" if (release / ".embedded").is_file() else "launch-dev"
+            state["launch"] = (release / "tools/mac" / launcher).read_bytes()
             state["active"] = os.fsencode(release)
         for name, content in state.items():
             path = root / name
@@ -161,7 +171,7 @@ def configure(home, folder, clients, *, remove=False, chat=False):
             path = link / name
             if path.is_file() and not path.is_symlink():
                 pending[path] = (path.read_bytes(), b"{}")
-    if not installed and (chat or remove or folder is not None):
+    if not installed and (chat or remove or refresh or folder is not None):
         skills(
             home, root, clients, remove, write, activate=lambda: apply_settings(pending)
         )
@@ -175,9 +185,14 @@ def configure(home, folder, clients, *, remove=False, chat=False):
         retire_runtimes(home, root)
         return None
     # A previous launch cannot confirm that this new draft reached a player.
-    (root / "player-ready").unlink(missing_ok=True)
-    if __name__ == "__main__" and root / "active" in pending:
-        retire_runtimes(home, root, release)
+    # Activation has already committed. Failed housekeeping must not tell the
+    # updater to roll back the app while leaving the new connection active.
+    try:
+        (root / "player-ready").unlink(missing_ok=True)
+        if __name__ == "__main__" and root / "active" in pending:
+            retire_runtimes(home, root, release)
+    except (OSError, ValueError):
+        print("BAKTUNE_CLEANUP_PENDING")
     return registered or root / "active" in pending
 
 
@@ -202,8 +217,7 @@ if __name__ == "__main__":
         if changed:
             print("BAKTUNE_REGISTERED")
     elif sys.argv[1] == "--update":
-        previous = (home / "Library/Application Support/BakTune/folder.txt").read_text()
-        configure(home, Path(previous) if previous else None, [])
+        configure(home, None, [], refresh=True)
     elif sys.argv[1] == "--web":
         raise ValueError("Use a local AI client")
     elif sys.argv[1] == "--demo":

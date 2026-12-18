@@ -120,6 +120,29 @@ class Projects(unittest.TestCase):
             p.dispatch({**req, "path": str(new)})
         self.assertEqual(decisions.read_text(), "approved")
 
+    def test_explicit_manifest_recovery(self):
+        p.dispatch(self.req)
+        manifest = self.project / "project.json"
+        saved = manifest.read_bytes()
+        with self.assertRaises(ValueError):
+            p.recover_manifest(self.project)
+        manifest.write_bytes(b"{")
+        offer = p.recover_manifest(self.project)
+        self.assertEqual(manifest.read_bytes(), b"{")
+        manifest.write_bytes(b"broken")
+        with self.assertRaises(ValueError):
+            p.recover_manifest(self.project, offer["proof"])
+        p.recover_manifest(self.project, p.recover_manifest(self.project)["proof"])
+        self.assertEqual(manifest.read_bytes(), saved)
+        self.assertEqual(
+            next((self.project / "history").glob("damaged-*.bak")).read_bytes(),
+            b"broken",
+        )
+        manifest.unlink()
+        (self.project / "history/published.json").unlink()
+        with self.assertRaises(ValueError):
+            p.recover_manifest(self.project)
+
     def test_crash_and_retry(self):
         p.dispatch(self.req)
         plan = {"id": "a", "kind": "drums"}

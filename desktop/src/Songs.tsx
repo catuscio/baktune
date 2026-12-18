@@ -93,6 +93,30 @@ const basename = (path: string) => path.split(/[\\/]/).pop() || "";
 const api = async <T extends Obj = Obj>(action: string, args: Obj = {}) => {
   const result = await invoke<T>("engine", {
     request: { locale: uiLocale, ...args, action },
+  }).catch((error: unknown) => {
+    const ko = uiLocale === "ko";
+    switch (String(error)) {
+      case "ENGINE_COOLDOWN":
+        throw Error(
+          ko
+            ? "오디오 엔진이 반복해서 중단됐어요. 30초 후 다시 시도하세요."
+            : "The audio engine stopped repeatedly. Try again in 30 seconds.",
+        );
+      case "ENGINE_UNAVAILABLE":
+        throw Error(
+          ko
+            ? "오디오 엔진에 연결할 수 없어요. 잠시 후 다시 시도하세요."
+            : "Couldn’t reach the audio engine. Try again in a moment.",
+        );
+      case "ENGINE_UNCONFIRMED":
+        throw Error(
+          ko
+            ? "오디오 엔진과 연결이 끊겨 작업 완료를 확인하지 못했어요. 다시 시도하기 전에 결과를 확인하세요."
+            : "The audio engine disconnected before confirming completion. Check the result before trying again.",
+        );
+      default:
+        throw error;
+    }
   });
   if (result.error) throw Error(result.error);
   return result;
@@ -362,13 +386,23 @@ export function Songs({
       delete window.saveBakTuneDraft;
     };
   }, [editorOpen]);
+  const idle =
+    !active &&
+    !loading &&
+    !working &&
+    !listening &&
+    !legacy &&
+    !archive &&
+    !folder &&
+    !project;
   useEffect(() => {
     void invoke("player_editor", {
+      idle,
       open: editorOpen,
       canSave,
       en: locale === "en",
     }).catch((e) => fail(String(e)));
-  }, [editorOpen, canSave, locale]);
+  }, [editorOpen, canSave, locale, idle]);
   async function run(
     message: string,
     fn: (job: string) => Promise<void>,
@@ -423,12 +457,34 @@ export function Songs({
     saveList(p, r);
   }
   const [recoverDrums, setRecoverDrums] = useState(false);
+  const [repair, setRepair] = useState<{
+    project: string;
+    proof: string;
+    revision: number;
+  } | null>(null);
   async function browse(chosen?: string, recover = false) {
     const source = chosen || (await pick("folder"));
     if (!source) return;
     await run(t("파일 확인 중", "Checking files"), async () => {
+      setRepair(null);
       if (source.endsWith(".baktune")) {
-        const result = await api("open", { project: source });
+        const result = await api("open", { project: source }).catch(
+          async (error) => {
+            const offer = await api("inspect_manifest", {
+              project: source,
+            }).catch(() => null);
+            if (offer?.proof) {
+              setRepair({
+                project: source,
+                proof: offer.proof,
+                revision: offer.revision,
+              });
+              return null;
+            }
+            throw error;
+          },
+        );
+        if (!result) return;
         clear();
         await load(result);
       } else {
@@ -1166,6 +1222,37 @@ export function Songs({
           </div>
         </div>
         {msg}
+        {repair && (
+          <div role="alert" className="session-list">
+            <strong>{basename(repair.project)}</strong>
+            <p>
+              {t(
+                `작업 기록이 손상됐어요. 마지막으로 확인된 버전 ${repair.revision}을 복원할까요? 손상된 기록은 따로 보관하고 음원과 승인 내역은 그대로 둬요.`,
+                `The session record is damaged. Restore verified revision ${repair.revision}? The damaged record will be kept separately. Recordings and approvals stay unchanged.`,
+              )}
+            </p>
+            <div className="cluster">
+              {btn(t("취소", "Cancel"), () => setRepair(null))}
+              {btn(
+                t("기록 복원", "Restore session"),
+                () =>
+                  run(t("기록 복원 중", "Restoring session"), async () => {
+                    await api("restore_manifest", {
+                      project: repair.project,
+                      proof: repair.proof,
+                    });
+                    setRepair(null);
+                    const result = await api("open", {
+                      project: repair.project,
+                    });
+                    clear();
+                    await load(result);
+                  }),
+                true,
+              )}
+            </div>
+          </div>
+        )}
         {items.length > 0 && (
           <div className="session-list">
             {items.map((e) => (

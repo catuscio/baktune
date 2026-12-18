@@ -1,6 +1,10 @@
 mod feedback;
 #[cfg(target_os = "macos")]
 mod handoff;
+#[cfg(all(target_os = "macos", not(feature = "probe")))]
+mod lifecycle;
+#[cfg(all(target_os = "macos", any(test, not(feature = "probe"))))]
+mod migration;
 #[cfg(target_os = "macos")]
 mod player_menu;
 mod review;
@@ -26,8 +30,12 @@ fn player_editor(
     app: tauri::AppHandle,
     open: bool,
     can_save: bool,
+    idle: Option<bool>,
     en: bool,
 ) -> Result<(), String> {
+    #[cfg(all(target_os = "macos", not(feature = "probe")))]
+    lifecycle::IDLE.store(idle == Some(true) && !open, Ordering::Release);
+    let _ = idle;
     EDITOR_OPEN.store(open, Ordering::Release);
     #[cfg(target_os = "macos")]
     player_menu::update(&app, can_save, en).map_err(|e| e.to_string())?;
@@ -121,6 +129,10 @@ fn live_case() -> (&'static str, &'static str) {
 
 #[tauri::command]
 fn agent_scope() -> Option<String> {
+    #[cfg(all(target_os = "macos", not(feature = "probe")))]
+    if let Some(scope) = lifecycle::scope() {
+        return Some(scope);
+    }
     if std::env::args_os().any(|a| a == "--recent") {
         return Some("recent".into());
     }
@@ -137,7 +149,11 @@ fn paired_scope() -> Option<String> {
 #[tauri::command]
 fn player_ready() {
     if agent_scope().is_some() {
-        println!("BAKTUNE_READY");
+        #[cfg(all(target_os = "macos", not(feature = "probe")))]
+        lifecycle::ready();
+        // A launcher can exit without waiting for the player.
+        use std::io::Write;
+        let _ = writeln!(std::io::stdout(), "BAKTUNE_READY");
     }
 }
 
@@ -213,6 +229,7 @@ fn player_commands(
     #[cfg(target_os = "macos")]
     let home: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         setup::setup_request,
+        feedback::feedback_draft,
         orb_palette,
         feedback::feedback_enabled,
         feedback::submit_feedback
@@ -243,7 +260,20 @@ fn main() {
     }
     let context = tauri::generate_context!();
     #[cfg(target_os = "macos")]
-    match setup::launch() {
+    let launch = setup::launch();
+    #[cfg(all(target_os = "macos", not(feature = "probe")))]
+    if let Ok(kind) = &launch {
+        match lifecycle::claim(kind) {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(e) => {
+                eprintln!("BakTune launch failed: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    match launch {
         Ok(setup::Launch::Setup) => return setup::run(context),
         Ok(setup::Launch::Player) => {}
         Err(reason) => {
@@ -294,7 +324,8 @@ fn main() {
         let lang = setup_menu::language();
         let mode = setup_menu::theme();
         let palette = setup_menu::orb_palette();
-        builder.setup(move |_| {
+        builder.setup(move |app| {
+            lifecycle::listen(app.handle());
             setup_menu::apply_icon(palette);
             Ok(())
         }).plugin(
@@ -359,7 +390,24 @@ fn main() {
             }
         });
     #[cfg(not(feature = "probe"))]
-    let builder = builder.invoke_handler(player_commands(tauri::generate_handler![
+    let builder = builder.invoke_handler(commands());
+    builder
+        .build(context)
+        .expect("BakTune launch failed")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested {
+                api, code: None, ..
+            } = event
+                && (home_busy(app) || flush_editor(app))
+            {
+                api.prevent_exit();
+            }
+        });
+}
+
+#[cfg(not(feature = "probe"))]
+fn commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    player_commands(tauri::generate_handler![
         #[cfg(target_os = "macos")]
         setup::open_home,
         player_editor,
@@ -376,17 +424,5 @@ fn main() {
         worker::link_revision,
         worker::pick,
         worker::reveal
-    ]));
-    builder
-        .build(context)
-        .expect("BakTune launch failed")
-        .run(|app, event| {
-            if let tauri::RunEvent::ExitRequested {
-                api, code: None, ..
-            } = event
-                && (home_busy(app) || flush_editor(app))
-            {
-                api.prevent_exit();
-            }
-        });
+    ])
 }

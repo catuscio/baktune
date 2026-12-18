@@ -239,7 +239,15 @@ def _check_space(folder, size):
 def _commit(root, state):
     token = _digest(state)
     _write(root / "history" / (token + ".json"), state, immutable=True)
+    # Only a published manifest may be recovered. If the process is interrupted
+    # between writes, never infer approval from a newer, uncommitted history file.
+    marker = root / "history" / "published.json"
+    marker.unlink(missing_ok=True)
     _write(root / "project.json", {**state, "commit": token})
+    # A missing receipt disables recovery, without turning a published
+    # transaction into a repeatable write.
+    with contextlib.suppress(OSError):
+        _write(marker, {"commit": token})
 
 
 def _load(root):
@@ -248,6 +256,62 @@ def _load(root):
     if state.get("schema") != 1 or _digest(state) != token:
         raise ValueError("프로젝트 기록이 손상되었습니다.")
     return state
+
+
+def recover_manifest(path, expected=None):
+    """Inspect or explicitly restore a damaged manifest using a published hash."""
+    root = _root(path)
+    with lock(root):
+        target = root / "project.json"
+        damaged = "프로젝트 기록이 손상되었습니다."
+        if target.is_symlink() or (
+            target.exists()
+            and (not target.is_file() or target.stat().st_size > 64_000_000)
+        ):
+            raise ValueError(damaged)
+        try:
+            _load(root)
+        except (ValueError, KeyError, FileNotFoundError, AttributeError, TypeError):
+            pass
+        else:
+            raise ValueError("다른 창에서 변경되었습니다. 다시 열어 주세요.")
+        original = target.read_bytes() if target.exists() else None
+        marker = _read(root / "history" / "published.json")
+        token = marker["commit"]
+        if not isinstance(token, str) or not re.fullmatch("[0-9a-f]{64}", token):
+            raise ValueError(damaged)
+        state = _read(root / "history" / (token + ".json"))
+        if (
+            _digest(state) != token
+            or state["schema"] != 1
+            or _digest(_read(root / "sources.json")) != state["sourceHash"]
+        ):
+            raise ValueError(damaged)
+        for identifier in state["versions"]:
+            _version(root, state, identifier)
+        proof = _digest(
+            [
+                token,
+                hashlib.sha256(original).hexdigest() if original is not None else None,
+            ]
+        )
+        if expected is None:
+            return {"proof": proof, "revision": state["revision"]}
+        if proof != expected:
+            raise ValueError("다른 창에서 변경되었습니다. 다시 열어 주세요.")
+        if original is not None:
+            backup = root / "history" / ("damaged-" + uuid4().hex + ".bak")
+            with backup.open("xb") as out:
+                out.write(original)
+                out.flush()
+                os.fsync(out.fileno())
+        if (
+            target.is_symlink()
+            or (target.read_bytes() if target.exists() else None) != original
+        ):
+            raise ValueError("다른 창에서 변경되었습니다. 다시 열어 주세요.")
+        _write(target, {**state, "commit": token})
+        return {"restored": True}
 
 
 def _draft_sections(rows):

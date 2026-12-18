@@ -121,6 +121,10 @@ function Connect() {
     };
   }, []);
   const [libraryError, setLibraryError] = useState(false);
+  const inPlayer = !!window.bakReturn;
+  const manageHint = en
+    ? "Save your session, quit BakTune and reopen it to change connections or update the app."
+    : "연결 변경이나 업데이트가 필요하면 작업을 저장하고 박튠을 종료한 뒤 다시 열어 주세요.";
   async function library(action: "recent" | "sessions") {
     if (lock.current) return;
     lock.current = true;
@@ -302,8 +306,8 @@ function Connect() {
             "Couldn't open the download page. Check your default browser.",
           )
         : t(
-            "설정을 완료하지 못했어요. 인터넷과 여유 공간을 확인하고 다시 시도해 주세요.",
-            "Couldn’t finish setup. Check your connection and disk space, then try again.",
+            "설정을 완료하지 못했어요. 앱의 설치 위치와 여유 공간을 확인하고 다시 시도해 주세요.",
+            "Couldn’t finish setup. Check the app location and disk space, then try again.",
           );
     if (result.status === "stopped")
       return t("연결을 중단했어요.", "Setup stopped.");
@@ -486,6 +490,7 @@ function Connect() {
                   })}
                 </div>
               </div>
+              {inPlayer && <p className="caption">{manageHint}</p>}
               <div className="manage-row">
                 <strong>{t("터미널 연결", "Terminal connections")}</strong>
                 <div className="terminal">
@@ -500,7 +505,7 @@ function Connect() {
                       icon={<Terminal />}
                       label={t(`${name} 연결`, `Connect ${name}`)}
                       variant="ghost"
-                      isDisabled={busy}
+                      isDisabled={busy || inPlayer}
                       clickAction={() => void run("terminal", key, name)}
                     />
                   ))}
@@ -536,7 +541,7 @@ function Connect() {
                         ? t("이 버전으로 업데이트", "Update to this version")
                         : t("제거 확인", "Review removal")
                     }
-                    isDisabled={busy}
+                    isDisabled={busy || inPlayer}
                     clickAction={() => void run(key)}
                   />
                 </div>
@@ -605,7 +610,9 @@ function Connect() {
                       icon={<ClientMark client={key} />}
                       endContent={installed ? <ArrowUpRight /> : <Download />}
                       label={info?.detected ? label : name}
-                      isDisabled={busy || !info?.detected}
+                      isDisabled={
+                        busy || !info?.detected || (inPlayer && !!installed)
+                      }
                       clickAction={() =>
                         void run(installed ? "connect" : "download", key, name)
                       }
@@ -614,10 +621,12 @@ function Connect() {
                 })}
               </div>
               <p className="caption">
-                {t(
-                  "또는 위 요청을 복사해 원하는 AI에 붙여넣으세요.",
-                  "Or copy the prompt above and paste it into your favorite agent.",
-                )}
+                {inPlayer
+                  ? manageHint
+                  : t(
+                      "또는 위 요청을 복사해 원하는 AI에 붙여넣으세요.",
+                      "Or copy the prompt above and paste it into your favorite agent.",
+                    )}
               </p>
               {!window.bakReturn && (
                 <>

@@ -12,7 +12,7 @@ jar="${TLA2TOOLS_JAR:-$HOME/.local/share/mise/installs/http-tla2tools/1.7.4/tla2
 if [[ ! -f "$jar" ]]; then echo "Set TLA2TOOLS_JAR to the absolute path of tla2tools.jar" >&2; exit 1; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp Update.* Inspection.* Evidence.* Authorization.* Review.* Projects.* Draft.* Release.* Relay.* Reuse.* Layout.* Performance.* Sharing.* Launch.* Conversation.* "$tmp/"
+cp Persistence.* Migration.* IPC.* AppLifecycle.* EngineSupervisor.* Update.* Inspection.* Evidence.* Authorization.* Review.* Projects.* Draft.* Release.* Relay.* Reuse.* Layout.* Performance.* Sharing.* Launch.* Conversation.* "$tmp/"
 cd "$tmp"
 run(){
     "$java_bin" -Xmx512m -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -metadir "$1" -config "$1.cfg" "${2:-Review}"
@@ -231,4 +231,17 @@ for guard in Consent Version Signature Backup Ready; do
         exit 1
     fi
     echo "Update $guard disabled: expected counterexample"
+done
+
+for model in AppLifecycle EngineSupervisor IPC Persistence Migration; do
+    run "$model" "$model"
+    for guard in $(awk '/^INVARIANTS / {for(i=2; i<=NF; i++) print $i}' "$model.cfg"); do
+        name=${model}_$guard
+        sed "s/Omit = \"none\"/Omit = \"$guard\"/" "$model.cfg" >"$name.cfg"
+        if run "$name" "$model" >"$name.log" 2>&1 || ! grep -Fq "Invariant $guard is violated" "$name.log"; then
+            cat "$name.log"
+            exit 1
+        fi
+        echo "$model $guard disabled: expected counterexample"
+    done
 done

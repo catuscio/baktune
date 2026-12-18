@@ -1,12 +1,23 @@
 #!/bin/bash
 set -eu
+export PATH=/usr/bin:/bin
 root="$HOME/Library/Application Support/BakTune"
-cd "$(cat "$root/active")"
+[[ ! -L "$root" && ! -L "$root/active" ]] || exit 1
+active=$(cat "$root/active")
+[[ "$active" =~ ^"$root"/runtime\.[a-zA-Z0-9]{8}$ && ! -L "$active" && -f "$active/.embedded" ]] || exit 1
+cd "$active"
+# Never silently mix a previous agent snapshot with a replaced app.
+python=$(readlink .venv/bin/python)
+[[ "$python" = /*/Contents/Resources/runtime/bin/python3 ]] || exit 1
+"$python" -EsB tools/mac/pairing.py check "$PWD" "${python%/Resources/runtime/bin/python3}/MacOS/BakTune" || {
+  echo "Reopen BakTune to refresh this connection." >&2
+  exit 1
+}
 if [[ $# != 0 ]]; then
   [[ $# == 1 && "$1" == --chat ]] || exit 64
   exec .venv/bin/python -EsB scripts/agent_session.py
 fi
 if [[ ! -s "$root/folder.txt" ]]; then
-  exec .venv/bin/python -Es scripts/desktop_review.py
+  exec .venv/bin/python -EsB scripts/desktop_review.py
 fi
-exec .venv/bin/python -Es scripts/mcp_server.py
+exec .venv/bin/python -EsB scripts/mcp_server.py

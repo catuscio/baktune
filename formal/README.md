@@ -207,3 +207,15 @@ files in temporary directories.
 ### Preview updates
 
 `Update.tla` models one consent decision, a signed archive with a matching build, atomic exchange, startup readiness, connection commit and recovery. TLC checks six invariants and eventual termination under weak fairness. Five negative controls remove one guard each. A forced interruption can leave a verified new bundle with the old runtime and a hidden backup. This is a terminal state requiring manual inspection. The model assumes atomic filesystem exchange, transactional setup and eventual return of external tools. It does not model concurrent external writes or prove cryptographic correctness.
+
+## Preview 11 recovery models
+
+- AppLifecycle covers host ownership, session routing and stale requests.
+- EngineSupervisor covers startup, failure, replay limits and worker generations.
+- IPC covers message sequencing and request matching.
+- Persistence covers recovery of published project state.
+- Migration covers local pairing, profile retention and folder scope.
+
+Run the same check-tla target for these models and their negative controls.
+The bounded models describe protocol rules. Native package tests exercise
+the actual filesystem, process termination and socket behavior.

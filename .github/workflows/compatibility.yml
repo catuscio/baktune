@@ -47,6 +47,7 @@ jobs:
           node --check desktop/connect-probe.js
           test -s desktop/dist/index.html && test -s desktop/dist/connect.html
           uv run --locked --extra mcp python desktop/prepare.py
+          .venv/bin/python tools/mac/check-engine.py --restarts 100
           cargo test --release --locked --manifest-path desktop/updater/Cargo.toml
           cargo test --release --locked --all-targets --manifest-path desktop/src-tauri/Cargo.toml
           cargo build --release --locked --features probe --manifest-path desktop/src-tauri/Cargo.toml

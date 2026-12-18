@@ -298,7 +298,7 @@ fn offer(body: &[u8], tag: &str, en: bool) -> Option<Offer> {
             .as_u64()
     };
     let bytes = size("BakTune-preview-arm64.zip")?;
-    if !(1..=128 * 1024 * 1024).contains(&bytes) || size("BakTune-preview-arm64.zip.sig")? != 64 {
+    if !(1..=256 * 1024 * 1024).contains(&bytes) || size("BakTune-preview-arm64.zip.sig")? != 64 {
         return None;
     }
     // Only plain text enters the native dialog. All download URLs are fixed.
@@ -390,7 +390,11 @@ fn install(app: &AppHandle, tag: &str, size: u64) -> bool {
         let Ok(mut session) = state.lock() else {
             return false;
         };
-        if session.updating || session.job.is_some() {
+        if session.updating
+            || session.opening
+            || session.job.is_some()
+            || app.get_webview("main").is_some()
+        {
             return false;
         }
         session.updating = true;
@@ -559,14 +563,14 @@ fn check(app: &AppHandle, trigger: Trigger) {
     tauri::async_runtime::spawn_blocking(move || {
         let menu = app.state::<SetupMenu>();
         let allowed = || trigger == Trigger::Manual || menu.weekly.is_checked().unwrap_or(false);
-        if allowed() && !crate::setup::busy(&app) {
+        if allowed() && !crate::setup::busy(&app) && app.get_webview("main").is_none() {
             if let Some(date) =
                 output(Command::new("/bin/date").args(["-u", "+%Y-%m-%d %H:%M:%S +0000"]))
             {
                 write(LAST, "-date", &date);
             }
             let result = fetch(menu.english.load(Relaxed));
-            if allowed() && !crate::setup::busy(&app) {
+            if allowed() && !crate::setup::busy(&app) && app.get_webview("main").is_none() {
                 notify(
                     &app,
                     result,

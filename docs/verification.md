@@ -753,3 +753,20 @@ The Mac setup probe exercised both session buttons in Korean and English with an
 Run `make check-tla` for Update and its five negative controls. Run `cargo test --release --locked --manifest-path desktop/updater/Cargo.toml` on macOS for invalid signatures, tag validation, startup and setup rollback. Use the [local roundtrip](developer.md#macos-preview-updates) with signed assets for tampering, bundle exchange, real startup and replay rejection. Set `BAKTUNE_TEST_CONNECTED=1` for an isolated installation with synthetic WAV files and disposable Codex, Claude Code and Claude Desktop profiles. It requires network access for the locked runtime dependencies. Check that the runtime changes, the profiles remain connected and the original folder and kick recording survive. Test the published release path separately with a later signed build.
 
 Preview 10 was tested locally on Apple silicon using a disposable copy of Preview 9 as the previous bundle and the new helper as the installer. The signed ZIP passed replacement, startup, connection refresh, folder and recording preservation, tamper and replay checks. Preview 9 itself still requires manual installation. TLC explored 39 distinct update states and found the expected counterexample for each of five disabled guards. A future GitHub-hosted upgrade from Preview 10 remains untested.
+
+## Preview 11 package checks
+
+Set `app` to the path of the packaged BakTune.app on a Mac with a GUI.
+Use a test account for release checks.
+
+```sh
+tools/mac/check-install.sh "$app"
+.venv/bin/python desktop/check-owner.py "$app/Contents/MacOS/BakTune"
+.venv/bin/python tools/mac/check-engine.py "$app" --restarts 100
+.venv/bin/python tools/mac/check-engine.py "$app" --hours 8
+```
+
+The owner test checks launch forwarding and rejects a foreign socket client
+and a mismatched folder. The engine test uses a synthetic WAV, checks its
+digest and measures cold recovery after forced termination. The last command
+adds a sustained load test. Record its result separately from the restart run.

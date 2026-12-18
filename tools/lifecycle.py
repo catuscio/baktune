@@ -183,7 +183,13 @@ def retire_runtimes(home, root, keep=None):
                 "tools/connect.py",
                 "scripts/mcp_server.py",
                 "tools/mac/launch",
-                ".venv/pyvenv.cfg",
+            )
+        ) and (
+            (path / ".venv/pyvenv.cfg").is_file()
+            or (
+                (path / ".embedded").is_file()
+                and (path / ".player.json").is_file()
+                and (path / ".venv/bin/python").is_symlink()
             )
         ):
             retire(home, path)

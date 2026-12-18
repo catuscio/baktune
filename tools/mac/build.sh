@@ -5,8 +5,6 @@ test "$(uname -m)" = arm64
 out="$(mktemp -d "$PWD/../BakTune-build.XXXXXXXX")"
 app="$out/BakTune.app"
 res="$app/Contents/Resources"
-uvroot="${UV_ROOT:-/opt/homebrew/opt/uv}"
-lipo "$uvroot/bin/uv" -verify_arch arm64
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
 desktop/build.sh
 PATH="$HOME/.cargo/bin:$PATH" cargo build --manifest-path desktop/updater/Cargo.toml --release --locked
@@ -23,13 +21,14 @@ plutil -insert LSMinimumSystemVersion -string 13.0 "$app/Contents/Info.plist"
 info="$app/Contents/Info.plist"
 plutil -replace CFBundleName -string 'BakTune' "$info"
 plutil -insert CFBundleIdentifier -string com.catuscio.baktune "$info"
-plutil -insert CFBundleVersion -string 10 "$info"
+plutil -insert CFBundleVersion -string 11 "$info"
 plutil -insert CFBundleShortVersionString -string 0.1.0 "$info"
 plutil -insert BakTunePreview -bool true "$info"
 mkdir -p "$res/source"
 cp assets/brand/yuja.icns "$res/AppIcon.icns"
 plutil -replace CFBundleIconFile -string AppIcon "$info"
-cp "$uvroot"/{bin/uv,LICENSE-MIT,LICENSE-APACHE} tools/mac/setup.sh "$res/"
+cp tools/mac/setup.sh "$res/"
+.venv/bin/python -EsB tools/mac/embedded_runtime.py "$res/runtime"
 git ls-files -z -- .python-version LICENSE README.md README.ko.md SKILL.md pyproject.toml requirements.txt uv.lock scripts assets references docs agents skills tools | tar --null -T - -cf - | tar -xf - -C "$res/source"
 test ! -e "$res/source/relay"
 for file in references/controls{,.ko}.md assets/brand/octicons-LICENSE.txt; do

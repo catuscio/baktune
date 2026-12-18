@@ -79,6 +79,23 @@ fn route(
     paired: Option<&Path>,
     home: &Path,
 ) -> Result<Launch, &'static str> {
+    route_for(
+        player,
+        scope,
+        paired,
+        home,
+        std::env::var("BAKTUNE_CONNECTION").ok().as_deref(),
+    )
+}
+
+#[cfg(any(test, not(feature = "probe")))]
+pub(crate) fn route_for(
+    player: bool,
+    scope: Option<&str>,
+    paired: Option<&Path>,
+    home: &Path,
+    name: Option<&str>,
+) -> Result<Launch, &'static str> {
     if !player && scope.is_none() && paired.is_none() {
         return Ok(Launch::Setup);
     }
@@ -88,8 +105,7 @@ fn route(
     {
         let root = home.join("Library/Application Support/BakTune");
         let runtime = Path::new(&active);
-        let name = std::env::var("BAKTUNE_CONNECTION").ok();
-        let folder = connection_path(&root, name.as_deref())
+        let folder = connection_path(&root, name)
             .ok_or("Invalid session")?
             .join("folder.txt");
         if Some(runtime) == paired
@@ -138,30 +154,9 @@ fn library_pair(home: &Path) -> Option<(String, String)> {
 }
 
 #[cfg(not(feature = "probe"))]
-fn open_library(home: &Path, recent: bool) -> Result<(), &'static str> {
+fn open_library(app: &AppHandle, home: &Path, recent: bool) -> Result<(), &'static str> {
     let (active, scope) = library_pair(home).ok_or("Connect the plugin first")?;
-    let mut command = Command::new(std::env::current_exe().map_err(|_| "Missing app")?);
-    command.env_clear();
-    for name in ["HOME", "LANG", "TMPDIR", "CFFIXED_USER_HOME"] {
-        if let Some(value) = std::env::var_os(name) {
-            command.env(name, value);
-        }
-    }
-    let mut child = command
-        .env("PATH", "/usr/bin:/bin")
-        .env("BAKTUNE_AGENT_RUNTIME", active)
-        .env("BAKTUNE_AGENT_SCOPE", scope)
-        .arg("--player")
-        .arg(if recent { "--recent" } else { "--sessions" })
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Could not launch player")?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    crate::lifecycle::library(app, active, scope, recent)
 }
 
 pub fn launch() -> Result<Launch, &'static str> {
@@ -193,15 +188,27 @@ pub fn launch() -> Result<Launch, &'static str> {
 #[derive(Default)]
 pub(crate) struct Session {
     pub updating: bool,
+    pub opening: bool,
+    player: bool,
     pub(crate) job: Option<Arc<Job>>,
     activated: Option<String>,
 }
+impl Session {
+    #[cfg(any(test, not(feature = "probe")))]
+    pub(crate) fn opened_player(&mut self) {
+        self.player = true;
+    }
+    fn can_change_installation(&self, host: &str) -> bool {
+        host == "setup" && !self.player && !self.opening && !self.updating && self.job.is_none()
+    }
+}
+
 pub(crate) type Shared = Mutex<Session>;
 
 pub fn busy(app: &AppHandle) -> bool {
     app.state::<Shared>()
         .lock()
-        .map(|s| s.updating || s.job.is_some())
+        .map(|s| s.updating || s.opening || s.job.is_some())
         .unwrap_or(true)
 }
 
@@ -528,7 +535,7 @@ pub(crate) async fn setup_request(
                 && prompt.is_empty() =>
         {
             #[cfg(not(feature = "probe"))]
-            open_library(&home, action == "recent")?;
+            open_library(app, &home, action == "recent")?;
             #[cfg(feature = "probe")]
             std::fs::write(home.join(".library"), &action).map_err(|_| "Missing probe home")?;
             return Ok(json!({"opened":true}));
@@ -560,8 +567,10 @@ pub(crate) async fn setup_request(
     let task = Arc::new(Job::default());
     {
         let mut s = session()?;
-        if s.updating || s.job.is_some() {
-            return Err("Setup already running");
+        // Re-check under the same lock used by player startup. An old
+        // setup webview may still have IPC queued during its teardown.
+        if !s.can_change_installation(window.window().label()) {
+            return Err("Close the player before changing connections");
         }
         s.job = Some(task.clone());
         s.activated = None;
@@ -621,7 +630,7 @@ fn setup_report(message: String) {
 pub fn run(mut context: tauri::Context<tauri::Wry>) {
     let player = &context.config().app.windows[0];
     let size = (player.width, player.height);
-    context.config_mut().app.windows.clear();
+    context.config_mut().app.windows[0].create = false;
     let probe = cfg!(feature = "probe");
     let waiting = !probe && std::env::args_os().any(|a| a == "--await-update");
     #[cfg(feature = "probe")]
@@ -647,13 +656,14 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
         crate::snapshot::snapshot
     ]);
     #[cfg(not(feature = "probe"))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        setup_request,
-        crate::orb_palette,
-        crate::feedback::feedback_draft,
-        crate::feedback::feedback_enabled,
-        crate::feedback::submit_feedback
-    ]);
+    let builder = builder
+        .invoke_handler(crate::commands())
+        .on_menu_event(crate::player_menu::handle)
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("home")
+                .js_init_script("window.bakHome=true;")
+                .build(),
+        );
     let app = builder
         .setup(move |app| {
             if !probe && !waiting {
@@ -696,11 +706,21 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
                     }
                 });
             window.build()?;
+            #[cfg(not(feature="probe"))]
+            crate::lifecycle::listen(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
+                && window.label() == "main"
+                && let Some(first) = paths.first().filter(|p| p.is_dir())
+                && let Ok(path) = serde_json::to_string(first)
+                && let Some(web) = window.get_webview_window("main")
+            {
+                let _ = web.eval(format!("window.acceptFolder?.({path})"));
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && busy(window.app_handle())
+                && (busy(window.app_handle()) || crate::flush_editor(window.app_handle()))
             {
                 api.prevent_close();
             }
@@ -708,8 +728,10 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
         .build(context)
         .expect("Could not open BakTune setup");
     app.run(|app, event| {
-        if let tauri::RunEvent::ExitRequested { api, .. } = event
-            && busy(app)
+        if let tauri::RunEvent::ExitRequested {
+            api, code: None, ..
+        } = event
+            && (busy(app) || crate::flush_editor(app))
         {
             api.prevent_exit();
         }
@@ -720,6 +742,19 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn embedded_and_retiring_setup_views_cannot_mutate_connections() {
+        let mut state = Session::default();
+        assert!(state.can_change_installation("setup"));
+        assert!(!state.can_change_installation("main"));
+        state.opening = true;
+        assert!(!state.can_change_installation("setup"));
+        state.opened_player();
+        state.opening = false;
+        assert!(!state.can_change_installation("setup"));
+        assert!(!state.can_change_installation("main"));
+    }
 
     #[test]
     fn direct_launch_and_paired_agent_are_separate() {

@@ -1,16 +1,22 @@
-//! One local engine process. Keep its Python imports hot only while in use.
+//! One serialized engine per player. Its private pipes never listen on a port.
 use serde_json::Value;
 use std::{
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     path::PathBuf,
-    process::{Child, ChildStdout, Command, Stdio},
-    sync::Mutex,
+    process::{Child, Command, Stdio},
+    sync::{Mutex, mpsc},
     time::{Duration, Instant},
 };
 
+const START_TIMEOUT: Duration = Duration::from_secs(15);
+const COOL_DOWN: Duration = Duration::from_secs(30);
+const IDLE: Duration = Duration::from_secs(40);
+const MAX_RESPONSE: u64 = 128 * 1024 * 1024;
 struct Engine {
     child: Child,
-    output: BufReader<ChildStdout>,
+    requests: mpsc::Sender<Vec<u8>>,
+    replies: mpsc::Receiver<io::Result<Value>>,
+    sequence: u64,
     last: Instant,
 }
 impl Drop for Engine {
@@ -19,7 +25,6 @@ impl Drop for Engine {
         let _ = self.child.wait();
     }
 }
-
 fn paths() -> io::Result<(PathBuf, PathBuf)> {
     #[cfg(feature = "probe")]
     {
@@ -47,22 +52,23 @@ fn paths() -> io::Result<(PathBuf, PathBuf)> {
     }
     #[cfg(all(not(feature = "probe"), not(windows)))]
     {
-        let support = std::env::home_dir()
-            .ok_or_else(|| io::Error::other("home unavailable"))?
-            .join("Library/Application Support/BakTune");
-        let runtime = PathBuf::from(std::fs::read_to_string(support.join("active"))?);
-        if runtime.parent() != Some(&support) || runtime.is_symlink() {
-            return Err(io::Error::other("Invalid installer runtime"));
-        }
-        let root = std::env::current_exe()?
+        let resources = std::env::current_exe()?
             .parent()
-            .unwrap()
-            .join("../Resources/source");
+            .ok_or_else(|| io::Error::other("Missing app directory"))?
+            .join("../Resources");
         Ok((
-            runtime.join(".venv/bin/python"),
-            root.join("scripts/desktop_worker.py"),
+            resources.join("runtime/bin/python3"),
+            resources.join("source/scripts/desktop_worker.py"),
         ))
     }
+}
+fn frame(reader: &mut impl BufRead) -> io::Result<Value> {
+    let mut line = Vec::new();
+    reader.take(MAX_RESPONSE).read_until(b'\n', &mut line)?;
+    if !line.ends_with(b"\n") {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
+    serde_json::from_slice(&line).map_err(|_| io::ErrorKind::InvalidData.into())
 }
 impl Engine {
     fn start() -> io::Result<Self> {
@@ -73,75 +79,218 @@ impl Engine {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000); // CREATE_NO_WINDOW
         }
-        let mut child = command
+        #[cfg(all(target_os = "macos", not(feature = "probe")))]
+        crate::lifecycle::configure(&mut command)?;
+        command
             .args(["-EsB", "-u", "-X", "utf8"])
             .arg(script)
+            .arg("--ipc-v1");
+        #[cfg(all(target_os = "macos", not(feature = "probe")))]
+        command.arg("--diagnostics");
+        Self::spawn(command, START_TIMEOUT)
+    }
+    fn spawn(mut command: Command, timeout: Duration) -> io::Result<Self> {
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
+            .stderr(Stdio::null())
             .spawn()?;
-        let output = BufReader::new(child.stdout.take().unwrap());
-        Ok(Self {
+        let mut input = child.stdin.take().unwrap();
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let (requests, rx) = mpsc::channel::<Vec<u8>>();
+        let (tx, replies) = mpsc::channel();
+        let engine = Self {
             child,
-            output,
+            requests,
+            replies,
+            sequence: 0,
             last: Instant::now(),
-        })
+        };
+        // Include blocked writes as well as reads in the deadline. Dropping
+        // Engine kills the child and closes the channel, unblocking this thread.
+        std::thread::Builder::new()
+            .name("engine-ipc".into())
+            .spawn(move || {
+                if tx.send(frame(&mut output)).is_err() {
+                    return;
+                }
+                for line in rx {
+                    let result = input.write_all(&line).and_then(|_| frame(&mut output));
+                    let failed = result.is_err();
+                    if tx.send(result).is_err() || failed {
+                        break;
+                    }
+                }
+            })?;
+        if engine.receive(timeout)? != serde_json::json!({"ready":1}) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(engine)
     }
-    fn call(&mut self, req: Value) -> io::Result<Value> {
-        let input = self.child.stdin.as_mut().unwrap();
-        serde_json::to_writer(&mut *input, &req)?;
-        input.write_all(b"\n")?;
-        input.flush()?;
-        let mut line = String::new();
-        self.output.read_line(&mut line)?;
+    fn receive(&self, timeout: Duration) -> io::Result<Value> {
+        self.replies.recv_timeout(timeout).map_err(|e| match e {
+            mpsc::RecvTimeoutError::Timeout => io::ErrorKind::TimedOut,
+            mpsc::RecvTimeoutError::Disconnected => io::ErrorKind::BrokenPipe,
+        })?
+    }
+    fn call(&mut self, req: &Value, timeout: Duration) -> io::Result<Value> {
+        self.sequence += 1;
+        let mut data = serde_json::to_vec(&(self.sequence, req))?;
+        data.push(b'\n');
+        self.requests
+            .send(data)
+            .map_err(|_| io::ErrorKind::BrokenPipe)?;
+        let mut reply = self.receive(timeout)?;
+        if reply.as_array().map(Vec::len) != Some(2) || reply[0] != self.sequence {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
         self.last = Instant::now();
-        Ok(serde_json::from_str(&line)?)
+        Ok(reply[1].take())
     }
 }
-static WORKER: Mutex<Option<Engine>> = Mutex::new(None);
-fn invoke(req: Value) -> io::Result<Value> {
-    if req["action"] == "cancel" {
-        return Engine::start()?.call(req);
-    }
-    let mut slot = WORKER
-        .lock()
-        .map_err(|_| io::Error::other("engine unavailable"))?;
-    if slot.is_none() {
-        *slot = Some(Engine::start()?);
-        std::thread::spawn(|| {
-            loop {
-                std::thread::sleep(Duration::from_secs(10));
-                if let Ok(mut engine) = WORKER.try_lock() {
-                    match engine.as_ref() {
-                        Some(e) if e.last.elapsed() < Duration::from_secs(40) => continue,
-                        _ => {
-                            *engine = None;
-                            break;
-                        }
+
+#[derive(Default)]
+struct Supervisor {
+    engine: Option<Engine>,
+    failures: u8,
+    last_failure: Option<Instant>,
+}
+fn retryable(req: &Value) -> bool {
+    // Default deny. Even opening a project can publish a new session.
+    matches!(
+        req["action"].as_str(),
+        Some("share_status" | "scan" | "setup_hint")
+    )
+}
+impl Supervisor {
+    fn run(
+        &mut self,
+        req: &Value,
+        mut start: impl FnMut() -> io::Result<Engine>,
+        timeout: Duration,
+    ) -> io::Result<Value> {
+        for attempt in 0..=1 {
+            if self.last_failure.is_some_and(|t| t.elapsed() >= COOL_DOWN) {
+                self.failures = 0;
+            }
+            if self.failures >= 3 {
+                return Err(io::ErrorKind::WouldBlock.into());
+            }
+            // The previous request was acknowledged. A process that exited
+            // while idle may safely be replaced before submitting any action.
+            if let Some(e) = self.engine.as_mut()
+                && e.child.try_wait()?.is_some()
+            {
+                self.engine = None;
+            }
+            let result = (|| {
+                if self.engine.is_none() {
+                    self.engine = Some(start()?);
+                }
+                self.engine.as_mut().unwrap().call(req, timeout)
+            })();
+            match result {
+                Ok(value) => return Ok(value),
+                Err(err) => {
+                    self.engine = None;
+                    self.failures += 1;
+                    self.last_failure = Some(Instant::now());
+                    // Never log the request, paths, response text or Python stderr.
+                    eprintln!(
+                        "BakTune engine transport {:?} (failure {})",
+                        err.kind(),
+                        self.failures
+                    );
+                    if attempt != 0
+                        || !retryable(req)
+                        || matches!(
+                            err.kind(),
+                            io::ErrorKind::TimedOut
+                                | io::ErrorKind::NotFound
+                                | io::ErrorKind::InvalidData
+                        )
+                    {
+                        return Err(err);
                     }
                 }
             }
-        });
+        }
+        unreachable!()
     }
-    let result = slot.as_mut().unwrap().call(req);
-    if result.is_err() {
-        *slot = None;
+}
+static WORKER: std::sync::LazyLock<Mutex<Supervisor>> = std::sync::LazyLock::new(|| {
+    std::thread::spawn(|| {
+        loop {
+            std::thread::sleep(Duration::from_secs(10));
+            if let Ok(mut s) = WORKER.try_lock()
+                && s.engine.as_ref().is_some_and(|e| e.last.elapsed() >= IDLE)
+            {
+                s.engine = None;
+            }
+        }
+    });
+    Mutex::new(Supervisor::default())
+});
+#[cfg(all(target_os = "macos", not(feature = "probe")))]
+pub fn reset_if_idle(change: impl FnOnce()) -> bool {
+    let Ok(mut supervisor) = WORKER.try_lock() else {
+        return false;
+    };
+    *supervisor = Supervisor::default();
+    change();
+    true
+}
+fn generation() -> u64 {
+    #[cfg(all(target_os = "macos", not(feature = "probe")))]
+    {
+        crate::lifecycle::generation()
     }
-    result
+    #[cfg(not(all(target_os = "macos", not(feature = "probe"))))]
+    {
+        0
+    }
+}
+fn invoke(req: Value, session: u64) -> io::Result<Value> {
+    let ensure_current = || {
+        if generation() == session {
+            Ok(())
+        } else {
+            Err(io::Error::other("Session changed"))
+        }
+    };
+    if req["action"] == "cancel" {
+        let mut cancel = Engine::start()?;
+        ensure_current()?;
+        return cancel.call(&req, Duration::from_secs(15));
+    }
+    let timeout = match req["action"].as_str() {
+        Some("share_status" | "setup_hint") => Duration::from_secs(60),
+        // Large multichannel sessions can take a long time to render.
+        _ => Duration::from_secs(7200),
+    };
+    let mut supervisor = WORKER
+        .lock()
+        .map_err(|_| io::Error::other("engine unavailable"))?;
+    ensure_current()?;
+    supervisor.run(&req, Engine::start, timeout)
 }
 #[tauri::command]
 pub async fn engine(request: Value) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || invoke(request))
+    let safe = retryable(&request);
+    let session = generation();
+    tauri::async_runtime::spawn_blocking(move || invoke(request, session))
         .await
-        .map_err(|e| e.to_string())?
+        .unwrap_or_else(|_| Err(io::Error::other("engine unavailable")))
         .map_err(|e| {
-            if e.kind() == io::ErrorKind::NotFound {
-                "INSTALL".to_string()
-            } else {
-                e.to_string()
+            match e.kind() {
+                io::ErrorKind::NotFound => "INSTALL",
+                io::ErrorKind::WouldBlock => "ENGINE_COOLDOWN",
+                _ if safe => "ENGINE_UNAVAILABLE",
+                _ => "ENGINE_UNCONFIRMED",
             }
+            .to_owned()
         })
 }
-
 fn project_name(suggestion: &str) -> String {
     // This is only a basename suggestion for the native Save panel. The
     // musician still chooses the destination and the engine refuses overwrite.
@@ -245,10 +394,13 @@ pub fn link_revision() -> Option<String> {
     let home = std::env::home_dir()?;
     let support = home.join("Library/Application Support/BakTune");
     #[cfg(target_os = "macos")]
-    let support = crate::setup::connection_path(
-        &support,
-        std::env::var("BAKTUNE_CONNECTION").ok().as_deref(),
-    )?;
+    let support = {
+        #[cfg(feature = "probe")]
+        let connection = std::env::var("BAKTUNE_CONNECTION").ok();
+        #[cfg(not(feature = "probe"))]
+        let connection = crate::lifecycle::connection();
+        crate::setup::connection_path(&support, connection.as_deref())?
+    };
     let base = support.join("DesktopLink");
     if base.is_symlink() || support.is_symlink() {
         return None;
@@ -269,4 +421,94 @@ pub fn link_revision() -> Option<String> {
         }
     }
     Some(format!("{:x}", revision.finish()))
+}
+
+#[cfg(all(test, unix))]
+mod transport_tests {
+    use super::*;
+    use serde_json::json;
+    const SECOND: Duration = Duration::from_secs(2);
+    fn fixture(body: &str) -> io::Result<Engine> {
+        let mut cmd = Command::new("/bin/sh");
+        cmd.arg("-c")
+            .arg(format!("echo '{{\"ready\":1}}'; read -r request; {body}"));
+        Engine::spawn(cmd, SECOND)
+    }
+    #[test]
+    fn recovers_read_once_after_exit() {
+        let mut count = 0;
+        let reply = Supervisor::default()
+            .run(
+                &json!({"action":"scan"}),
+                || {
+                    count += 1;
+                    if count == 1 {
+                        fixture("exit 9")
+                    } else {
+                        fixture("echo '[1,{\"tracks\":[]}]'")
+                    }
+                },
+                SECOND,
+            )
+            .unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(reply, json!({"tracks":[]}));
+    }
+    #[test]
+    fn no_replay_after_unconfirmed_write() {
+        for action in [
+            "song_export",
+            "open",
+            "song_save",
+            "create",
+            "share",
+            "unknown",
+        ] {
+            let mut count = 0;
+            assert!(
+                Supervisor::default()
+                    .run(
+                        &json!({"action":action}),
+                        || {
+                            count += 1;
+                            fixture("exit 9")
+                        },
+                        SECOND
+                    )
+                    .is_err()
+            );
+            assert_eq!(count, 1);
+        }
+    }
+    #[test]
+    fn rejects_mismatched_or_truncated_frames() {
+        for body in ["echo '[2,{}]'", "printf '[1,{}]'", "echo 'oops'"] {
+            assert!(fixture(body).unwrap().call(&json!({}), SECOND).is_err());
+        }
+        assert!(Engine::spawn(Command::new("/usr/bin/true"), SECOND).is_err());
+    }
+    #[test]
+    fn deadlines_and_circuit_breaker() {
+        let mut s = Supervisor::default();
+        let req = json!({"action":"share_status"});
+        for _ in 0..3 {
+            let e = s
+                .run(
+                    &req,
+                    || fixture("exec /bin/sleep 10"),
+                    Duration::from_millis(40),
+                )
+                .unwrap_err();
+            assert_eq!(e.kind(), io::ErrorKind::TimedOut);
+            assert!(s.engine.is_none());
+        }
+        assert_eq!(
+            s.run(&req, || panic!("busy loop"), SECOND)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::WouldBlock
+        );
+        s.last_failure = Some(Instant::now() - COOL_DOWN);
+        assert!(s.run(&req, || fixture("echo '[1,{}]'"), SECOND).is_ok());
+    }
 }
