@@ -6,7 +6,7 @@ use std::{path::PathBuf, process::Command};
 
 pub const REPOSITORY: &str = "https://github.com/catuscio/baktune";
 
-pub fn open_page(url: &'static str) -> bool {
+pub fn open_page(url: &str) -> bool {
     // Automated probes must never open a browser. The interactive preview
     // allows only the fixed repository link, never client downloads.
     #[cfg(feature = "probe")]

@@ -1,6 +1,6 @@
 # Install BakTune on Mac
 
-[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 7
+[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 8
 
 [Download](#install) · [First launch](#security) · [Connect your assistant](#clients) · [Open your recordings](#ai) · [Update](#manage)
 
@@ -8,7 +8,7 @@
 
 ## 1. Open BakTune
 
-1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.7/BakTune-preview-arm64.zip) on the Mac with your recordings. Stay online for the first connection.
+1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.8/BakTune-preview-arm64.zip) on the Mac with your recordings. Stay online for the first connection.
 2. In **Finder → Downloads**, double-click **BakTune-preview-arm64.zip**. If you already see the **BakTune** folder, go to the next step.
 3. Drag the entire **BakTune** folder to **Applications** in the sidebar.
 4. In **Applications → BakTune**, double-click the **BakTune** app.
@@ -18,7 +18,7 @@ This preview has no Apple notarization. Continue only if you trust the publisher
 <details>
 <summary>Optional · Check the ZIP against the published checksum</summary>
 
-Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.7/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
+Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.8/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -130,6 +130,10 @@ For another take, choose **‹ Sessions → New performance**.
 <a id="manage"></a>
 
 ## Update or disconnect
+
+On Preview 7 or earlier, download Preview 8 directly above. Starting with Preview 8, choose **BakTune → Check for Updates…** in the Mac menu bar to find newer previews and open their GitHub release page. Install manually.
+
+Choose **Send feedback** in orb settings or ask your AI for a draft. Email is optional. Confirm on your Mac to send. [Privacy](privacy.md)
 
 - **Update** after saving and quitting the player and AI apps. Set the old app aside and [install the new one](#install). **Settings → Update to this version** preserves existing connections. To pick a song from chat, click the [connection button](#clients) once for each app you use. Once the new version works, trash only the old app.
 - **Release a song** by asking “Disconnect this recording folder in BakTune.” **Stop sharing** revokes only the shared project snapshot.

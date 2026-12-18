@@ -19,7 +19,7 @@ const ORB_PALETTE: &str = "BakTuneOrbPalette";
 const WEEKLY: &str = "BakTuneWeeklyChecks";
 const LAST: &str = "BakTuneLastCheck";
 const API: &str = "https://api.github.com/repos/catuscio/baktune/releases/latest";
-const RELEASES: &str = "https://github.com/catuscio/baktune/releases/latest";
+const PREVIEWS: &str = "https://api.github.com/repos/catuscio/baktune/releases?per_page=30";
 const LIMIT: usize = 512 * 1024;
 
 fn output(command: &mut Command) -> Option<String> {
@@ -184,22 +184,30 @@ fn version(value: &str) -> Option<[i64; 3]> {
     parts.next().is_none().then_some(numbers)
 }
 
-fn parse(data: &[u8], installed: &str, preview: bool) -> Option<Status> {
-    let release: Value = serde_json::from_slice(data).ok()?;
-    let tag = release["tag_name"].as_str()?;
-    let draft = release["draft"].as_bool()?;
-    let prerelease = release["prerelease"].as_bool()?;
+fn complete(release: &Value, archive: &str) -> Option<bool> {
+    if release["draft"].as_bool()? {
+        return Some(false);
+    }
     let (mut package, mut checksums) = (false, false);
     for asset in release["assets"].as_array()? {
         let name = asset["name"].as_str()?;
         let state = asset["state"].as_str()?;
         let size = asset["size"].as_i64()?;
         if state == "uploaded" && size > 0 {
-            package |= name == "BakTune-arm64.zip";
+            package |= name == archive;
             checksums |= name == "SHA256SUMS";
         }
     }
-    if draft || prerelease || !tag.starts_with('v') || !package || !checksums {
+    Some(package && checksums)
+}
+
+fn parse(data: &[u8], installed: &str, preview: bool) -> Option<Status> {
+    let release: Value = serde_json::from_slice(data).ok()?;
+    let tag = release["tag_name"].as_str()?;
+    if release["prerelease"].as_bool()?
+        || !tag.starts_with('v')
+        || !complete(&release, "BakTune-arm64.zip")?
+    {
         return Some(Status::Unavailable);
     }
     let remote = version(&tag[1..])?;
@@ -211,11 +219,45 @@ fn parse(data: &[u8], installed: &str, preview: bool) -> Option<Status> {
     })
 }
 
-fn installed() -> Option<(String, bool)> {
+// Stable ranks above every preview with the same base version.
+fn candidate(r: &Value) -> Option<([i64; 3], Option<u32>, &str)> {
+    let tag = r["tag_name"].as_str()?;
+    let raw = tag.strip_prefix('v')?;
+    let (base, build, archive) = if r["prerelease"].as_bool()? {
+        let (base, n) = raw.split_once("-preview.")?;
+        let build = n.parse::<u32>().ok()?;
+        if build == 0 || n != build.to_string() {
+            return None;
+        }
+        (base, Some(build), "BakTune-preview-arm64.zip")
+    } else {
+        (raw, None, "BakTune-arm64.zip")
+    };
+    complete(r, archive)?.then_some((version(base)?, build, tag))
+}
+
+fn preview_status(data: &[u8], installed: &str, build: u32) -> Option<Status> {
+    let releases: Value = serde_json::from_slice(data).ok()?;
+    let best = releases
+        .as_array()?
+        .iter()
+        .filter_map(candidate)
+        .max_by_key(|(base, n, _)| (*base, n.is_none(), *n))?;
+    let local = version(installed)?;
+    Some(
+        if best.0 > local || (best.0 == local && best.1.is_none_or(|n| n > build)) {
+            Status::Available(best.2.into())
+        } else {
+            Status::Current
+        },
+    )
+}
+
+fn installed() -> Option<(String, Option<u32>)> {
     let exe = std::env::current_exe().ok()?;
     let contents = exe.parent()?.parent()?;
     if !contents.ends_with("Contents") {
-        return Some((env!("CARGO_PKG_VERSION").into(), false));
+        return Some((env!("CARGO_PKG_VERSION").into(), None));
     }
     let info = contents.join("Info.plist");
     let field = |key| {
@@ -227,7 +269,11 @@ fn installed() -> Option<(String, bool)> {
     };
     Some((
         field("CFBundleShortVersionString")?,
-        field("BakTunePreview").as_deref() == Some("true"),
+        if field("BakTunePreview").as_deref() == Some("true") {
+            Some(field("CFBundleVersion")?.parse().ok()?)
+        } else {
+            None
+        },
     ))
 }
 
@@ -251,7 +297,7 @@ fn fetch() -> Option<Status> {
             "Accept: application/vnd.github+json",
             "--write-out",
             "%{http_code}",
-            API,
+            if preview.is_some() { PREVIEWS } else { API },
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -270,13 +316,16 @@ fn fetch() -> Option<Status> {
     response(&data, &installed, preview)
 }
 
-fn response(data: &[u8], installed: &str, preview: bool) -> Option<Status> {
+fn response(data: &[u8], installed: &str, preview: Option<u32>) -> Option<Status> {
     let (body, code) = data.split_at(data.len().checked_sub(3)?);
     if body.len() > LIMIT {
         return None;
     }
     match code {
-        b"200" => parse(body, installed, preview),
+        b"200" => match preview {
+            Some(build) => preview_status(body, installed, build),
+            None => parse(body, installed, false),
+        },
         b"404" => Some(Status::Unavailable),
         _ => None,
     }
@@ -303,16 +352,17 @@ fn notify(status: Option<Status>, en: bool, manual: bool) {
                 ))
                 .show();
             if result == MessageDialogResult::Custom(open.into()) {
-                crate::handoff::open_page(RELEASES);
+                crate::handoff::open_page(&format!(
+                    "https://github.com/catuscio/baktune/releases/tag/{tag}"
+                ));
             }
             return;
         }
         _ if !manual => return,
         Some(Status::Current) => text("현재 버전이 최신이에요.", "You're up to date."),
-        Some(Status::Unavailable) => text(
-            "아직 설치할 정식 버전이 없어요.",
-            "No stable Mac package is available yet.",
-        ),
+        Some(Status::Unavailable) => {
+            text("아직 설치할 버전이 없어요.", "No package is available yet.")
+        }
         None => text(
             "업데이트를 확인하지 못했어요. 나중에 다시 시도하세요.",
             "Could not check for updates. Try again later.",
@@ -475,7 +525,7 @@ mod tests {
 
     #[test]
     fn http_status_and_response_size() {
-        let decode = |data: &[u8]| response(data, "0.10.0", false);
+        let decode = |data: &[u8]| response(data, "0.10.0", None);
         assert_eq!(decode(b"404"), Some(Status::Unavailable));
         assert_eq!(decode(b"20"), None);
         assert_eq!(decode(format!("{SAMPLE}302").as_bytes()), None);
@@ -485,6 +535,37 @@ mod tests {
         assert_eq!(decode(&data), Some(Status::Current));
         data.insert(0, b' ');
         assert_eq!(decode(&data), None);
+    }
+
+    #[test]
+    fn preview_channel() {
+        let item = |n: &str| {
+            SAMPLE
+                .replace("v0.10.0", &format!("v0.10.0-preview.{n}"))
+                .replace("prerelease\":false", "prerelease\":true")
+                .replace("BakTune-arm", "BakTune-preview-arm")
+        };
+        let check = |items: String| response(format!("[{items}]200").as_bytes(), "0.10.0", Some(8));
+        assert_eq!(check(item("8")), Some(Status::Current));
+        assert_eq!(
+            check(format!("{},{}", item("10"), item("9"))),
+            Some(Status::Available("v0.10.0-preview.10".into()))
+        );
+        assert_eq!(
+            check(format!("{},{}", item("11"), SAMPLE)),
+            Some(Status::Available("v0.10.0".into()))
+        );
+        for bad in [
+            item("9/../"),
+            item("09"),
+            item("9").replace("SHA256SUMS", "x"),
+            item("9").replace("draft\":false", "draft\":true"),
+        ] {
+            assert_eq!(
+                check(format!("{},{}", bad, item("7"))),
+                Some(Status::Current)
+            );
+        }
     }
 
     #[test]

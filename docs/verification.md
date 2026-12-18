@@ -739,3 +739,7 @@ Tested with synthetic text on macOS. The native debug setup window acknowledged 
 ## Feedback-enabled Mac candidate
 
 Built separately with BAKTUNE_FEEDBACK_LIVE=1. Verified the ad hoc signature and temporary Codex and Claude Desktop registration, then called prepare_feedback over installed MCP stdio without granting song access. The packaged app acknowledged the draft. Tested the same macOS HTTPS transport with one synthetic message and no email. The receiver returned 201. Verified inbox access controls, status changes and deletion of that test record. A separate Python HTTP client received 403. No live AI conversations, signed distribution, or automated clicks on the native send confirmation were tested.
+
+## Preview 8 update checks
+
+On Apple silicon, the Rust tests cover numeric preview ordering, stable promotion, incomplete assets and malformed tags. The public GitHub list returned Preview 7 before publication. Preview 7 uses only the stable endpoint and requires a manual download. Future in-app update notifications have not been exercised against a published Preview 9.
