@@ -25,7 +25,9 @@ from group_edits import number as _number
 from platform_io import relative_path
 from timing_map import song_grid
 
-ENGINE = "performance-2"
+# New comparisons must use the current renderer and protection checks.
+# Historical reviews reopen with their exact saved maps and audio.
+ENGINE = "performance-3"
 
 
 def _require(condition, message):
@@ -626,7 +628,7 @@ def dispatch(req):
         checks = projects.version(root, review)
         _require(
             checks["review"] == review
-            and checks["engine"] in (ENGINE, "pcm24-group-1"),
+            and checks["engine"] in (ENGINE, "performance-2", "pcm24-group-1"),
             "이 보정안의 엔진 버전을 확인하세요.",
         )
         folder = _inside(root, "versions", review)

@@ -5,6 +5,7 @@ import {
   type Timing,
   type Track,
   type Section,
+  fallbackMessage,
   referenceDelta,
   referenceRoles,
   roleLabel,
@@ -39,6 +40,7 @@ export default function TimingPanel({
   const [limit, setLimit] = useState(8);
   const recheck = btn(t("다시 확인", "Recheck"), analyze);
   if (!analysis) return busy ? null : recheck;
+  const fallback = fallbackMessage(analysis.model_evidence, t);
   const grid = t("박자 눈금", "Beat grid");
   return (
     <Group
@@ -55,6 +57,7 @@ export default function TimingPanel({
         `Measured ${analysis.count.toLocaleString()} note starts across the song. The largest differences in ${analysis.bars} bars come first. − is early, + is late.`,
       )}
     >
+      {fallback && <p role="status">{fallback}</p>}
       {!analysis.candidates.length && (
         <p>
           {t(

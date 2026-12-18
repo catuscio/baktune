@@ -8,6 +8,7 @@
 - [AI 선택](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md#clients): 한국어 사용자 시작 안내.
 - [Install on Mac](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md): Illustrated installation, first comparison, export and recovery.
 - [Mac 설치](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md): 한국어 설치와 첫 곡 듣기.
+- [Optional analysis packs](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md#packs) · [선택 분석 팩](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md#packs). Preview 12 works without packs. Only the musician should download, import or enable them in Settings on Apple silicon with macOS 14 or later. Treat model results as suggestions. Report fallback and continue with built-in analysis.
 
 ## Using a connected client
 

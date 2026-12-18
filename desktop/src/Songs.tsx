@@ -12,6 +12,7 @@ import {
   checkLabel,
   instrumentLabel,
   mainTrack,
+  modelOutcomes,
   selectedCheck,
   techniqueLabel,
   type Instrument,
@@ -810,6 +811,7 @@ export function Songs({
           role: x.role,
         })),
         analysis: measured.candidates.slice(0, 32),
+        model_evidence: modelOutcomes(measured.model_evidence),
         measuredStarts: measured.count,
         barsWithStarts: measured.bars,
         rankedBy:

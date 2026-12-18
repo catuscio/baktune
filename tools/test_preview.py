@@ -40,6 +40,10 @@ class Preview(unittest.TestCase):
             "Resources/source/state.sqlite3",
             "Resources/source/snapshot.json",
             "Resources/source/mix.wav",
+            "Resources/source/models/small0.onnx",
+            "Resources/source/models/final0.onnx",
+            "Resources/source/models/nmp.onnx",
+            "Resources/runtime/runtime.zip",
         ]:
             with self.subTest(path=path), ZipFile(io.BytesIO(), "w") as package:
                 item = ZipInfo("BakTune/BakTune.app/Contents/" + path)

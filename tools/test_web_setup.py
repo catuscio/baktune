@@ -34,6 +34,39 @@ class WebSetup(unittest.TestCase):
         )
         self.assertEqual(result.returncode == 0, success, result.stderr)
 
+    def test_only_uninstall_resets_pack_consent_across_reinstall(self):
+        self.run_setup("--connect", "codex")
+        folder = self.root / "AnalysisPacks"
+        folder.mkdir(mode=0o700)
+        prefs = folder / "active.json"
+        settings = b'{"small":"enabled","guitar":"enabled"}'
+        prefs.write_bytes(settings)
+        model = folder / "small0.onnx"
+        model.write_bytes(b"retained")
+        for args in (("--connect", "codex"), ("--update",), ("--demo", "codex")):
+            self.run_setup(*args)
+            self.assertEqual(prefs.read_bytes(), settings)
+        for args in (("--remove",), ("--connect", "codex"), ("--remove",)):
+            self.run_setup(*args)
+            self.assertEqual(json.loads(prefs.read_bytes()), {})
+            self.assertEqual(model.read_bytes(), b"retained")
+
+    def test_uninstall_rejects_linked_pack_settings(self):
+        self.run_setup("--connect", "codex")
+        folder = self.root / "AnalysisPacks"
+        target = self.home / "keep"
+        target.mkdir()
+        private = target / "active.json"
+        private.write_text("unchanged")
+        folder.symlink_to(target)
+        self.run_setup("--remove", success=False)
+        folder.unlink()
+        folder.mkdir()
+        (folder / "active.json").symlink_to(private)
+        self.run_setup("--remove", success=False)
+        self.assertEqual(private.read_text(), "unchanged")
+        self.assertIn("baktune", (self.home / ".codex/config.toml").read_text())
+
     def test_preserve_existing_profiles_when_removing_legacy_mode(self):
         profile = self.home / ".claude.json"
         before = b'{"mcpServers":{"existing":{}}}'

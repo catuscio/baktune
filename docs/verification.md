@@ -4,7 +4,28 @@
 
 ## Local checks
 
-These results cover changes tested from source. See [Mac release checks](#preview-11-package-checks) for the download.
+[Preview 12 checklist](timing-todo.md) · [Previous Mac release](#preview-11-package-checks)
+
+### Preview 12 timing and comparison proposals
+
+December 19, 2026 · Source comparison against `2aedac1`. See the [Korean decision record](timing-decisions.ko.md).
+
+- [Snare decay](../research/snare_decay.md) reproduced all 18 original survey cells. With long tails and 560 starts at decay 14, fixed 16 ms / 25% found 529 with 478 false positives. Adaptive detection found 531 with zero false positives. On a [separate synthetic split](../research/onset_holdout.md), F1 within 5 ms changed from 73.4% to 94.5% for snare, 18.6% to 96.3% for bass and stayed at 100% for guitar. Neither test establishes accuracy on stage.
+- The [soft six-mic test](../research/kit_transfer.md) recovered 364 of 420 secondary hits compared with 219. The standard six-mic test improved pooled F1 from 76.31% to 76.80% but assigned extra tom, snare and hat hits. Four absent-voice kick markers remained eligible before planning. Extremely faint independent attacks can resemble a delayed copy. [Human MIDI with reassembled recordings](../research/groove_transfer.md) and [two-mic low drums](../research/low_drum_transfer.md) examine other conditions.
+- [Held-out AG-PT-set guitar](../research/precise_guitar.md) improved native-rate F1 from 84.69% to 91.21% at ±5 ms. Misses increased from 3 to 27. The comparison includes original offline detector code from two open-source editors. Neither a commercial product nor rendered audio was ranked. [IDMT bass](../research/strings_transfer.md) at ±5 ms only changed from 19.6% to 19.8% on a uniform finger preset. [GuitarSet](../research/real_model_validation.md) shows the cost of removing all guitar hits without model support. Basic Pitch only reports supporting evidence.
+- [Timing decisions](../research/timing_comparison.md) compare a constrained path against known perturbations. The experimental energy centroid is excluded from automatic timing. The [join comparison](../research/joins_benchmark.py) used 24 synthetic cases. Median worst 12 ms band loss fell from 2.02 to 1.47 dB. Median band boost increased from 0.11 to 0.64 dB and median latency increased from 32.77 to 37.72 ms. Four earlier cases and zero revised cases needed additional review. All passed independent render integrity checks.
+- Two local performances at 48 and 44.1 kHz were exercised using a 72 BPM test grid. The eight-mic take with bass reference produced 2,797 markers. Of 47 moves, 10 passed at the original displacement and 14 after a smaller retry. The other 23 kept the original. The older ten-file take with twelve channels produced 4,750 markers. Its single suggestion needed a smaller retry. The tempo diagnostic returned both 143.8 and 71.9 BPM. The drum CSVs matched the frozen adaptive detector byte for byte.
+- On local string takes the bass preview passed 124 proposals as given and 18 after a retry, keeping 6 unchanged. Strum passed 3 as given. Picked passed 38 as given and 1 on retry. The checks used in-memory one-second clips, independent sample verification and source digests. They never changed the source recordings or recorded a listener decision. No hand-labelled references were available for either local performance.
+- `performance_events` and window pages retain their measurement columns. `matched_sample` comes from monotone assignment to eligible anchors and can differ from the original grid-slot reference. `groove_ms` is the local median offset for similar attacks, relative to the assigned reference when present or the grid otherwise. `suggested_samples` is an unverified signed shift for the linked performance. Positive means later. Zero means keep. Confidence and uncertainty are heuristics.
+- Only automatic temporary previews use the smaller-move retry. A non-passing or unknown result has no automatic listening link. Manual comparisons still report warnings. Timing proposals never approve audio. The perceptual landmark remains an experiment. A synthetic 40 ms linear ramp yields a centroid near 20 ms, while an immediate step yields zero delay. This does not validate perceived timing in music.
+- `make check-tla` passed, including 1,389 distinct timing states and eight expected counterexamples with guards disabled. The pack lifecycle model reached 140 states with four negative controls. These finite models cover ordering, protection, eligibility and consent. They cannot verify waveform quality. Python tests independently compare small monotone assignments and minimum-cost paths to exhaustive search.
+
+### Preview 12 processing cost
+
+- [Nine whole-song workloads](../research/drum_cost.md) compare Preview 11 with two revisions of adaptive DSP. For 15 minutes and 12 microphones, first analysis was 5.99 / 11.72 / 9.44 s. Repeating the same request in a live process took 72 / 6,868 / 100 ms. Both adaptive versions produced identical CSV and summary bytes at two tempos on every fixture. The new features still cost time and memory compared with Preview 11.
+- For 288 paired synthetic guitar and bass jobs, planning in memory preserved both report files byte for byte. Producing the rows, timing plan and CSV for 2,392 synthetic hits took a median 46.42 → 42.55 ms over ten alternating measurements. Peak Python allocations traced in that step fell from 4.73 to 3.81 MB.
+- A local macOS arm64 test passed four synthetic base64 layers totalling 16,384,000 bytes through the Rust worker. Median Rust body processing was 7.34 → 3.57 ms. Including Python serialization and the pipe gave 48.64 → 43.07 ms. One of three paired runs was slower. Each process used three warmups and eleven measured responses. Median peak Rust RSS was 465 → 248 MiB on repeated large encoded frames and 10.9 → 11.9 MiB at 1,024,000 bytes. No webview or DSP work was timed here.
+- A four-track, 1,280-pixel synthetic waveform navigation test retained 36 playback restarts and the same endpoint. Eliminating duplicate paints reduced redraws from 74 to 37 and canvas rectangle calls from 353,424 to 176,712. GPU frame times, power and hardware utilization were not measured. Optional inference uses the CPU provider.
 
 ### Player navigation on macOS
 
@@ -787,3 +808,13 @@ The owner test checks launch forwarding and rejects a foreign socket client
 and a mismatched folder. The engine test uses a synthetic WAV, checks its
 digest and measures cold recovery after forced termination. The last command
 adds a sustained load test. Record its result separately from the restart run.
+
+### Optional analysis packs
+
+Run the registry tests in scripts/test_model_packs.py and the adapter tests
+without installed models. Check the independent [beat](../research/beat_candidates.md)
+and [string](../research/string_candidates.md) probes separately. On a disposable
+macOS arm64 profile, import runtime.zip and the pinned ONNX files, enable each,
+check offline evidence, switch beat models, then remove the runtime. Compare
+the source samples, manual tempo and approvals before and after. A mock passing
+does not establish model accuracy or a packaged UI pass.

@@ -1,6 +1,6 @@
 # 타격과 피킹 시작 시점 비교
 
-이 실험은 로컬에서만 실행한다. 앱의 기본 분석기와 기존 [기타·베이스 평가](verification.md#onset-evaluation)는 그대로 유지했다. 모델이나 음원을 내려받지 않는다.
+아래는 초기 [기타·베이스 평가](verification.md#onset-evaluation)의 실행 방법과 당시 결과다. 스크립트는 사용자가 준비한 파일을 로컬에서 읽는다. Preview 12에서 달라진 검출기와 최신 비교 결과는 [기술 결정 기록](timing-decisions.ko.md)과 [기타 검증](../research/precise_guitar.md)에서 확인할 수 있다.
 
 ```sh
 uv run --locked scripts/evaluate_onsets.py --synthetic --method dsp
@@ -27,7 +27,7 @@ uv run --locked scripts/evaluate_onsets.py --synthetic --method maxflux-dsp
 
 ## 로컬 데이터로 평가하기
 
-아래와 같은 형식으로 연구 폴더에 `manifest.json`을 만든다. WAV 경로는 이 파일 기준이고 시각은 초 단위다. 한 트랙에는 한 악기와 한 주법을 지정한다. 주법이 섞인 곡은 평가 구간을 별도로 준비하고 같은 원본의 마이크, 발췌본과 증강본에는 같은 `source`를 쓴다. 악기는 `guitar`, `bass`, `kick`, `snare`, `tom`, `hat`, `oh`를 지원한다.
+아래와 같은 형식으로 연구 폴더에 `manifest.json`을 만든다. WAV 경로는 이 파일 기준이고 시각은 초 단위다. 한 트랙에는 한 악기와 한 주법을 지정한다. 주법이 섞인 곡은 평가 구간을 별도로 준비하고 같은 원본의 마이크, 발췌본과 증강본에는 같은 `source`를 쓴다. 악기는 `guitar`, `bass`, `kick`, `snare`, `tom`, `hat`, `ride`, `oh`를 지원한다.
 
 ```json
 {"tracks":[{"id":"take1","song":"song1","performer":"player1","source":"session1","split":"test","kind":"snare","technique":"roll","wav":"take1.wav","onsets":[0.12,0.19,0.26],"precision_ms":1}]}
@@ -54,7 +54,7 @@ uv run --locked scripts/evaluate_onsets.py --manifest /path/to/manifest.json --s
 
 시간순 일대일 매칭을 각 허용 오차마다 다시 수행한다. ±2ms는 그룹 내 모든 정답의 명시된 시간 정밀도가 1ms 이내일 때만 평가한다. `bias_ms`는 검출 시각에서 정답 시각을 뺀 값의 평균이며 양수면 늦게 잡은 것이다. 중앙값과 95백분위는 매칭에 성공한 항목의 절대 오차다. 매칭이 없으면 오차 통계는 비워 둔다. `local_seconds`는 로컬 검출 및 보정 시간으로 모델 추론, 자료 생성, 해시 검사와 채점 시간을 제외한다. 최대 RSS에는 Python 초기화와 합성 자료 준비도 포함된다.
 
-MDB Drums와 사용 허가를 받은 독립 평가 녹음, Basic Pitch와 드럼 모델의 실제 추론 및 청취 검증이 남아 있다. 합성 테스트의 정답을 그대로 전달한 예측 파일은 입력 경로 검사에만 사용했다.
+이 단계에서 합성 테스트의 정답을 그대로 전달한 예측 파일은 입력 경로 검사에만 사용했다. 이후 [GuitarSet 녹음으로 Basic Pitch와 박자 모델을 실행했다](../research/real_model_validation.md). 드럼 전용 모델 평가와 연주자 청취 검증은 별도 과제다.
 
 ## IDMT 개발용 녹음 재측정
 

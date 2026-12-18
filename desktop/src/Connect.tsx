@@ -1,3 +1,4 @@
+import { AnalysisPacks } from "./AnalysisPacks";
 import { useFeedback } from "./Feedback";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -501,6 +502,7 @@ function Connect() {
                 </div>
               </div>
               {inPlayer && <p className="caption">{manageHint}</p>}
+              {!inPlayer && <AnalysisPacks en={en} disabled={busy} />}
               <div className="manage-row">
                 <strong>{t("터미널 연결", "Terminal connections")}</strong>
                 <div className="terminal">
@@ -539,8 +541,8 @@ function Connect() {
                             "Keep your current assistant settings.",
                           )
                         : t(
-                            "프로젝트와 승인 기록은 남겨요.",
-                            "Keep your sessions and choices.",
+                            "프로젝트와 승인 기록은 남겨요. 분석 팩은 끄고 파일은 보관해요.",
+                            "Keep sessions and choices. Analysis packs stay installed and are turned off.",
                           )}
                     </p>
                   </div>

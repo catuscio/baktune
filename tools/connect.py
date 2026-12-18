@@ -161,6 +161,15 @@ def configure(home, folder, clients, *, remove=False, chat=False, refresh=False)
             before = path.read_bytes() if path.exists() else None
             if before != content:
                 pending[path] = (before, content)
+    if remove:
+        # Revoke model consent in the same transaction as the client settings.
+        # The verified pack bytes remain available for a future explicit opt-in.
+        packs = root / "AnalysisPacks"
+        prefs = packs / "active.json"
+        if packs.is_symlink() or packs.is_junction() or prefs.is_symlink():
+            raise ValueError("Linked analysis pack settings")
+        if prefs.is_file() and prefs.stat().st_size <= 512:
+            pending[prefs] = (prefs.read_bytes(), b"{}")
     if remove or root / "folder.txt" in pending:
         # Remove proposals and snapshots. Local notes and their musician
         # decisions are scoped separately by folder and song.

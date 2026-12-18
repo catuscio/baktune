@@ -242,6 +242,29 @@ def _confirm_project(req, summary, bound, marker):
             ) from exc
 
 
+def _valid_model_outcomes(value):
+    """Only compact status codes belong in a shared project snapshot."""
+    allowed = {
+        "beats": (
+            ("small", "full"),
+            ("agree", "different", "half_double", "unknown", "dsp_fallback"),
+        ),
+        "guitar": (("guitar",), ("evidence", "dsp_fallback")),
+    }
+    return (
+        isinstance(value, dict)
+        and bool(value)
+        and all(
+            key in allowed
+            and isinstance(item, dict)
+            and set(item) == {"pack", "status"}
+            and item["pack"] in allowed[key][0]
+            and item["status"] in allowed[key][1]
+            for key, item in value.items()
+        )
+    )
+
+
 def _exchange(req, home, base):
     shared = base / "shared.json"
     action = req["action"]
@@ -250,6 +273,10 @@ def _exchange(req, home, base):
         connection = _stamp(marker)
         bound = folder(home)
         summary = req["summary"]
+        if "model_evidence" in summary and not _valid_model_outcomes(
+            summary["model_evidence"]
+        ):
+            raise ValueError("Invalid analysis pack status")
         lang = preferences(summary)
         if not bound:
             raise ValueError(
@@ -457,6 +484,8 @@ def register_project(
                         "under Proposals. Wait for sharing before retrying."
                     ),
                 }
+            if not _valid_model_outcomes(data.get("model_evidence")):
+                data.pop("model_evidence", None)
             if chat and "analysis" in data:
                 data["next_step"] = next_step(data["analysis"])
             data.pop("song_notes", None)

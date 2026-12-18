@@ -1,14 +1,14 @@
 # Mac에 박튠 설치하기
 
-[English](free-preview.md) · Apple M 시리즈 Mac · macOS 13 이상 · Preview 11
+[English](free-preview.md) · Apple M 시리즈 Mac · macOS 13 이상 · Preview 12
 
-[다운로드](#install) · [첫 실행 경고](#security) · [AI 앱 연결](#clients) · [내 녹음](#ai) · [업데이트](#manage)
+[다운로드](#install) · [첫 실행 경고](#security) · [AI 앱 연결](#clients) · [내 녹음](#ai) · [선택 분석 팩](#packs) · [업데이트](#manage)
 
 <a id="install"></a>
 
 ## 1. 박튠 열기
 
-1. 녹음이 있는 Mac에서 [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.11/BakTune-preview-arm64.zip)를 누르세요. 분석 엔진이 앱에 들어 있어서 오프라인에서도 준비할 수 있어요. 클라우드 AI와 업데이트 다운로드에는 인터넷이 필요해요.
+1. 녹음이 있는 Mac에서 [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/BakTune-preview-arm64.zip)를 누르세요. 분석 엔진이 앱에 들어 있어서 오프라인에서도 준비할 수 있어요. 클라우드 AI와 업데이트 다운로드에는 인터넷이 필요해요.
 2. **Finder → 다운로드**에서 **BakTune-preview-arm64.zip**을 더블클릭하세요. 이미 **BakTune** 폴더가 보이면 다음으로 넘어가세요.
 3. **BakTune** 폴더를 통째로 왼쪽 **응용 프로그램**으로 끌어 놓으세요.
 4. **응용 프로그램 → BakTune**에서 **BakTune** 앱을 더블클릭하세요.
@@ -18,7 +18,7 @@
 <details>
 <summary>선택 사항 · 다운로드한 ZIP이 배포본과 같은지 확인하기</summary>
 
-[**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.11/SHA256SUMS)와 원본 ZIP을 다운로드 폴더에 보관하세요. 파일명은 그대로 두고 터미널에 아래 한 줄을 붙여 넣으세요.
+[**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/SHA256SUMS)와 원본 ZIP을 다운로드 폴더에 보관하세요. 파일명은 그대로 두고 터미널에 아래 한 줄을 붙여 넣으세요.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -127,19 +127,38 @@ ChatGPT는 [로컬 Codex 도구](https://learn.chatgpt.com/docs/extend/mcp?surfa
 
 다른 연주는 **‹ 곡 목록 → 다른 연주 시작**에서 이어 가세요.
 
+<a id="packs"></a>
+
+## 선택 분석 팩
+
+기본 분석과 편집, 내보내기는 팩 없이 사용할 수 있어요. 팩을 쓰려면 Apple Silicon과 macOS 14 이상이 필요해요. 박튠 **설정 → 선택 분석 팩**에서 ONNX Runtime과 원하는 모델을 차례로 설치한 뒤 모델의 **켜기**를 누르세요. 박자 모델은 한 번에 하나만 켤 수 있고 기타 모델은 함께 사용할 수 있어요.
+
+**다운로드**를 누른 항목만 GitHub에서 받아요. 실행 환경과 두 박자 모델은 박튠 Preview 12 릴리스에서, Basic Pitch는 Spotify의 공식 저장소에서 받아요. 파일이 있다면 **가져오기**로 오프라인 설치할 수 있어요. `runtime.zip`은 압축을 풀지 마세요. 박튠은 각 파일의 크기와 SHA-256을 확인합니다.
+
+| 항목 | 파일 | MB |
+| --- | --- | ---: |
+| ONNX Runtime | [runtime.zip](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/runtime.zip) | 12.11 |
+| Beat This! Small | [small0.onnx](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/small0.onnx) | 9.99 |
+| Beat This! Full | [final0.onnx](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/final0.onnx) | 82.59 |
+| Basic Pitch | [nmp.onnx](https://raw.githubusercontent.com/spotify/basic-pitch/v0.4.0/basic_pitch/saved_models/icassp_2022/nmp.onnx) | 0.23 |
+
+[라이선스와 출처](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/Analysis-Packs-NOTICES.txt) · [릴리스 팩 3종 체크섬](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/Analysis-Packs-SHA256SUMS.txt)
+
+분석은 Mac에서 실행돼요. 모델이 실패하면 박튠이 알리고 기본 분석을 사용해요. 템포가 두 배나 절반으로 들리면 직접 박자를 확인하세요. **끄기**는 파일을 남기고 **삭제 → 삭제 확인**은 설치된 파일을 지워요. 실행 환경을 삭제하면 모든 모델이 꺼져요. 이미 승인한 연주와 직접 지정한 박자는 유지돼요.
+
 ## 이전 작업 열기
 
 AI 앱을 연결한 뒤 박튠 시작 화면에서 **최근 작업 이어하기**를 누르세요. 다른 곡은 **프로젝트 열기**에서 최근 목록을 확인하거나 **녹음 또는 작업 열기**로 저장한 `.baktune` 폴더를 선택하세요.
 
 **예전 드럼 편집 가져오기**에서는 원본 WAV 폴더를 열고 템포와 첫 박을 확인한 뒤 기존 출력의 `group.json`을 선택하세요. **새 프로젝트로 저장**하면 승인 내역을 복사하지 않고 비교안을 만듭니다. 기타와 베이스는 **기타·베이스 비교 복원**을 선택하세요.
 
-세션 기록이 손상되면 박튠이 마지막으로 저장한 기록과 원본 목록을 검증해요. 복구할 수 있으면 버전을 확인하고 **기록 복원**을 누르세요. 손상된 기록은 따로 보관합니다. 이전 프로젝트는 Preview 11에서 새 기록을 저장한 뒤부터 복원 사본이 생겨요.
+세션 기록이 손상되면 박튠이 마지막으로 저장한 기록과 원본 목록을 검증해요. 복구할 수 있으면 버전을 확인하고 **기록 복원**을 누르세요. 손상된 기록은 따로 보관합니다. 이전 프로젝트는 다음에 새 기록을 저장하면 복원 사본이 생겨요.
 
 <a id="manage"></a>
 
 ## 업데이트와 연결 해제
 
-Preview 9 이하는 위 링크로 Preview 11을 직접 설치하세요. Preview 10부터는 작업을 저장하고 플레이어와 AI 앱을 닫은 뒤 **BakTune → 업데이트 확인…**을 누르세요. 서명된 새 프리뷰가 있으면 **다운로드 및 설치**를 선택하세요. 박튠이 파일을 검증하고 앱을 교체한 뒤 기존 연결을 갱신하고 다시 열립니다. 쓰기 권한이 있는 응용 프로그램 폴더에서 실행하세요.
+Preview 9 이하는 위 링크로 Preview 12 버전을 직접 설치하세요. Preview 10부터는 작업을 저장하고 플레이어와 AI 앱을 닫은 뒤 **BakTune → 업데이트 확인…**을 누르세요. 서명된 새 프리뷰가 있으면 **다운로드 및 설치**를 선택하세요. 박튠이 파일을 검증하고 앱을 교체한 뒤 기존 연결을 갱신하고 다시 열립니다. 쓰기 권한이 있는 응용 프로그램 폴더에서 실행하세요.
 
 앱을 옮겼다면 이전 창을 종료하고 새 위치에서 박튠을 한 번 여세요. 기존 연결을 자동으로 갱신해요. 박튠이 같은 위치에서 실행 중이면 열려 있던 창이 앞으로 와요.
 
@@ -147,7 +166,7 @@ Preview 9 이하는 위 링크로 Preview 11을 직접 설치하세요. Preview 
 
 - **직접 업데이트**하려면 작업을 저장하고 플레이어와 AI 앱을 종료하세요. 이전 앱을 따로 옮기고 [새 버전을 설치](#install)하세요. 새 앱의 **설정 → 이 버전으로 업데이트**는 기존 연결 방식을 유지해요. 대화 중에 폴더를 고르려면 사용하는 앱마다 [연결 버튼](#clients)을 한 번씩 누르세요. 새 버전이 열리면 이전 앱만 휴지통에 넣으세요.
 - **현재 곡 연결을 해제**하려면 AI에게 “박튠에서 이 녹음 폴더 연결을 해제해 줘”라고 하세요. **공유 중단**은 프로젝트 요약 공유만 멈춰요.
-- **삭제**하려면 새 앱의 **설정 → 제거 확인**에서 제거를 완료하고 앱을 휴지통에 넣으세요. 녹음, 프로젝트와 설정 백업은 남아요. 백업에는 인증 정보가 있을 수 있어요.
+- **삭제**하려면 새 앱의 **설정 → 제거 확인**에서 제거를 완료하고 앱을 휴지통에 넣으세요. 녹음, 프로젝트와 설정 백업은 남아요. 백업에는 인증 정보가 있을 수 있어요. 앱을 제거하면 모델은 꺼지고 파일은 남아요. 용량을 확보하려면 설정에서 팩을 먼저 삭제하세요.
 
 <a id="help"></a>
 

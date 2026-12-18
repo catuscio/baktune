@@ -36,6 +36,22 @@ class TempoTests(unittest.TestCase):
         audio_io.write(path, samples, RATE, subtype="FLOAT")
         return path
 
+    def test_model_double_time_never_resolves_metrical_choice(self):
+        self.write("Drums", phrase(np.arange(0.31, 16, 60 / 72)))
+        with (
+            patch("models.registry.active", return_value={"small": "digest"}),
+            patch(
+                "models.runtime.infer",
+                return_value={"bpm": 142.86, "beats": [0.5], "downbeats": [0.5]},
+            ),
+        ):
+            result = estimate(TrackIndex(self.root))
+        self.assertIsNone(result.bpm)
+        self.assertCountEqual(result.candidates, [72, 144])
+        self.assertEqual(
+            result.summary()["model_evidence"]["beats"]["status"], "half_double"
+        )
+
     def test_single_instrument_and_opposite_polarity_stereo(self):
         for name, tempo, hz in [("Guitar DI", 97.5, 330), ("Bass", 120, 82)]:
             with self.subTest(name):

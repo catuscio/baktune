@@ -192,6 +192,25 @@ assert "scipy" not in sys.modules
         self.assertEqual(view["revision"], 5)
         self.assertEqual(view["last"], 2)
 
+    def test_new_renderer_does_not_reuse_or_replace_approved_legacy_audio(self):
+        # Recreate the earlier review identity with the same explicit request.
+        self.sections[0]["sample"] = round(self.tracks[0]["rate"] * 1.5)
+        with patch("song_review.ENGINE", "performance-2"):
+            old = self.save(self.save(self.prepare(), 1, "B"), 2, "A")
+        self.state = self.call("open")
+        new = self.prepare()
+        self.assertNotEqual(new["review"], old["review"])
+        self.assertEqual(new["versions"], [old["review"], new["review"]])
+        self.assertEqual(new["pending"], [1, 2])
+        self.assertEqual(self.prepare()["review"], new["review"])
+        reopened = self.call("song_open", review=old["review"])
+        self.assertEqual(reopened["saved"], old["saved"])
+        self.assertEqual(reopened["player"]["hashes"], old["player"]["hashes"])
+        self.assertTrue(self.export(reopened)["verified"])
+        self.assertEqual(
+            self.call("song_open", review=new["review"])["pending"], [1, 2]
+        )
+
     def test_version_history_and_first_beat(self):
         old = self.save(self.prepare(), 1, "A")
         self.assertEqual(self.prepare(), old)

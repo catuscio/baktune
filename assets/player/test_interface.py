@@ -57,6 +57,74 @@ class InterfaceTests(unittest.TestCase):
             self.assertNotIn(f"{name}.style.left", waves)
 
     @unittest.skipUnless(shutil.which("node"), "Node required for JS regression")
+    def test_single_paint_for_navigation_and_initial_resize(self):
+        def part(name, start, end):
+            source = (ROOT / name).read_text()
+            return source[source.index(start) : source.index(end, source.index(start))]
+
+        subprocess.run(
+            [
+                "node",
+                "-e",
+                """
+            const assert = require("node:assert/strict");
+            const dur = 10, minSpan = 0.18, pair = false, mounted = true;
+            const events = [{a: 3.78, bx: 3.78}, {a: 4, bx: 4}];
+            let pos = 0, span = 2, from = 0, playing = true, detached = true;
+            let selection, loopActive = false, paints = 0, restarts = 0;
+            const paint = () => paints++, clearHover = () => {};
+            const stop = () => playing = false;
+            function run() { playing = true; restarts++; }
+            const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+            """
+                + part("engine.js", "function jump(", "window.addEventListener")
+                + part("interact.js", "function pick(", "function navigate(")
+                + part("waves.js", "function center(", "function resetCanvas(")
+                + part("waves.js", "function between(", "const signed")
+                + part("waves.js", "const nearest =", "function exitPair(")
+                + part("waves.js", "function follow(", "function update(")
+                + part("waves.js", "function view(", "function zoom(")
+                + """
+            const scope = { follow };
+            pick(events[1]);
+            assert.equal(pos, 3.78);
+            assert.equal(selection, events[1]);
+            assert.equal(from, 3.2);
+            assert.equal(detached, false);
+            assert.equal(restarts, 1);
+            assert.equal(paints, 1);
+            stop();
+            jump(pos);
+            assert.equal(selection, events[0]);
+            assert.equal(restarts, 1);
+            assert.equal(paints, 2);
+            view(3, 1.1, 4);
+            assert.equal(selection, events[1]);
+            assert.equal(paints, 3);
+            let resize;
+            const w = 900, h = 259, drawnRatio = 2, overviewWidth = 888;
+            const canvas = {clientHeight:h}, window = {devicePixelRatio:2};
+            const plot = {clientWidth:w}, overview = {clientWidth:overviewWidth};
+            const draw = paint;
+            class ResizeObserver { constructor(fn) { resize = fn; } observe() {} }
+            """
+                + part("waves.js", "new ResizeObserver(", "new MutationObserver(")
+                + """
+            resize();
+            assert.equal(paints, 3);
+            plot.clientWidth++;
+            resize();
+            assert.equal(paints, 4);
+            plot.clientWidth--;
+            window.devicePixelRatio = 1;
+            resize();
+            assert.equal(paints, 5);
+            """,
+            ],
+            check=True,
+        )
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for JS regression")
     def test_shared_audio_bytes_and_idle_clock(self):
         engine = (ROOT / "engine.js").read_text()
         decode = engine[

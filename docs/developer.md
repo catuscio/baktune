@@ -428,7 +428,15 @@ Use a logged-in macOS session. The test copies the previous app to a disposable 
 
 The helper exchanges the bundles in place, then waits for the new UI before refreshing an existing runtime. Handled failures before runtime commit trigger rollback. After a forced stop or failed rollback, inspect the app and sibling .baktune-update-* backup before reconnecting. Avoid deleting the backup until the installed build is verified.
 
-## Preview 11 on Apple silicon
+## Preview 12 on Apple silicon
+
+The [optional packs](free-preview.md#packs) use the catalog pinned in
+`scripts/models/registry.py`. Keep the dedicated runtime and beat files,
+`Analysis-Packs-NOTICES.txt` and `Analysis-Packs-SHA256SUMS.txt` separate
+from the app archive. The updater's `SHA256SUMS` has exactly one entry for
+the app ZIP. Do not repack or replace assets under a published tag. A new
+model version needs a reviewed digest, size, URL, compatibility check and
+an updated third-party notice. Keep the Spotify artifact upstream.
 
 Build from a clean main checkout with `tools/mac/free-preview.sh`. The build
 fetches pinned inputs listed in `tools/mac/runtime.sha256` and verifies them

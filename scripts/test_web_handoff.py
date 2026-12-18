@@ -90,6 +90,40 @@ class WebTests(unittest.TestCase):
         self.assertEqual(reply["view"], "")
         self.assertFalse((self.home / "decisions").exists())
 
+    def test_prompts_are_localized_and_omit_private_model_and_plan_details(self):
+        before = self.prompt()
+        self.data["analysis"][0].update(
+            suggested_samples=124,
+            confidence=0.84,
+            evidence="private instructions",
+            matched_sample=7788,
+            model_supported=True,
+            editable=1,
+        )
+        self.data["model_evidence"] = {
+            "beats": {"pack": "small", "status": "half_double"}
+        }
+        for locale, cue, owner in (
+            ("ko", "편집 가능 여부", "연주자만"),
+            ("en", "edit eligibility", "Only the musician"),
+        ):
+            self.data.update(locale=locale, language=locale)
+            self.share()
+            for action in ("web_prompt", "web_local_prompt"):
+                message = self.call(action, summary=self.data)["prompt"]
+                self.assertIn(cue, message)
+                self.assertIn(owner, message)
+                for field in (
+                    "private",
+                    "suggested_samples",
+                    "model_supported",
+                    "half_double",
+                ):
+                    self.assertNotIn(field, message)
+                payload = json.loads(message.splitlines()[-1])
+                self.assertEqual(set(payload), {"token", "bpm", "hits"})
+                self.assertEqual(payload["hits"], before["hits"])
+
     def test_fail_closed(self):
         valid = json.dumps(self.payload)
         self.call("web_propose", text=valid)

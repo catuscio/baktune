@@ -28,4 +28,11 @@ Prefer a matched reference when available. BPM sets the spacing of the grid. The
 
 Where available, `local_ms` subtracts the median offset of up to 16 earlier events on the same source, looking back at most four bars. It needs at least three observations. Matched and grid-only events have separate histories. Use it to choose passages for listening.
 
+Read the returned column names. Older reports and web summaries may omit the following fields.
+
+- `sample` is the target’s zero-based file position. `matched_sample` is a separate, order-preserving reference match. A missing match stays unknown. `groove_ms` estimates a local tendency for the same source and subdivision against the match or grid. Zero can also mean too little consistent evidence.
+- `confidence`, `uncertainty_ms`, `articulation` and `evidence` help decide what to inspect. These are estimates. `model_supported` indicates agreement with a guitar note candidate. A model cannot approve a move or override the musician’s settings.
+- `editable=0` excludes an automatic anchor. An eligible attack may still have `suggested_samples=0`, meaning keep. A nonzero value is a proposed shift for all linked captures. At 48 kHz, −480 samples means 10 ms earlier. Never negate a measured offset mechanically.
+- A requested temporary automatic preview uses the whole-song target sample with no `ms`. Respect `status=keep`. A manual comparison requires a separately requested move. For a saved request, `propose_sections` takes signed milliseconds, the current shared token and song-relative bars and beats. Use the song’s current timing map.
+
 A verified sample map proves the exported audio follows the chosen edits. It cannot establish musical feel. A weak signal, missing reference or short window can leave a check unresolved. Say what the evidence covers. Keep the original available and let the musician choose.

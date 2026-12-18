@@ -10,7 +10,7 @@ from unittest.mock import patch
 import numpy as np
 
 import projects
-from adaptive_joins import _prefer, refine
+from adaptive_joins import _candidates, _joint, _prefer, join_risk, refine
 from delivery import render_performance
 from group_edits import sections
 from performance_quality import check_joins
@@ -37,6 +37,68 @@ def layout(request=REQUEST):
 
 
 class Placement(unittest.TestCase):
+    def test_risk_includes_both_handles_and_protects_neighbors(self):
+        for d in (288, -288):
+            self.assertEqual(join_risk(TARGET, d, [TARGET], RATE, 2 * RATE), 0)
+            self.assertAlmostEqual(
+                join_risk(TARGET, d, HITS, RATE, 2 * RATE),
+                join_risk(
+                    TARGET,
+                    d,
+                    np.append(HITS[:2], [TARGET + 10, HITS[-1]]),
+                    RATE,
+                    2 * RATE,
+                ),
+                delta=0.01,
+            )
+            self.assertTrue(np.isinf(join_risk(100, d, [], RATE, 2 * RATE)))
+            self.assertTrue(np.isinf(join_risk(2 * RATE - 100, d, [], RATE, 2 * RATE)))
+            for near in (TARGET - 700, TARGET + 700):
+                self.assertTrue(
+                    np.isinf(
+                        join_risk(TARGET, d, sorted([near, TARGET]), RATE, 2 * RATE)
+                    )
+                )
+        self.assertEqual(join_risk(100, 0, [], RATE, 200), 0)
+
+    def test_curve_selection_and_exact_shared_render(self):
+        # Three whole cycles of delay. Equal power would amplify this tone.
+        tone = 0.25 * np.sin(2 * np.pi * 250 * np.arange(2 * RATE)[:, None] / RATE)
+        noise = np.random.default_rng(52).normal(0, 0.07, (2 * RATE, 2))
+        for x in (tone, noise):
+            edits, rendered, report = refine(
+                x, layout(), RATE, HITS, "drums", TARGET, with_audio=True
+            )
+            self.assertEqual(report["integrity"], "PASS")
+            np.testing.assert_array_equal(rendered, render_performance(x, edits))
+            self.assertEqual(all(e[3] == "linear_sum" for e in edits), x is tone)
+
+    def test_quiet_cymbal_null_not_hidden_by_coherent_body(self):
+        t = np.arange(RATE)[:, None] / RATE
+        body = 0.5 * np.sin(2 * np.pi * 250 * t)
+        # A 12 ms delay is exactly three body cycles but 76.5 cymbal cycles.
+        cymbal = 0.015 * np.sin(2 * np.pi * 6375 * t)
+        edit = [3000, 288, 600, "linear_sum"]
+
+        def score(x):
+            return min(_candidates(x, RATE, (3000, 5000), edit, 0, "drums"))[0]
+
+        self.assertGreater(score(body + cymbal), score(body) + 0.2)
+
+    def test_overloading_curves_are_excluded_before_render(self):
+        x = np.full((RATE, 1), 0.99)
+        edit = [3000, 288, 600, "linear_sum"]
+        options = _candidates(x, RATE, (2000, 5000), edit, 0, "drums")
+        self.assertTrue(options)
+        self.assertEqual({e[3] for _, e in options}, {"linear_sum"})
+
+    def test_joint_prefers_longer_dry_sustain_when_individual_scores_close(self):
+        short = [2000, 10, 300, "linear_sum"]
+        long = [1200, 10, 300, "linear_sum"]
+        end = [2700, 0, 300, "linear_sum"]
+        pair = _joint([(0, short), (0.01, long)], [(0, end)], RATE)
+        self.assertEqual(pair, [long, end])
+
     def test_transient_tails_and_leads_on_both_arms_of_both_fades(self):
         report = {"status": "PASS", "warnings": [], "integrity": "PASS"}
         for rate in (44100, 48000, 96000):

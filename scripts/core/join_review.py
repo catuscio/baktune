@@ -3,6 +3,8 @@
 import numpy as np
 from scipy.signal import find_peaks
 
+from core import flux, onsets
+
 
 def attacks(x, rate, bpm):
     # Use per-mic peaks so inverted or quiet microphones do not disappear in a sum.
@@ -18,7 +20,31 @@ def attacks(x, rate, bpm):
     peaks, _ = find_peaks(
         np.r_[0, rise, 0], height=0.12, distance=max(1, rate * gap / hop)
     )
-    return peaks * hop
+    # Preserve the original envelope guards and add independent quiet attacks.
+    # Use channel pairs so a large mic group cannot exhaust FFT scratch space.
+    guards = peaks * hop
+    supplemental = []
+    audio = x.reshape(len(x), -1)
+    for left in range(0, len(audio), 12 * rate):
+        base = max(0, left - rate)
+        for channel in range(0, audio.shape[1], 2):
+            block = audio[base : left + 13 * rate, channel : channel + 2]
+            detected = list(flux.detect(block, rate, "drum"))
+            found = flux.candidates(detected, rate, "drum", "group")
+            supplemental.extend(
+                base + e.sample
+                for e in onsets.select(found, "protect")
+                if left <= base + e.sample < left + 12 * rate
+            )
+    # Prefer existing markers for coincident evidence, retaining close flams.
+    added = []
+    for pos in sorted(supplemental):
+        idx = np.searchsorted(guards, pos)
+        if any(abs(v - pos) < 0.010 * rate for v in guards[max(0, idx - 1) : idx + 1]):
+            continue
+        if not added or pos - added[-1] >= 0.010 * rate:
+            added.append(pos)
+    return np.union1d(guards, np.array(added, dtype=int))
 
 
 def risks(x, z, hits, edits, rate, bpm):

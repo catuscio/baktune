@@ -87,6 +87,7 @@ const scope = (() => {
   }
   let w = 0,
     h = 0,
+    drawnRatio = 0,
     left = 77,
     right = 0,
     span = dur,
@@ -266,11 +267,7 @@ const scope = (() => {
       if (d != null) add(names[i] + " Δ " + signed(r.d + r.shift - d) + " ms");
     });
     cueIcon(button("#hit", "hear", "", () => {
-      const old = selection;
-      jump(Math.max(0, old.a - Math.min(0.45, span * 0.34)));
-      selection = old;
-      center(old.a);
-      paint();
+      jump(Math.max(0, selection.a - Math.min(0.45, span * 0.34)), selection);
       if (!playing) run();
     }), tr("Hear lead-in"), false);
   }
@@ -290,7 +287,10 @@ const scope = (() => {
     ctx.scale(ratio, ratio);
   }
   function draw() {
-    if (!mounted || plot.clientWidth < 96) return;
+    if (!mounted || plot.clientWidth < 96) {
+      drawnRatio = 0; // Retry changes made while the plot was hidden.
+      return;
+    }
     requestPaint();
     clearHover();
     for (const id of ["pair", "edges"]) {
@@ -305,6 +305,7 @@ const scope = (() => {
     left = w < 490 ? 55 : 77;
     right = w - 9;
     const ratio = window.devicePixelRatio || 1;
+    drawnRatio = ratio;
     resetCanvas(c, Math.round(w * ratio), Math.round(h * ratio), ratio);
     const narrow = w < 490,
       step = span / (right - left),
@@ -532,7 +533,7 @@ const scope = (() => {
     $("#compare").hidden = true;
     ({ span, from, selection, pos, detached } = savedView);
   }
-  function follow(t) {
+  function follow(t, focus) {
     if (loopActive && !insideWindow(t)) setWindow(false);
     detached = false;
     if (!mounted) return;
@@ -545,8 +546,10 @@ const scope = (() => {
       exitPair();
       pos = t;
     }
-    if (!between(t)) center(t);
-    selection = nearest(t);
+    // A lead-in seeks earlier than its selected hit. Draw only the final view.
+    if (focus) center(focus.a);
+    else if (!between(t)) center(t);
+    selection = focus ?? nearest(t);
     paint();
   }
   function update(t) {
@@ -690,11 +693,8 @@ const scope = (() => {
           setWindow(!turnOff);
           if (loopActive) {
             pos = spec.start;
-            view(pos, spec.end - pos);
-            selection = nearest(spec.anchor);
-            detached = false;
+            view(pos, spec.end - pos, spec.anchor);
           } else view(0, dur);
-          paint();
           if (live) run();
         });
         btn.setAttribute("aria-pressed", "false");
@@ -760,12 +760,8 @@ const scope = (() => {
       const mark = buttons.slice().sort((a, b) => Math.abs(a[0] - px) - Math.abs(b[0] - px))[0];
       if (py < 48 && mark && Math.abs(mark[0] - px) < 23) {
         panel("inspector");
-        selection = mark[2];
-        const r = selection;
-        jump(Math.max(0, r.a - 0.18));
-        selection = r;
-        center(r.a);
-        paint();
+        const r = mark[2];
+        jump(Math.max(0, r.a - 0.18), r);
       } else {
         jump(Math.min(t, dur - 1 / rate));
         if (
@@ -793,7 +789,15 @@ const scope = (() => {
         selection = nearest((target.destination - info.sourceStart) / rate, true);
       }
     }
-    new ResizeObserver(draw).observe(plot);
+    // The initial observation and our own height changes follow a synchronous draw.
+    new ResizeObserver(() => {
+      if (
+        plot.clientWidth !== w ||
+        canvas.clientHeight !== h ||
+        (window.devicePixelRatio || 1) !== drawnRatio ||
+        (!pair && overview.clientWidth !== overviewWidth)
+      ) draw();
+    }).observe(plot);
     new MutationObserver(draw).observe($("#inspector"), {
       attributes: true,
       attributeFilter: ["hidden"],
@@ -875,12 +879,13 @@ const scope = (() => {
       }
     }
   }
-  function view(start, length) {
+  function view(start, length, anchor) {
     span = clamp(length, minSpan, dur);
     from = clamp(start, 0, dur - span);
     detached = playing && span < dur;
     if (!playing && !between(pos)) pos = from;
-    if (!selection || !between(selection.bx)) selection = nearest(from + span / 2);
+    if (anchor != null) selection = nearest(anchor);
+    else if (!selection || !between(selection.bx)) selection = nearest(from + span / 2);
     paint();
   }
   function zoom(length, fraction) {

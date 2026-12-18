@@ -38,6 +38,8 @@ class Screening(unittest.TestCase):
             (48000, 1, 4096),
             (48000, 1, 4097),
             (48000, 2, 4097),
+            (16000, 1, 2057),
+            (96000, 2, 17),
         ]:
             hop = round(rate * 0.002)
             width = 8 * hop

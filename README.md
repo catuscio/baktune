@@ -45,7 +45,7 @@ A browser chat can guide you through installation. To open a song, use an [AI ap
 
 ## Quick start
 
-[Download for Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.11/BakTune-preview-arm64.zip) · Apple silicon · macOS 13+
+[Download for Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/BakTune-preview-arm64.zip) · Apple silicon · macOS 13+
 
 1. Unzip the download on your recording Mac, move the **BakTune** folder to **Applications** and open **BakTune.app**. [This preview has no Apple notarization.](docs/free-preview.md#security)
 2. Click **Start with ChatGPT** or **Start with Claude**. Review and send the draft. If the chat is empty, copy the prompt from BakTune.
@@ -95,12 +95,13 @@ flowchart TD
 ```
 
 <details>
-<summary><strong>One skill and 16 conversation tools</strong></summary>
+<summary><strong>One skill and 17 tools for paired Mac chats</strong></summary>
 
 [The skill](SKILL.md) guides the conversation. [Session steps](references/session.md) and [listening checks](references/listening.md) load when needed. The musician decides the feel. BakTune measures differences and verifies the edit.
 
 | Task | Installed MCP tools |
 | --- | --- |
+| Open a feedback draft for the musician to review in supported builds | `prepare_feedback` |
 | Check access and select or disconnect a song | `connection_status`, `choose_recordings` |
 | Suggest settings and focus a shared passage | `suggest_setup`, `inspect_passage` |
 | Read example choices | `demo_decisions` |
@@ -111,7 +112,11 @@ flowchart TD
 | Read a shared project and propose changes | `current_project`, `propose_sections`, `suggest_song_note` |
 | Cancel a running job | `request_cancel` |
 
-A new connection cannot read recordings until you pick a folder. In example mode you can open the player and check your choices. Temporary comparisons do not change project decisions. The assistant cannot approve or export. [Tool guide](docs/local-mcp.md)
+A new connection cannot read recordings until you pick a folder. You can request a feedback draft without selecting a song. Only you can send it from your Mac. In example mode you can open the player and check your choices. Temporary comparisons do not change project decisions. The assistant cannot approve or export. [Tool guide](docs/local-mcp.md)
+
+**Preview 12** · For an automatic comparison, use a whole-song event’s absolute sample and omit `ms` in `preview_performance`. BakTune tries the proposed move and then smaller shifts if necessary. Only a version that passes the audio checks gets a listening link. You still choose what to keep.
+
+Built-in analysis needs no extra downloads. On Apple silicon with macOS 14 or later, [optional analysis packs](docs/free-preview.md#packs) add a second opinion on beats and downbeats with Beat This! and guitar attacks with Basic Pitch.
 
 </details>
 

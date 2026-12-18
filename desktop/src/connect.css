@@ -358,3 +358,14 @@ main [role="alert"] {
 .install-progress > div {
   width: min(360px, 80vw);
 }
+.analysis-packs {
+  padding-block: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+.analysis-packs .manage-row {
+  flex-wrap: wrap;
+}
+.analysis-packs .manage-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}

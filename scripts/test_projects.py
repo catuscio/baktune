@@ -183,6 +183,75 @@ projects.record_version(sys.argv[1],1,{"id":"a","kind":"drums"})"""
             self.assertEqual(sum(pool.map(attempt, [1, 2])), 1)
         self.assertEqual(len(p.open_project(self.project)["versions"]), 1)
 
+    def test_edit_geometry_invalidates_suggestions(self):
+        p.dispatch(self.req)
+        original = p._sha
+
+        def changed(path, job=None):
+            return "a" * 64 if path.name == "group_edits.py" else original(path, job)
+
+        with patch.object(p, "_run_engine", return_value={}) as run:
+            p.cached_analysis(self.project)
+            with patch.object(p, "_sha", side_effect=changed):
+                self.assertFalse(p.cached_analysis(self.project)["cached"])
+                self.assertTrue(p.cached_analysis(self.project)["cached"])
+            self.assertEqual(run.call_count, 2)
+
+    def test_model_cache_signature_and_fallback(self):
+        p.dispatch(self.req)
+        with (
+            patch.object(p, "_run_engine", return_value={}) as run,
+            patch("models.registry.signature", return_value=[]) as signature,
+        ):
+            p.cached_analysis(self.project)
+            self.assertTrue(p.cached_analysis(self.project)["cached"])
+            signature.return_value = [("small", "digest")]
+            run.return_value = {"model_evidence": {"beats": {"status": "dsp_fallback"}}}
+            self.assertFalse(p.cached_analysis(self.project)["cached"])
+            run.return_value = {"model_evidence": {"beats": {"status": "agree"}}}
+            self.assertFalse(p.cached_analysis(self.project)["cached"])
+            self.assertTrue(p.cached_analysis(self.project)["cached"])
+            self.assertEqual(run.call_count, 3)
+
+    def test_beat_analysis_cache_follows_selected_mic_order(self):
+        p.dispatch(self.req)
+        other = self.root / "reversed.baktune"
+        p.dispatch(
+            {
+                **self.req,
+                "project": str(other),
+                "microphones": [t["id"] for t in reversed(self.tracks[:2])],
+            }
+        )
+        with (
+            patch.object(p, "_run_engine", return_value={}) as run,
+            patch("models.registry.signature", return_value=[]) as signature,
+        ):
+            self.assertFalse(p.cached_analysis(self.project)["cached"])
+            self.assertTrue(p.cached_analysis(other)["cached"])
+            for pack in ("small", "full"):
+                signature.return_value = [("runtime", "digest"), (pack, "digest")]
+                for path, role in ((self.project, "kick"), (other, "snare")):
+                    self.assertFalse(p.cached_analysis(path)["cached"])
+                    self.assertEqual(
+                        p._beat_role(run.call_args.args[0]["tracks"]), role
+                    )
+                for path in (self.project, other):
+                    self.assertTrue(p.cached_analysis(path)["cached"])
+            self.assertEqual(run.call_count, 5)
+
+    def test_model_change_during_analysis_does_not_publish_cache(self):
+        p.dispatch(self.req)
+        enabled = [("runtime", "digest"), ("small", "digest")]
+        with (
+            patch.object(p, "_run_engine", return_value={}) as run,
+            patch("models.registry.signature", side_effect=[[], enabled, [], [], []]),
+        ):
+            self.assertFalse(p.cached_analysis(self.project)["cached"])
+            self.assertFalse(p.cached_analysis(self.project)["cached"])
+            self.assertTrue(p.cached_analysis(self.project)["cached"])
+            self.assertEqual(run.call_count, 2)
+
     def test_dedupe_corruption_rebuild_and_safe_prune(self):
         p.dispatch(self.req)
         with patch.object(p, "_run_engine", wraps=p._run_engine) as run:

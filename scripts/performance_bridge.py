@@ -18,9 +18,11 @@ from core.tracks import (
     monitor_matrix,
     playing_style,
 )
+from models import registry
 from prepare import prepare
 from session_guidance import next_step
 from studio import audio_io
+from tempo_estimate import attach_beats
 from timing_map import song_grid
 from track_index import identity
 
@@ -177,6 +179,7 @@ class Report:
     instrument: str
     rate: int
     bars: tuple[int, int] | None
+    supported: set[int] | None = None
     _cursor: _PageCursor | None = field(
         default=None, init=False, repr=False, compare=False
     )
@@ -199,6 +202,8 @@ class Report:
             [] if self.instrument == "drums" else ["hold_ms", "gap_ms", "attack_db_rel"]
         )
         ref = "vs_backing_ms" if self.instrument == "drums" else "vs_reference_ms"
+        from core.quantize import PROPOSAL_FIELDS, proposal
+
         rows = []
         count = 0
         cursor = self._cursor
@@ -209,6 +214,7 @@ class Report:
             # readline keeps text-mode tell/seek available even for quoted,
             # multiline CSV fields. Retain one position, never the events.
             reader = csv.DictReader(iter(stream.readline, ""))
+            extended = "suggested_samples" in (reader.fieldnames or [])
             if cursor and reader.fieldnames:
                 stream.seek(cursor.position)
                 count = offset
@@ -228,6 +234,12 @@ class Report:
                             float(event[ref]) if event.get(ref) else None,
                             event["flags"],
                             *(float(event[k]) if event[k] else None for k in extra),
+                            *(proposal(event).values() if extended else ()),
+                            *(
+                                (int(event["sample"]) in self.supported,)
+                                if self.supported is not None
+                                else ()
+                            ),
                         ]
                     )
                 count += 1
@@ -245,7 +257,10 @@ class Report:
         )
         return {
             "sample_rate": self.rate,
-            "columns": names + extra,
+            "columns": names
+            + extra
+            + (list(PROPOSAL_FIELDS) if extended else [])
+            + (["model_supported"] if self.supported is not None else []),
             "rows": rows,
             "total": total,
             "next": end if end < total else None,
@@ -262,7 +277,8 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
         config = {**take.settings, "downbeat_sec": 0, "tracks": take.groups()}
         # Reuse only this connection's exact files, roles, style and grid.
         # Whole-song and bounded detectors may have different local thresholds.
-        key = (json.dumps(config), tuple(take.stamps.values()), bars)
+        signature = tuple(registry.signature())
+        key = (json.dumps(config), tuple(take.stamps.values()), bars, signature)
         if prior := recent.get(key):
             try:
                 _verify(reports[prior["id"]].stamps)
@@ -285,6 +301,10 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
         stamps = {**take.stamps, hits: revision(hits), summary: revision(summary)}
         _verify(stamps)
         result = json.loads(summary.read_bytes())
+        if instrument == "drums":
+            attach_beats(
+                result, Path(take.tracks[0]["file"]), take.settings["bpm"], window
+            )
         keys = {str(path): identity(path) for path in take.stamps}
         sources = {
             "reference1" if tag == "backing1" else tag: keys[path]
@@ -314,8 +334,13 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
                 "next_step": next_step(ranked),
             }
         _verify(stamps)
-        reports[job.name] = Report(hits, stamps, instrument, take.rate, bars)
-        recent[key] = {
+        supported = (
+            set(result["model_supported"]) if "model_supported" in result else None
+        )
+        reports[job.name] = Report(hits, stamps, instrument, take.rate, bars, supported)
+        evidence = result.get("model_evidence", {})
+        response = {
+            **({"model_evidence": evidence} if evidence else {}),
             **suggestions,
             "id": job.name,
             "instrument": instrument,
@@ -331,7 +356,11 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
                 if len(result[k]) > 16
             },
         }
-        return recent[key]
+        if signature == tuple(registry.signature()) and all(
+            item["status"] != "dsp_fallback" for item in evidence.values()
+        ):
+            recent[key] = response
+        return response
 
     @server.tool()
     def screen_performance(
@@ -369,7 +398,7 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
         offset: StrictInt = 0,
         limit: StrictInt = 24,
     ) -> dict[str, Any]:
-        """Read bars of a screen_performance ID. Absolute samples, target minus grid/reference in ms. Null is unknown. Use next as offset. Identify sampled bars. Compare like hits and avoid repeating a grid caveat in follow-ups."""
+        """Read bars of a screen_performance ID. Absolute samples, target minus grid/reference in ms. Positive suggested_samples means later for all linked captures. Zero means keep. matched_sample is a separate monotone match. Never auto-approve. Null is unknown. Use next as offset. Identify sampled bars. Compare like hits and avoid repeating a grid caveat in follow-ups."""
         report = reports.get(id)
         if report is None or report.bars is not None:
             raise ValueError("Use a screen_performance ID from this connection")
@@ -433,7 +462,7 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
         last: StrictInt,
         bar: StrictInt,
         beat: float,
-        ms: float,
+        ms: float | None = None,
         sample: StrictInt | None = None,
         roles: list[str] | None = None,
         reference: str | None = None,
@@ -444,7 +473,7 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
         backing: dict[str, str] | None = None,
         locale: str | None = None,
     ) -> dict[str, Any]:
-        """Temporary local comparison, up to 20s. Use screen_performance inputs and a signed ms move. Optional absolute sample, backing label to separate @ID. No project approvals or export."""
+        """Temporary local comparison, up to 20s. Use screen_performance inputs and a signed ms move. Omit ms and supply a whole-song sample for an automatic proposal. Only returns a listening URL if the move passes independent quality checks. Explicit ms keeps manual comparisons. Backing label to separate @ID. No project approvals or export."""
         take = _performance(
             index,
             instrument,
@@ -461,10 +490,31 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
         take.span(first, last)
         if not first <= bar <= last:
             raise ValueError("Choose a bar in the window")
+        automatic = ms is None
+        if automatic:
+            if sample is None:
+                raise ValueError("Choose an absolute sample or a signed ms move")
+            report = reports[screen(take)["id"]]
+            _verify(report.stamps)
+            with report.path.open(encoding="utf-8-sig", newline="") as stream:
+                shift = next(
+                    (
+                        int(event["suggested_samples"])
+                        for event in csv.DictReader(stream)
+                        if int(event["sample"]) == sample and int(event["bar"]) == bar
+                    ),
+                    0,
+                )
+            _verify(report.stamps)
+            if not shift:
+                return {"status": "keep", "reason": "no_safe_proposal"}
+            ms = shift * 1000 / take.rate
         current = languages(locale)
         labels = {"drums": "드럼", "guitar": "기타", "bass": "베이스"}
         job = fresh()
         row = {"first": first, "last": last, "bar": bar, "beat": beat, "ms": ms}
+        if automatic:
+            row["variants"] = [{"ms": ms}]
         if sample is not None:
             row["sample"] = sample
         cfg = {
@@ -487,7 +537,14 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
         path = job / "config.json"
         path.write_text(json.dumps(cfg))
         quality = {}
-        plan = prepare(path, job / "review", quality_out=quality)
+        plan = prepare(path, job / "review", quality_out=quality, automatic=automatic)
+        if automatic and quality["1"]["B"]["status"] != "PASS":
+            _verify(take.stamps)
+            return {
+                "status": "keep",
+                "reason": "quality_check",
+                "quality": quality["1"],
+            }
         studio = job / "review/studio"
         stamps = {
             **take.stamps,
@@ -499,6 +556,11 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
             "id": job.name,
             "instrument": instrument,
             "url": host(studio, verify=lambda: _verify(stamps)),
+            **(
+                {"applied_samples": plan["sections"]["1"]["versions"]["B"][0][1]}
+                if automatic
+                else {}
+            ),
             "labels": plan["sections"]["1"]["labels"],
             "quality": quality["1"],
             **current,

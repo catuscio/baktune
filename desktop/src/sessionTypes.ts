@@ -46,6 +46,7 @@ export const roleNames: Record<string, [string, string]> = {
   snare: ["스네어", "Snare"],
   bottom: ["스네어 하단", "Snare bottom"],
   hat: ["하이햇", "Hi-hat"],
+  ride: ["라이드 심벌", "Ride cymbal"],
   tom: ["탐", "Tom"],
   oh: ["오버헤드", "Overhead"],
   room: ["룸", "Room"],
@@ -158,7 +159,52 @@ export type Candidate = {
   attack_db_rel?: number | null;
 } & Record<string, string | number | null | undefined>;
 
+type ModelEvidence = Partial<
+  Record<"beats" | "guitar", { pack: string; status: string }>
+>;
+
+// Project snapshots carry the outcome only. Raw analysis may also include
+// sample positions, source IDs and other metadata local to the engine.
+export function modelOutcomes(evidence?: ModelEvidence) {
+  const result: ModelEvidence = {};
+  const { beats, guitar } = evidence ?? {};
+  if (
+    beats &&
+    ["small", "full"].includes(beats.pack) &&
+    ["agree", "different", "half_double", "unknown", "dsp_fallback"].includes(
+      beats.status,
+    )
+  )
+    result.beats = { pack: beats.pack, status: beats.status };
+  if (
+    guitar?.pack === "guitar" &&
+    ["evidence", "dsp_fallback"].includes(guitar.status)
+  )
+    result.guitar = { pack: guitar.pack, status: guitar.status };
+  return result.beats || result.guitar ? result : undefined;
+}
+
+export function fallbackMessage(
+  evidence: ModelEvidence | undefined,
+  t: Translate,
+) {
+  const outcomes = modelOutcomes(evidence);
+  const names = [];
+  if (outcomes?.beats?.status === "dsp_fallback")
+    names.push(
+      outcomes.beats.pack === "small" ? "Beat This! Small" : "Beat This! Full",
+    );
+  if (outcomes?.guitar?.status === "dsp_fallback") names.push("Basic Pitch");
+  if (!names.length) return null;
+  const packs = names.join(", ");
+  return t(
+    `${packs} 모델을 사용할 수 없어 기본 분석으로 계속했어요.`,
+    `Built-in analysis continued without ${packs}.`,
+  );
+}
+
 export type Timing = {
+  model_evidence?: ModelEvidence;
   count: number;
   bars: number;
   candidates: Candidate[];

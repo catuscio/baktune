@@ -145,7 +145,7 @@ class Conversation(FastMCP):
             roles: dict[str, str] | None = None,
             style: str | None = None,
         ) -> dict[str, Any]:
-            """Suggest settings after confirming one performance. Omit bpm to use the automatic suggestion or pass the musician's BPM. If requires_bpm, ask once. Use @IDs only, analysis track first. Reference is a distinct @ID or omit for grid. Correct roles by @ID (kick, snare, bottom, hat, tom, oh, room, drum, guitar, lead, rhythm, bass, vocal, backing, other, skip). Optional guitar style picked/strum/arpeggio/legato/slide or bass finger/picked/slap/slide. Open the player for confirmation. No save or edit."""
+            """Suggest settings after confirming one performance. Omit bpm to use the automatic suggestion or pass the musician's BPM. If requires_bpm, ask once. Use @IDs only, analysis track first. Reference is a distinct @ID or omit for grid. Correct roles by @ID (kick, snare, bottom, hat, ride, tom, oh, room, drum, guitar, lead, rhythm, bass, vocal, backing, other, skip). Optional guitar style picked/strum/arpeggio/legato/slide or bass finger/picked/slap/slide. Open the player for confirmation. No save or edit."""
             if self.mode != "folder" or not self.session or not self.selected:
                 raise ValueError("Choose a recording folder first.")
             self.selected._ensure_current()

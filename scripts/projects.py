@@ -33,6 +33,7 @@ from core.tracks import (
     playing_style,
     suggest_role,
 )
+from models import registry
 from platform_io import acquire, lock_file
 from timing_map import song_grid
 from track_index import song_folder, wav_files
@@ -721,6 +722,10 @@ def listening_candidates(events, reference=None):
     return candidates, len(peaks)
 
 
+def _beat_role(groups):
+    return next(role for role in groups if role in MICS)
+
+
 def _run_engine(spec, folder, job):
     cfg = folder / "input.json"
     _write(cfg, spec)
@@ -750,6 +755,11 @@ def _run_engine(spec, folder, job):
                 "분석에 실패했습니다. 트랙 형식과 사용 가능한 디스크 공간을 확인하세요."
             )
     report_data = _read(report / "summary.json")
+    if not pitched and registry.active():
+        from tempo_estimate import attach_beats
+
+        main = spec["tracks"][_beat_role(spec["tracks"])][0]
+        attach_beats(report_data, Path(main), spec["bpm"])
     candidates, bars = ranked_hits(
         report, pitched, report_data, spec.get("referenceRole")
     )
@@ -757,6 +767,8 @@ def _run_engine(spec, folder, job):
         k: report_data[k]
         for k in ("listen_bars", "warnings", "polarity", "sample_rate", "frames")
     }
+    if "model_evidence" in report_data:
+        result["model_evidence"] = report_data["model_evidence"]
     result.update(
         count=report_data["candidates"],
         bars=bars,
@@ -767,6 +779,12 @@ def _run_engine(spec, folder, job):
 
 def ranked_hits(report, pitched, report_data, reference_role):
     """Give the player and the chat the same whole-song listening order."""
+
+    supported = (
+        set(report_data["model_supported"])
+        if "model_supported" in report_data
+        else None
+    )
 
     def hits(csvfile):
         for row in csv.DictReader(csvfile):
@@ -791,6 +809,12 @@ def ranked_hits(report, pitched, report_data, reference_role):
                     for role in REFERENCES
                     if f"vs_{role}_ms" in row
                 )
+            if row.get("suggested_samples") is not None:
+                from core.quantize import proposal
+
+                event.update(proposal(row))
+            if supported is not None:
+                event["model_supported"] = event["sample"] in supported
             yield event
 
     with (report / "hits.csv").open(encoding="utf-8-sig", newline="") as csvfile:
@@ -827,23 +851,33 @@ def cached_analysis(path, job=None):
         )
     root = _cache()
     engine = Path(__file__).with_name("analyze.py")
-    dependencies = (
-        [engine.with_name("performance_analysis.py"), engine.parent / "core/events.py"]
-        if style
-        else []
-    )
+    model_signature = registry.signature()
+    # The digest sorts dictionary keys, but beat analysis follows mic selection
+    # order. Within each role, signatures already preserve the recording order.
+    beat_role = None
+    if inputs["instrument"] == "drums" and any(
+        key in registry.BEATS for key, *_ in model_signature
+    ):
+        beat_role = _beat_role(groups)
     key = _digest(
         [
-            3,
+            5,
+            model_signature,
+            *(_sha(p) for p in sorted((engine.parent / "models").glob("*.py"))),
+            _sha(engine.with_name("model_inference.py")),
+            _sha(engine.with_name("tempo_estimate.py")),
             _sha(engine),
-            *(_sha(p) for p in dependencies),
+            _sha(engine.with_name("adaptive_joins.py")),
+            _sha(engine.with_name("group_edits.py")),
+            *(_sha(p) for p in sorted((engine.parent / "core").glob("*.py"))),
+            _sha(engine.with_name("performance_analysis.py")),
             _sha(engine.with_name("timing_map.py")),
-            _sha(engine.parent / "core/tracks.py"),
             _sha(engine.parent.parent / "assets/player/audio_io.py"),
             installed_version("numpy"),
             installed_version("scipy"),
             inputs,
             signatures,
+            beat_role,
             next(
                 (t["sha256"] for t in state["tracks"] if t["id"] == state["reference"]),
                 None,
@@ -871,7 +905,11 @@ def cached_analysis(path, job=None):
         ):
             raise ValueError("분석 중 원본이 바뀌었어요. 다시 확인해 주세요.")
         cancel_point(job)
-        _write(target, {"key": key, "digest": _digest(result), "result": result})
+        if model_signature == registry.signature() and all(
+            item["status"] != "dsp_fallback"
+            for item in result.get("model_evidence", {}).values()
+        ):
+            _write(target, {"key": key, "digest": _digest(result), "result": result})
     _storage(None, prune=True)
     return {**result, "sources": sources, "cached": False}
 

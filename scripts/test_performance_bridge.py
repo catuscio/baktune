@@ -292,7 +292,10 @@ class Recording(unittest.IsolatedAsyncioTestCase):
                         rows[0][5], 0
                     )  # An early downbeat survives the seek.
                     samples = [r[0] for r in rows]
-                    self.assertTrue(all(p % 88 == 0 for p in samples))
+                    starts = (2.038, 2.30, 2.55, 2.80, 3.05, 3.30, 3.55)
+                    for sample in samples:
+                        at = min(starts, key=lambda t: abs(t * self.rate - sample))
+                        self.assertAlmostEqual(sample / self.rate, at, delta=0.005)
                     self.assertTrue(
                         any(
                             p != round(round(p / self.rate, 4) * self.rate)
@@ -398,6 +401,30 @@ class Recording(unittest.IsolatedAsyncioTestCase):
                 ms=2,
                 blocked=True,
             )
+
+    async def test_automatic_preview_requires_verified_whole_song_sample(self):
+        async with self.connect():
+            opts = self.options("drums")
+            report = await self.call("screen_performance", **opts)
+            page = await self.call("performance_events", id=report["id"], **self.bars)
+            events = [
+                dict(zip(page["columns"], values, strict=True))
+                for values in page["rows"]
+            ]
+            args = {**opts, **self.bars, "bar": 2, "beat": 3}
+            keep = await self.call("preview_performance", sample=1, **args)
+            self.assertEqual(keep, {"status": "keep", "reason": "no_safe_proposal"})
+            event = next(e for e in events if e["beat"] == 3)
+            self.assertTrue(event["suggested_samples"])
+            auto = await self.call(
+                "preview_performance", sample=event["sample"], **args
+            )
+            if "url" in auto:
+                self.assertEqual(auto["quality"]["B"]["status"], "PASS")
+                self.assertEqual(set(auto["labels"]), {"A", "B"})
+            else:
+                self.assertEqual(auto["reason"], "quality_check")
+                self.assertNotEqual(auto["quality"]["B"]["status"], "PASS")
 
     async def test_disposable_preview_uses_shared_renderer_and_excludes_doubles(self):
         before = {p: revision(p) for p in self.folder.iterdir()}

@@ -1,41 +1,95 @@
-"""Bounded placement of complementary fades around a single timing move."""
+"""Bounded placement of correlation-aware fades around a single timing move."""
+
+from functools import lru_cache
 
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
+from core.audio import envelope
 from delivery import render_performance
 from performance_quality import check_joins
 from phase_windows import STRING_BANDS
 
 
-def _choose(x, rate, bounds, edit, old, instrument):
-    """Score the same blend across all channels, in two bands and in mono."""
+def join_risk(target, delay, hits, rate, frames):
+    """Cheap geometry cost for the planner. Positive delay moves a hit later.
+
+    All positions are local samples. Include the target in sorted hits. Within
+    8 ms, microphones can describe the same action. Reserve the same handles as
+    group_edits and require room for both fade arms and the attack guards.
+    A finite score is only a prior, never a substitute for render checks.
+    """
+    if not delay:
+        return 0.0
+    margin = round(rate * 0.065) + round(rate * 0.025) + abs(delay)
+    if target - margin < max(0, delay) or target + margin > frames + min(0, delay):
+        return float("inf")
+    hits = np.asarray(hits)
+    radius = round(rate * 0.008)
+    i = hits.searchsorted(target - radius)
+    j = hits.searchsorted(target + radius, side="right")
+    first = min(target, hits[i]) if i < j else target
+    last = max(target, hits[j - 1]) if i < j else target
+    gap = margin
+    if i:
+        gap = min(gap, first - hits[i - 1])
+    if j < len(hits):
+        gap = min(gap, hits[j] - last)
+    available = gap - abs(delay) - round(rate * 0.026)
+    if available < max(round(rate * 0.005), abs(delay)):
+        return float("inf")
+    return float(min(1, max(0, 1 - available / (rate * 0.050))))
+
+
+@lru_cache(maxsize=12)
+def _bands(rate, instrument):
+    # Limit the upper cymbal band on lower sample rates.
+    bands = [(45, 180), (250, 2500), (5000, 15000)]
+    if instrument in STRING_BANDS:
+        bands.append(STRING_BANDS[instrument])
+    return [
+        butter(2, (lo, min(hi, rate * 0.47)), fs=rate, btype="bandpass", output="sos")
+        for lo, hi in bands
+        if lo < rate * 0.47
+    ]
+
+
+def _candidates(x, rate, bounds, edit, old, instrument):
+    """Shortlist placements shared across all bands, channels and the mono sum."""
     frame, delay, width, _ = edit
     lo, hi = bounds
     minimum = min(hi - lo, round(rate * 0.005))
     if minimum < round(rate * 0.003):
-        return edit
+        return [(0.0, edit)]
     # Keep original (undelayed) handles, even for large displacements. The
     # search never uses unrelated audio between two distant source positions.
     context = round(rate * 0.020)
-    low, high = STRING_BANDS.get(instrument, (45, 180))
-    sos = butter(2, (low, high), fs=rate, btype="bandpass", output="sos")
+    filters = _bands(rate, instrument)
     pad = round(rate * 0.08)
 
-    def arm(offset):
-        start, end = lo - offset, hi - offset
+    def bank_for(start, end):
         a, b = max(0, start - pad), min(len(x), end + pad)
         raw = x[a:b]
-        focused = sosfiltfilt(sos, raw, axis=0)
-        bank = np.column_stack((raw, focused))
         if x.shape[1] > 1:
-            bank = np.column_stack((bank, raw.mean(axis=1), focused.mean(axis=1)))
+            raw = np.column_stack((raw, raw.mean(axis=1)))
+        bank = np.column_stack(
+            [raw, *(sosfiltfilt(sos, raw, axis=0) for sos in filters)]
+        )
         index = np.arange(start - a - context, end - a + context)
         return bank.take(index, axis=0, mode="clip")
 
-    u, v = arm(old), arm(delay)
+    if abs(delay - old) <= pad:
+        # The two arms overlap. Filter once so both receive identical
+        # samples at overlapping source positions, including filter tails.
+        offset = max(delay, old)
+        bank = bank_for(lo - offset, hi - min(delay, old))
+        size = hi - lo + 2 * context
+        u = bank[offset - old : offset - old + size]
+        v = bank[offset - delay : offset - delay + size]
+    else:
+        u, v = bank_for(lo - old, hi - old), bank_for(lo - delay, hi - delay)
     if not np.any(u) and not np.any(v) and lo <= frame <= hi - width:
-        return edit
+        return [(0.0, edit)]
     # Avoid repeating or skipping a dry span when there is room for both
     # arms. Short blends are preferable to cutting a neighbouring attack.
     available = hi - lo
@@ -48,13 +102,14 @@ def _choose(x, rate, bounds, edit, old, instrument):
         # If the original map has no repeated dry span, do not introduce one
         # to reduce cancellation. Recompute the constrained blend instead.
         lengths = {n for n in lengths if n >= delay - old}
-    best = (float("inf"), frame, width)
+    options = []
+    curves = ("linear_sum", "half", "power")
     for size in sorted(lengths):
         starts = np.unique(np.linspace(0, available - size, 19, dtype=int))
         # Estimate cancellation in short and long windows including the
         # adjacent dry samples. Only ranking uses a subsample of the signal.
-        depth = np.zeros(len(starts))
-        total = np.zeros(len(starts))
+        depth = np.zeros((len(curves), len(starts)))
+        total = np.zeros((len(curves), len(starts)))
         for seconds in (0.010, 0.026):
             n = round(rate * seconds)
             points = np.linspace(0, n - 1, min(n, 241), dtype=int) + (size - n) // 2
@@ -62,21 +117,57 @@ def _choose(x, rate, bounds, edit, old, instrument):
             weight = (0.5 - 0.5 * np.cos(np.pi * f))[None, :, None]
             indices = starts[:, None] + points + context
             a, b = u[indices], v[indices]
-            loss = (weight * (1 - weight) * (a - b) ** 2).mean(axis=1)
-            power = ((1 - weight) * a**2 + weight * b**2).mean(axis=1)
-            cancellation = loss / (power + 10**-6.5)
-            depth = np.maximum(depth, np.max(cancellation, axis=1))
-            total += cancellation.mean(axis=1) + 2 * np.sqrt(loss.mean(axis=1))
+            # Squared blend contains 2 f (1-f) a b, the local cross-
+            # correlation term. Compare against interpolated dry power.
+            # Coherent arms favour unity sum; independent arms equal power.
+            # Penalize both boosts and nulls, even on a single microphone.
+            blend = ((1 - weight) * a + weight * b) ** 2
+            power = (
+                np.einsum("j,ijk,ijk->ik", 1 - weight.ravel(), a, a)
+                + np.einsum("j,ijk,ijk->ik", weight.ravel(), b, b)
+            ) / len(f)
+            norm2 = (1 - f) ** 2 + f**2
+            gains = np.stack((np.ones_like(f), 1 / np.sqrt(norm2), 1 / norm2))
+            measured = (gains @ blend).transpose(1, 0, 2) / len(f)
+            error = np.abs(measured - power) / (power + 10**-6.5)
+            depth = np.maximum(depth, error.max(axis=2))
+            total += error.mean(axis=2)
         time = np.abs((starts + lo + size / 2) - (frame + width / 2)) / rate
         scores = depth + 0.1 * total + 0.2 * time + 0.015 * minimum / size
         if size < overlap and abs(delay - old) <= min(available, round(rate * 0.05)):
             # An increase exposes a duplicate dry span. Prefer covering it in
             # the blend unless that would cause substantial cancellation.
             scores += 0.55 if delay > old else 0.08
-        index = int(np.argmin(scores))
-        best = min(best, (float(scores[index]), int(starts[index] + lo), size))
-    _, position, length = best
-    return [position, delay, length, "linear_sum"]
+        for curve, row in zip(curves, scores, strict=True):
+            index = int(np.argmin(row))
+            pos = int(starts[index] + lo)
+            if curve != "linear_sum":
+                # Ranking is subsampled. Check every sample before allowing
+                # an amplified curve, including peaks between ranking points.
+                a, b = envelope(size, curve)
+                y = (
+                    a * x[pos - old : pos - old + size]
+                    + b * x[pos - delay : pos - delay + size]
+                ).astype(x.dtype)
+                if y.min() < -1 or y.max() >= 1:
+                    continue
+            options.append((float(row[index]), [pos, delay, size, curve]))
+    return options
+
+
+def _joint(left, right, rate):
+    """Avoid a short dry island between two individually plausible blends."""
+
+    def cost(pair):
+        (a, enter), (b, leave) = pair
+        dry = leave[0] - enter[0] - enter[2]
+        # Preserve early sustain. In dense passages, two long fades can
+        # otherwise cover nearly the entire note between protected attacks.
+        short = max(0, 1 - dry / (0.060 * rate))
+        return a + b + 0.25 * short**2
+
+    (_, enter), (_, leave) = min(((a, b) for a in left for b in right), key=cost)
+    return [enter, leave]
 
 
 def _placement(x, edits, rate, hits, instrument, target):
@@ -116,10 +207,11 @@ def _placement(x, edits, rate, hits, instrument, target):
     if after - begin < 0.005 * rate and len(later):
         begin = last + round(0.012 * rate) + late
         after = min(right[0] + right[2], int(later.min()) - round(0.003 * rate) + early)
-    return [
-        _choose(x, rate, (before, end), left, 0, instrument),
-        _choose(x, rate, (begin, after), right, delay, instrument),
-    ]
+    return _joint(
+        _candidates(x, rate, (before, end), left, 0, instrument),
+        _candidates(x, rate, (begin, after), right, delay, instrument),
+        rate,
+    )
 
 
 def _prefer(trial, current):

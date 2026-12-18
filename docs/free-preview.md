@@ -1,14 +1,14 @@
 # Install BakTune on Mac
 
-[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 11
+[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 12
 
-[Download](#install) · [First launch](#security) · [Connect your assistant](#clients) · [Open your recordings](#ai) · [Update](#manage)
+[Download](#install) · [First launch](#security) · [Connect your assistant](#clients) · [Open your recordings](#ai) · [Optional analysis packs](#packs) · [Update](#manage)
 
 <a id="install"></a>
 
 ## 1. Open BakTune
 
-1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.11/BakTune-preview-arm64.zip) on the Mac with your recordings. The built-in audio engine can be set up offline. Cloud assistants and update downloads require internet access.
+1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/BakTune-preview-arm64.zip) on the Mac with your recordings. The built-in audio engine can be set up offline. Cloud assistants and update downloads require internet access.
 2. In **Finder → Downloads**, double-click **BakTune-preview-arm64.zip**. If you already see the **BakTune** folder, go to the next step.
 3. Drag the entire **BakTune** folder to **Applications** in the sidebar.
 4. In **Applications → BakTune**, double-click the **BakTune** app.
@@ -18,7 +18,7 @@ This preview has no Apple notarization. Continue only if you trust the publisher
 <details>
 <summary>Optional · Check the ZIP against the published checksum</summary>
 
-Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.11/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
+Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -127,19 +127,38 @@ Export every track from the same start at the same sample rate. Keep leading sil
 
 For another take, choose **‹ Sessions → New performance**.
 
+<a id="packs"></a>
+
+## Optional analysis packs
+
+Analysis, editing and export work without packs. Packs require Apple silicon and macOS 14 or later. In BakTune **Settings → Optional analysis packs**, install ONNX Runtime first. Then install a model and choose **Enable**. Only one beat model can run at a time. You can also enable the guitar model.
+
+BakTune contacts GitHub for a pack only when you choose **Download**. The runtime and both beat models come from the BakTune Preview 12 release. Basic Pitch comes from Spotify’s official repository. To install offline, choose **Import** for each local file. Keep `runtime.zip` intact. BakTune checks each file’s size and SHA-256.
+
+| Pack | File | MB |
+| --- | --- | ---: |
+| ONNX Runtime | [runtime.zip](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/runtime.zip) | 12.11 |
+| Beat This! Small | [small0.onnx](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/small0.onnx) | 9.99 |
+| Beat This! Full | [final0.onnx](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/final0.onnx) | 82.59 |
+| Basic Pitch | [nmp.onnx](https://raw.githubusercontent.com/spotify/basic-pitch/v0.4.0/basic_pitch/saved_models/icassp_2022/nmp.onnx) | 0.23 |
+
+[Credits and licenses](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/Analysis-Packs-NOTICES.txt) · [Checksums for the three release packs](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/Analysis-Packs-SHA256SUMS.txt)
+
+Analysis runs on your Mac. If a model fails, BakTune reports it and uses built-in analysis. Check the pulse by ear if the tempo sounds doubled or halved. **Disable** keeps a model on disk. **Remove → Confirm removal** deletes the installed copy. Removing the runtime disables all models. Your approvals and manual timing choices stay intact.
+
 ## Reopen a session
 
 After connecting an AI app, choose **Resume latest** on the BakTune start screen. For another song, choose **Open project** to see recent sessions or **Open recording or project** to select a saved `.baktune` folder.
 
 With **Import archived drums**, select the original WAV folder, check the tempo and downbeat, then select the archived `group.json`. **Save as new project** creates comparisons without carrying over approvals. For guitar and bass, choose **Recover guitar or bass reviews**.
 
-If a session record is damaged, BakTune checks the last saved record and source list. When a verified copy is available, check its revision and choose **Restore session**. BakTune keeps the damaged record separately. Older projects get a recovery copy the next time Preview 11 saves a project revision.
+If a session record is damaged, BakTune checks the last saved record and source list. When a verified copy is available, check its revision and choose **Restore session**. BakTune keeps the damaged record separately. Older projects get a recovery copy when you next save a project revision.
 
 <a id="manage"></a>
 
 ## Update or disconnect
 
-On Preview 9 or earlier, install Preview 11 manually from the link above. From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates…**. When a newer signed preview is available, choose **Download and install**. BakTune verifies the archive, replaces the app, refreshes existing connections and reopens. Run the app from a writable Applications folder.
+On Preview 9 or earlier, install Preview 12 manually from the link above. From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates…**. When a newer signed preview is available, choose **Download and install**. BakTune verifies the archive, replaces the app, refreshes existing connections and reopens. Run the app from a writable Applications folder.
 
 If you move BakTune, quit the old copy and open the app once in its new location to refresh existing connections. Reopening the same app brings the current window forward.
 
@@ -147,7 +166,7 @@ Choose **Send feedback** in orb settings or ask your AI for a draft. Email is op
 
 - **Update manually** after saving and quitting the player and AI apps. Set the old app aside and [install the new one](#install). **Settings → Update to this version** preserves existing connections. To pick a song from chat, click the [connection button](#clients) once for each app you use. Once the new version works, trash only the old app.
 - **Release a song** by asking “Disconnect this recording folder in BakTune.” **Stop sharing** revokes only the shared project snapshot.
-- **Uninstall** using **Settings → Review removal** in the new app. Complete the removal and move the app to the Trash. Recordings, projects and settings backups remain. Backups may contain credentials.
+- **Uninstall** using **Settings → Review removal** in the new app. Complete the removal and move the app to the Trash. Recordings, projects and settings backups remain. Backups may contain credentials. Uninstalling turns off the models and keeps their files. Remove packs in Settings first to free the space.
 
 <a id="help"></a>
 

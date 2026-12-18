@@ -25,10 +25,13 @@
 
 `workflow` 프롬프트에서 `instrument`를 `drums`, `guitar`, `bass` 중 하나로 지정하면 공통 규칙과 해당 악기의 청취 기준만 받는다. 생략하거나 `band`를 지정하면 세 악기의 기준을 모두 받는다.
 
-폴더를 선택하는 대화형 연결은 도구 16개를 표시한다. 새 연결은 폴더를 고를 때까지 녹음을 읽을 수 없다. AI 앱이 여러 대화에서 같은 연결을 쓸 수 있다. 구버전 고정 폴더 방식에는 도구 11개, 고정 예제에는 2개가 있다. [연결 방식별 안내](free-preview.ko.md#clients) · [영문 도구 명세](local-mcp.md)
+Mac 플레이어와 연결된 대화형 모드(`--chat`)는 도구 17개를 표시한다. 곡을 바꿔도 목록은 그대로다. 곡 선택 전에는 연결 확인과 곡 선택, 지원 버전의 피드백 초안만 사용할 수 있다. 예제를 고르면 `open_player`와 `demo_decisions`를 추가로 쓸 수 있다. 폴더를 선택하면 녹음 도구를 사용할 수 있고 예제 선택 조회는 차단된다. 프로젝트 도구를 쓰려면 별도로 공유해야 한다.
+
+AI 앱이 여러 대화에서 같은 연결을 쓸 수 있다. 플레이어와 연결된 구버전 고정 폴더 방식에는 도구 11개, 고정 예제에는 2개가 있다. 플레이어가 연결되지 않으면 `open_player`가 빠진다. [연결 방식별 안내](free-preview.ko.md#clients) · [영문 도구 명세](local-mcp.md)
 
 | 목적 | 도구 |
 | --- | --- |
+| 피드백 | 명시적으로 요청한 경우에만 `prepare_feedback`으로 초안을 연다. 연락처, 경로, 파일명과 대화 내역은 제외한다. Mac에서 연주자만 전송할 수 있다. |
 | 연결과 곡 선택 | `connection_status`로 확인한다. `choose_recordings()`로 Mac에서 폴더를 선택한다. 취소하면 이전 연결을 유지한다. 요청 시 `source="disconnect"`로 해제한다. |
 | 예제 | `choose_recordings(source="example")`로 전환하고 `open_player`로 연다. `demo_decisions`로 예제 선택을 읽는다. |
 | 트랙 구성 | `suggest_setup`에 악기, 한 연주의 파일 ID 목록, BPM을 보낸다. [자동 추정값](#song-progress)을 쓸 수 있으면 BPM을 생략할 수 있다. 기준 트랙 ID, 역할 수정과 주법은 선택이다. 플레이어에서 확인해야 저장된다. |
@@ -44,6 +47,16 @@
 #### 템포 확인
 
 연주자가 알려 준 BPM을 우선한다. BPM을 모르면 `choose_recordings`가 돌려준 `tempo`를 확인한다. `suggested`이면 `suggest_setup`에서 BPM을 생략해 추정값을 불러올 수 있다. `ambiguous`이면 후보 중 하나를 고르고, `unknown`이거나 `tempo`가 없으면 연주자에게 BPM을 묻는다. 템포만으로 첫 마디의 시작점을 정할 수는 없다.
+
+측정값은 열 이름으로 확인한다. `suggested_samples`는 연동된 트랙을 함께 옮길 샘플 수이며 0이면 그대로 둔다. `sample`은 이동 대상이고 `matched_sample`은 기준 트랙의 대응 위치다. `editable=0`인 타격은 자동 이동에서 제외한다.
+
+[선택 분석 팩](free-preview.ko.md#packs)은 연주자만 설치하거나 켤 수 있다. `downbeat_advice`와 `model_supported`는 참고 정보다. 연주자의 템포 지도를 유지한다. `model_evidence`에 `dsp_fallback`이 있으면 기본 분석으로 전환했다고 한 번 안내한다. `half_double`이나 `different`이면 박자 해석에 차이가 있음을 알린다.
+
+#### 임시 비교
+
+`preview_performance`에는 구간 설정과 `bar`, `beat`를 보낸다. 자동 비교를 요청받으면 같은 설정으로 곡 전체를 분석한 결과에서 대상 타격의 절대 위치인 `sample`을 보내고 `ms`는 생략한다. 음향 검사를 통과하지 못하면 엔진이 제안한 이동량의 60%, 35%로 다시 시도할 수 있다. 성공하면 `applied_samples`로 실제 이동량을 확인한다. `status=keep`이면 수동 이동으로 우회하지 않는다.
+
+수동 비교를 요청받으면 부호가 있는 `ms`를 보내고 필요할 때 `sample`을 추가한다. 경고를 확인하고 연주자가 선택하도록 한다.
 
 #### 연주와 구간 측정
 

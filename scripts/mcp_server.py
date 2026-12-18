@@ -184,7 +184,7 @@ def bridge(root: Path, output: Path, *, development=False, session=None, runtime
         tempo_changes: list[str] | None = None,
         downbeat_frame: int = 0,
     ) -> dict[str, Any]:
-        """Screen confirmed role lists, including repeated mics. Kit: kick, snare, bottom, tom, oh, hat, room, drum (unspecified). References: bass, rhythm, lead, guitar, vocal, backing. Tags follow list order. No edits."""
+        """Screen confirmed role lists, including repeated mics. Kit: kick, snare, bottom, tom, oh, hat, ride, room, drum (unspecified). References: bass, rhythm, lead, guitar, vocal, backing. Tags follow list order. No edits."""
         names = [name for group in tracks.values() for name in group]
         index.check(names)
         stamps = inputs(names)

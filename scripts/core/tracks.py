@@ -4,7 +4,7 @@ import re
 import unicodedata
 from itertools import pairwise
 
-MICS = {"kick", "snare", "bottom", "hat", "tom", "oh", "room", "drum"}
+MICS = {"kick", "snare", "bottom", "hat", "ride", "tom", "oh", "room", "drum"}
 REFERENCES = ("rhythm", "lead", "bass", "guitar", "backing", "vocal")
 BACKING = set(REFERENCES)
 ROLES = MICS | BACKING | {"other", "skip"}
@@ -45,11 +45,12 @@ def accompaniment(name):
 
 # These are suggestions for the import form, never a source of edit membership.
 _HINTS = {
-    "bottom": r"bottom|btm|snb|snarebottom|snarebtm|스네어하단|스네어바텀|바텀",
+    "bottom": r"bottom|btm|snrb|snb|sn(?:are|r)(?:bottom|btm)|스네어하단|스네어바텀|바텀",
     "kick": r"(?:kick|bd)(?:in|out|sub)?|킥|킥인|킥아웃|bassdrum",
     "drum": r"drums?|drumkit|드럼|드럼킷",
-    "snare": r"snare|snaretop|sntop|sd|sn|snt|스네어|스네어탑",
+    "snare": r"snare|snaretop|snr|snrt|snrtop|sntop|sd|sn|snt|스네어|스네어탑",
     "hat": r"hh|hihats?|hats?|하이햇|하이헷",
+    "ride": r"ride|ridecymbal|라이드|라이드심벌",
     "tom": r"tom|toms|floor|탐|플로어",
     "oh": r"(?:oh|overheads?)(?:l|r|left|right)?|오버헤드",
     "room": r"rooms?(?:l|r|left|right)?|ambience|룸|앰비언스",
@@ -68,6 +69,8 @@ def suggest_role(name):
         for role, pattern in _HINTS.items()
         if any(re.fullmatch(pattern, t) for t in tokens)
     }
+    if any(a in {"snr", "snare", "sn", "sd"} and b == "b" for a, b in pairwise(tokens)):
+        matches.add("bottom")
     if "bottom" in matches:
         matches.discard("snare")
     if "vocal" in matches:
@@ -136,7 +139,9 @@ def drum_groups(groups, channels):
     out = checked_groups(groups, channels)
     if "close" not in out:
         close = {
-            c for key in ("kick", "snare", "bottom", "hat") for c in out.get(key, [])
+            c
+            for key in ("kick", "snare", "bottom", "hat", "ride")
+            for c in out.get(key, [])
         }
         if close:
             out["close"] = sorted(close)

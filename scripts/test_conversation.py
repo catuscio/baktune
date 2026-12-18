@@ -10,6 +10,7 @@ from unittest.mock import patch
 import numpy as np
 from mcp.server.fastmcp.exceptions import ToolError
 
+import agent_player
 import agent_session
 import desktop_worker
 import projects
@@ -58,6 +59,41 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         result = await self.server.call_tool(name, args)
         assert isinstance(result, tuple)
         return result[1]
+
+    async def test_paired_catalog_and_example_scope(self):
+        runtime = agent_session.RUNTIME
+        # Simulate registration only. No native player or feedback UI is launched.
+        with patch.object(
+            agent_player, "__file__", str(runtime / "scripts/agent_player.py")
+        ):
+            self.assertNotIn(
+                "open_player", {t.name for t in await self.catalog.list_tools()}
+            )
+            (runtime / ".player.json").write_text("{}")
+            catalog = bridge(self.song, self.home / "paired", session=self.home)
+            self.assertEqual(len(await catalog.list_tools()), 11)
+            agent_session.register_example(catalog, self.home)
+            server = Conversation(self.home, catalog)
+            self.addCleanup(server.close_session)
+            names = [t.name for t in await server.list_tools()]
+            self.assertEqual(len(names), 17)
+            self.assertEqual(len(set(names)), len(names))
+            self.assertIn("prepare_feedback", names)
+            self.assertNotIn("send_feedback", names)
+            with self.assertRaises(ValueError):
+                await server.call_tool("demo_decisions", {})
+            await server.call_tool("choose_recordings", {"source": "example"})
+            self.assertEqual(names, [t.name for t in await server.list_tools()])
+            assert server.selected is not None
+            self.assertEqual(
+                {t.name for t in await server.selected.list_tools()},
+                {"open_player", "demo_decisions"},
+            )
+            with patch.object(agent_session, "open_feedback") as draft:
+                await server.call_tool("prepare_feedback", {"message": "Small buttons"})
+                draft.assert_awaited_once_with(self.home, "Small buttons")
+            self.assertEqual(server.mode, "example")
+            self.dialog.assert_not_called()
 
     async def test_feedback_draft_without_song(self):
         tools = {t.name for t in await self.server.list_tools()}
@@ -453,6 +489,56 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
                     "project": self.root / "fresh.baktune",
                 }
             )
+
+    async def test_model_status_snapshot_rejects_private_data_and_reads_legacy(self):
+        await self.pick()
+        home = self.server.session
+        assert home is not None
+        p = projects.dispatch(
+            {
+                "action": "create",
+                "folder": self.song,
+                "bpm": 120,
+                "project": str(self.root / "test.baktune"),
+                "microphones": [projects.scan(self.song)["tracks"][2]["id"]],
+            }
+        )
+        summary = {"token": "safe", "id": p["id"], "revision": p["revision"]}
+        request = {"action": "share", "project": p["project"], "summary": summary}
+        exchange(request, home)
+        self.assertNotIn("model_evidence", await self.call("current_project"))
+        beats = {"pack": "small", "status": "half_double"}
+        valid = {"beats": beats, "guitar": {"pack": "guitar", "status": "dsp_fallback"}}
+        summary["model_evidence"] = valid
+        exchange(request, home)
+        self.assertEqual((await self.call("current_project"))["model_evidence"], valid)
+        path = str(self.song)
+        for bad in (
+            None,
+            [],
+            {},
+            {"extra": path},
+            {**valid, "source": path},
+            {"beats": {**beats, "beats": [25]}},
+            {"beats": {**beats, "path": path}},
+            {"beats": {**beats, "pack": path}},
+            {"beats": {**beats, "status": path}},
+            {"beats": {"pack": "small", "status": ["agree"]}},
+            {"beats": valid["guitar"]},
+            {"guitar": beats},
+        ):
+            summary["model_evidence"] = bad
+            with self.assertRaisesRegex(ValueError, "pack status"):
+                exchange(request, home)
+        self.assertEqual((await self.call("current_project"))["model_evidence"], valid)
+        file = home / "DesktopLink/shared.json"
+        snapshot = json.loads(file.read_bytes())
+        snapshot["data"]["model_evidence"]["beats"]["path"] = path
+        file.write_text(json.dumps(snapshot))
+        result = await self.call("current_project")
+        self.assertEqual(result["token"], "safe")
+        self.assertNotIn("model_evidence", result)
+        self.assertNotIn(path, json.dumps(result))
 
     async def test_inspect_uses_the_shared_group_and_stale_proposals_fail(self):
         _, guitar, kick, second, _ = await self.pick()

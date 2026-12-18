@@ -22,6 +22,7 @@ from core.events import (
     envelope_landmarks,
     landmarks,
     rms_blocks,
+    string_event,
 )
 from core.join_review import attacks
 from core.tracks import STYLES, playing_style
@@ -72,15 +73,19 @@ def markers(x, rate, bpm, instrument, style=None, *, grid=None, start=0, divisio
         block = x[base - start : right + pad - start]
         found.extend(
             base + sample - start
-            for sample in detect_interval(block, rate, interval, style)
+            for sample in detect_interval(
+                block, rate, interval, style, instrument=instrument
+            )
             if left <= base + sample < right
         )
     return found
 
 
-def _measure(path, bpm, grid, instrument, style=None, *, start=0, stop=None):
+def _measure(
+    path, bpm, grid, instrument, style=None, *, start=0, stop=None, as_reference=False
+):
     """Keep markers and 5 ms levels, never full-song PCM or spectra."""
-    main = instrument != "reference"
+    main = instrument != "reference" and not as_reference
     positions = []
     levels = []
     with audio_io.reader(path) as stream:
@@ -180,7 +185,7 @@ def window_evidence(
         events = attacks(x, rate, tempo).tolist()
         refs = attacks(reference, rate, tempo).tolist() if reference is not None else []
     elif legacy_first is not None:
-        events = detect(x, rate, bpm, division, style)
+        events = detect(x, rate, bpm, division, style, instrument=instrument)
         refs = (
             detect(reference, rate, bpm, division, "reference")
             if reference is not None
@@ -263,7 +268,67 @@ def window_evidence(
     return evidence, rows
 
 
-def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames, *, start=0):
+_FIELDS = [
+    "seconds",
+    "bar",
+    "beat",
+    "sub",
+    "source",
+    "vs_grid_ms",
+    "flags",
+    "reference",
+    "vs_reference_ms",
+    "sample",
+    "hold_ms",
+    "gap_ms",
+    "attack_db_rel",
+    "confidence",
+    "uncertainty_ms",
+    "articulation",
+    "editable",
+    "evidence",
+]
+
+
+def _rows(
+    stream,
+    data,
+    refs,
+    tag,
+    rate,
+    frames,
+    bpm,
+    grid,
+    ref_frames,
+    *,
+    start=0,
+    style=None,
+    require_match=False,
+):
+    from core.quantize import write_annotated
+
+    # Release per-note envelope details before allocating the alignment plan.
+    rows, bars = _measurements(
+        data, refs, tag, rate, frames, bpm, grid, ref_frames, start=start, style=style
+    )
+    write_annotated(
+        csv.writer(stream),
+        _FIELDS,
+        rows,
+        refs,
+        rate,
+        frames,
+        start=start,
+        require_match=require_match,
+        bpm=bpm,
+        grid=grid,
+    )
+    return len(rows), bars
+
+
+def _measurements(
+    data, refs, tag, rate, frames, bpm, grid, ref_frames, *, start, style
+):
     positions, envelope, levels = data
     # Keep an early attack nearest to beat one, but omit earlier pickup material.
     first = max(0, grid.offset - int(grid.measure(1)[1] / 8)) if grid else 0
@@ -284,24 +349,7 @@ def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames, *, start
     )
     maximum = max(levels, default=0)
     flagged = Counter()
-    writer = csv.writer(stream)
-    writer.writerow(
-        [
-            "seconds",
-            "bar",
-            "beat",
-            "sub",
-            "source",
-            "vs_grid_ms",
-            "flags",
-            "reference",
-            "vs_reference_ms",
-            "sample",
-            "hold_ms",
-            "gap_ms",
-            "attack_db_rel",
-        ]
-    )
+    rows = []
     for note, level, (key, seconds, step) in zip(notes, levels, slots, strict=True):
         t = note["sample"] + start
         if t < first:
@@ -315,29 +363,43 @@ def _rows(stream, data, refs, tag, rate, frames, bpm, grid, ref_frames, *, start
             flags.append("multiple_notes")
         if flags:
             flagged[bar] += 1
-        release = note["release"]
-        writer.writerow(
-            [
-                round(t / rate, 4),
-                bar,
-                1 + slot // 4,
-                ("1", "e", "&", "a")[slot % 4],
-                tag,
-                off,
-                ",".join(flags),
-                "reference1" if note["ref"] is not None else None,
-                note["delta"],
-                t,
-                round(1000 * (release - note["sample"]) / rate, 1)
-                if release is not None and release >= note["sample"]
-                else None,
-                note["gap_ms"],
-                round(float(20 * np.log10(level / maximum)), 1)
-                if level > 1e-8
-                else None,
-            ]
+        attack_ms = (
+            max(0, note["peak"] - note["sample"]) * 1000 / rate
+            if note["peak"] is not None
+            else None
         )
-    return sum(counts.values()), flagged.most_common()
+        event = string_event(
+            t, tag, style, level / maximum if maximum else 0.0, flags, attack_ms
+        )
+        release = note["release"]
+        values = [
+            round(t / rate, 4),
+            bar,
+            1 + slot // 4,
+            ("1", "e", "&", "a")[slot % 4],
+            tag,
+            off,
+            ",".join(flags),
+            "reference1" if note["ref"] is not None else None,
+            note["delta"],
+            t,
+            round(1000 * (release - note["sample"]) / rate, 1)
+            if release is not None and release >= note["sample"]
+            else None,
+            note["gap_ms"],
+            round(float(20 * np.log10(level / maximum)), 1) if level > 1e-8 else None,
+            event.confidence,
+            event.uncertainty_ms,
+            event.articulation,
+            int(event.editable),
+            event.sources[0],
+        ]
+        # Reuse each private landmark dictionary instead of keeping both
+        # the intermediate and the finished row alive for the whole song.
+        note.clear()
+        note.update(zip(_FIELDS, values, strict=True))
+        rows.append(note)
+    return rows, flagged.most_common()
 
 
 def _phase(captures, instrument, positions, rate):
@@ -419,8 +481,9 @@ def analyze(config: Path, out: Path, *, window=None):
             paths["reference1"],
             bpm,
             grid,
-            "reference",
+            instrument,
             style,
+            as_reference=True,
             start=start,
             stop=min(ref_frames, stop),
         )[0]
@@ -428,12 +491,23 @@ def analyze(config: Path, out: Path, *, window=None):
             warnings.append("reference1 no clear attacks")
     with (out / "hits.csv").open("x", encoding="utf-8-sig", newline="") as stream:
         count, bars = _rows(
-            stream, data, refs, tag, rate, stop, bpm, grid, ref_frames, start=start
+            stream,
+            data,
+            refs,
+            tag,
+            rate,
+            stop,
+            bpm,
+            grid,
+            ref_frames,
+            start=start,
+            style=style,
+            require_match="reference1" in paths,
         )
     if not count:
         warnings.append(tag + " no clear attacks")
     captures = [p for name, p in paths.items() if name != "reference1"]
-    summary = {
+    summary: dict = {
         "config": c,
         "sources": {key: str(path) for key, path in paths.items()},
         "frames": frames,
@@ -451,6 +525,18 @@ def analyze(config: Path, out: Path, *, window=None):
         "polarity": _phase(captures, instrument, data[0], rate),
         "warnings": warnings,
     }
+    from models import runtime
+    from tempo_estimate import attach_beats
+
+    attach_beats(summary, main, bpm, window)
+    if instrument == "guitar":
+        advice, supported = runtime.guitar(main, rate, start, stop, data[0])
+        if advice:
+            summary.setdefault("model_evidence", {})["guitar"] = advice
+            if advice["status"] == "dsp_fallback":
+                warnings.append("Guitar model unavailable. Using DSP.")
+            else:
+                summary["model_supported"] = sorted(supported)
     if any(revision(path) != stamp for path, stamp in stamps.items()):
         raise ValueError("Source changed while screening. Refresh tracks.")
     (out / "summary.json").write_text(

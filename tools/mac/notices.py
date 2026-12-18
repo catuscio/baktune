@@ -156,6 +156,8 @@ def collect(resources):
         lines.extend(str(p.relative_to(site)) for p in paths if p.is_file())
     for text, labels in sorted(texts.items(), key=lambda item: min(item[1])):
         lines.extend(["", "=" * 64, *sorted(labels), "", text])
+    packs = DESKTOP.parent / "docs" / "Analysis-Packs-NOTICES.txt"
+    lines.extend(["", "=" * 64, packs.read_text(encoding="utf-8").rstrip()])
     result = "\n".join(lines) + "\n"
     if any(
         s in result

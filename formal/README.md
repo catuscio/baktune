@@ -219,3 +219,24 @@ files in temporary directories.
 Run the same check-tla target for these models and their negative controls.
 The bounded models describe protocol rules. Native package tests exercise
 the actual filesystem, process termination and socket behavior.
+
+## Timing proposals
+
+[TimingPlan.tla](TimingPlan.tla) abstracts four attacks, two linked channels,
+one ornamental pair, an unsafe handle and two optional reference events.
+It also places a protected local attack at sample 8 and varies the extent
+of the shifted source interval. The 1,389 reachable states preserve shared
+shifts, strict order, the pair's internal spacing, safe handles and one-to-one
+ordered references. A move cannot displace a tied or exact reference pair
+or include the local protected attack. A referenced move must reduce the
+distance to the reference plus its modeled pocket offset. Each of eight
+disabled guards has a counterexample. This finite abstraction checks constraints.
+It does not establish detector accuracy or equivalence to the
+Python implementation. See the exhaustive small-input checks in
+`scripts/test_timing_plan.py` and the independent waveform verifier.
+
+AnalysisPacks checks consent at dispatch, exclusive tempo selection and the
+presence of verified model and runtime bytes, including invalidation after
+activation. Uninstall retains files and revokes model consent until an explicit
+enable action. The model abstracts hashes as set membership and represents a
+single atomic dispatch. It does not verify file I/O or cancel running jobs.

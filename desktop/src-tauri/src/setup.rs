@@ -255,8 +255,8 @@ fn confirmed(action: &str, song: Option<&Song>, en: bool) -> bool {
                 "Disconnect all clients and uninstall BakTune?",
             ),
             t(
-                "녹음, 비교본, 설정 백업과 수정한 스킬은 남아요.",
-                "Recordings, comparisons, settings backups and modified skills are kept.",
+                "녹음, 비교본, 설정 백업과 수정한 스킬은 남아요. 분석 팩 파일은 보관하고 재설치 후 직접 켜야 해요.",
+                "Recordings, comparisons, settings backups and modified skills are kept. Analysis pack files remain on this Mac. Enable them again after reinstalling.",
             )
             .into(),
         ),
@@ -412,6 +412,68 @@ pub(crate) async fn open_home(window: Webview, en: bool, dark: bool) -> Result<(
     Ok(())
 }
 
+fn pack_action(args: &[String]) -> Result<(&str, &str), &'static str> {
+    let [op, key] = args else {
+        return Err("Expected operation and analysis pack");
+    };
+    let pair = (op.as_str(), key.as_str());
+    match pair {
+        ("list", "")
+        | ("import" | "remove" | "download", "runtime" | "small" | "full" | "guitar")
+        | ("enable" | "disable", "small" | "full" | "guitar") => Ok(pair),
+        _ => Err("Invalid pack operation"),
+    }
+}
+
+fn analysis_packs(home: &Path, clients: &[String], en: bool) -> Result<Value, &'static str> {
+    let (op, key) = pack_action(clients)?;
+    let (python, worker) = crate::worker::paths().map_err(|_| "Missing runtime")?;
+    let mut command = Command::new(python);
+    command
+        .env("HOME", home)
+        .arg("-EsB")
+        .arg(worker.with_file_name("model_packs.py"))
+        .args([op, key]);
+    if op == "import" {
+        let ext = if key == "runtime" { "zip" } else { "onnx" };
+        let Some(path) = FileDialog::new()
+            .set_title(if en {
+                "Choose a BakTune analysis pack"
+            } else {
+                "박튠 분석 팩 선택"
+            })
+            .add_filter("BakTune", &[ext])
+            .pick_file()
+        else {
+            return Ok(json!({"cancelled":true}));
+        };
+        command.arg(path);
+    }
+    let output = command
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|_| "Pack manager unavailable")?;
+    if !output.status.success() {
+        return Err("Analysis pack operation failed");
+    }
+    serde_json::from_slice(&output.stdout).map_err(|_| "Invalid analysis pack response")
+}
+
+#[test]
+fn only_known_pack_actions_are_allowed() {
+    let valid = |op: &str, key: &str| pack_action(&[op.into(), key.into()]).is_ok();
+    assert!(valid("list", "") && valid("enable", "small") && valid("import", "runtime"));
+    assert!(
+        !valid("list", "guitar") && !valid("enable", "runtime") && !valid("import", "/tmp/model")
+    );
+    for key in ["runtime", "small", "full", "guitar"] {
+        assert!(valid("download", key));
+    }
+    assert!(!valid("download", "https://example.org/pack") && !valid("--help", ""));
+    assert!(pack_action(&["import".into(), "full".into(), "/tmp/file".into()]).is_err());
+}
+
 #[tauri::command]
 pub(crate) async fn setup_request(
     window: Webview,
@@ -442,6 +504,21 @@ pub(crate) async fn setup_request(
         }
     }
     match action.as_str() {
+        "analysis_packs" if prompt.is_empty() => {
+            pack_action(&clients)?;
+            {
+                let mut s = session()?;
+                if !s.can_change_installation(window.window().label()) {
+                    return Err("Close the player before managing analysis packs");
+                }
+                s.job = Some(Arc::new(Job::default()));
+            }
+            let result =
+                tauri::async_runtime::spawn_blocking(move || analysis_packs(&home, &clients, en))
+                    .await;
+            session()?.job = None;
+            return result.map_err(|_| "Analysis pack operation failed")?;
+        }
         "resume" if window.window().label() == "main" && !busy(app) => {
             let player = app.get_webview("main").ok_or("Missing player")?;
             window.close().map_err(|_| "Could not return to player")?;

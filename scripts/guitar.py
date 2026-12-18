@@ -9,7 +9,7 @@ from studio import audio_io as audio_io
 
 def picks(x, rate):
     """Estimate attacks from spectral changes without summing stereo to mono."""
-    return detect(x, rate, 120, 16, "picked")
+    return detect(x, rate, 120, 16, "picked", instrument="guitar")
 
 
 if __name__ == "__main__":

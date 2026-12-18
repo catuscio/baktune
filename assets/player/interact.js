@@ -173,10 +173,7 @@ function pick(r) {
   if (!r) return;
   clearHover();
   const at = Math.max(0, r.a - Math.min(0.22, span * 0.25));
-  jump(at);
-  selection = r;
-  center(r.a);
-  paint();
+  jump(at, r);
 }
 function navigate(dir) {
   let i = events.indexOf(selection);

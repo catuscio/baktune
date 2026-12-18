@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import tempfile
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,7 @@ from delivery import (
     safe_names,
     sha,
 )
+from group_edits import _variant
 from group_edits import sections as build_sections
 from performance_analysis import window_evidence
 from performance_quality import check_joins, compact
@@ -25,7 +27,7 @@ from studio import StudioProject, audio_io, render, write_section
 from timing_map import song_grid
 
 
-def guard_attacks(report, edits, hits, rate):
+def guard_attacks(report, edits, hits, rate, *, target=None):
     """Screen the chosen map without changing its ranking, audio or approval.
 
     A transient can start just outside a fade while its first cycles still
@@ -36,6 +38,21 @@ def guard_attacks(report, edits, hits, rate):
     samples = np.asarray(hits, dtype=np.int64)
     starts = samples - round(rate * 0.002)
     ends = samples + round(rate * 0.012)
+    # A valid target can share a translated, unfaded span with another
+    # attack. Automatic previews may only move one physical action. Compare
+    # source frames, allowing the same 8 ms arrival radius as join_risk.
+    # Explicit manual comparisons retain their original listening workflow.
+    if target is not None:
+        others = samples[np.abs(samples - target) > round(rate * 0.008)]
+        for (frame, delay, length, _), following in pairwise(edits):
+            if delay and np.any(
+                (others >= frame + length - delay) & (others < following[0] - delay)
+            ):
+                return {
+                    **report,
+                    "status": "REVIEW",
+                    "warnings": sorted({*report["warnings"], "spacing"}),
+                }
     previous = 0
     for frame, delay, length, _ in edits:
         for edge in (frame - previous, frame - delay):
@@ -65,7 +82,48 @@ def planned_sections(items, bpm, rate, frames, locale, grid=None):
     return result
 
 
-def prepare(config, dest, *, synthetic=False, source_digest=None, quality_out=None):
+def _smaller_move(x, rate, hits, instrument, intent, groups, tempo, start):
+    """Try a gentler correction only for an unapproved, automatic preview."""
+    source = intent["source"]
+    full = intent["destination"] - source
+    tried = {0, full}
+    for scale in (0.60, 0.35):
+        shift = round(full * scale)
+        if shift in tried:
+            continue
+        tried.add(shift)
+        edits, label, expected = _variant(
+            {"ms": shift * 1000 / rate}, source, start, start + len(x), rate
+        )
+        chosen, audio, report = refine(
+            x,
+            edits,
+            rate,
+            hits,
+            instrument,
+            source - start,
+            groups=groups,
+            tempo=tempo,
+            start=start,
+            with_audio=True,
+        )
+        if report["intent"] != expected:
+            raise ValueError("Timing move differs from the proposal")
+        checked = guard_attacks(report, chosen, hits, rate, target=source - start)
+        if checked["status"] == "PASS":
+            return chosen, audio, checked, label
+    return None
+
+
+def prepare(
+    config,
+    dest,
+    *,
+    synthetic=False,
+    source_digest=None,
+    quality_out=None,
+    automatic=False,
+):
     # Desktop may supply a process-local verifier. CLI input cannot set it.
     digest = source_digest or sha
     config, dest = Path(config), Path(dest)
@@ -297,7 +355,26 @@ def prepare(config, dest, *, synthetic=False, source_digest=None, quality_out=No
                         start=start,
                         intent=intent,
                     )
-                quality[key] = guard_attacks(quality[key], edits, hits, rate)
+                quality[key] = guard_attacks(
+                    quality[key],
+                    edits,
+                    hits,
+                    rate,
+                    target=intent["source"] - start if automatic and intent else None,
+                )
+                if (
+                    automatic
+                    and key in place
+                    and intent
+                    and quality[key]["status"] != "PASS"
+                ):
+                    fallback = _smaller_move(
+                        x, rate, hits, instrument, intent, groups, tempo, start
+                    )
+                    if fallback is not None:
+                        edits, z, quality[key], row["labels"][key] = fallback
+                        options[key] = edits
+                        row["intents"][key] = quality[key]["intent"]
                 hashes[key] = fingerprint(z)
                 cuts[key] = [
                     [j / rate, size / rate, d * 1000 / rate, curve]

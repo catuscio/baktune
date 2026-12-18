@@ -969,11 +969,11 @@ async function init() {
     playIcon(true);
     requestPaint();
   }
-  function jump(t) {
+  function jump(t, focus) {
     const live = playing;
     stop();
     pos = Math.max(0, Math.min(dur, t));
-    scope.follow(pos);
+    scope.follow(pos, focus);
     if (live) run();
   }
   window.addEventListener("baktune-pause", () => {

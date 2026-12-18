@@ -13,8 +13,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-from scipy import fft, signal
+from scipy import signal
 
+from core import flux, onsets
 from core.tracks import BACKING, MICS, REFERENCES
 from studio import audio_io
 from timing_map import song_grid
@@ -28,34 +29,19 @@ def check(ok, msg):
         raise ValueError(msg)
 
 
-def _spectrum(frames, taper, band):
-    """Keep only the microphone band and bound the windowed FFT workspace."""
-    count, channels, width = frames.shape
-    # The two FFT workers can round their last few transforms differently
-    # from full SIMD groups. Take equal, aligned batches from both halves
-    # and leave both original tails together for the final call.
-    half = (count + 1) // 2
-    batch = 32 * max(1, (2 * 1024 * 1024) // (64 * channels * taper.nbytes))
-    work = np.empty((min(4 * batch, count), channels, width), dtype=taper.dtype)
-    # Preserve the column-major summation order of the original masked bins.
-    result = np.empty((count, band.stop - band.start), dtype=taper.dtype, order="F")
-    for start in range(0, half, batch):
-        end = half if half - start <= 2 * batch else start + batch
-        left = frames[start:end]
-        right = frames[half + start : half + end]
-        block = work[: len(left) + len(right)]
-        np.multiply(left, taper, out=block[: len(left)])
-        np.multiply(right, taper, out=block[len(left) :])
-        bins = np.abs(fft.rfft(block, axis=-1, workers=2)[..., band])
-        energy = bins[:, 0] if channels == 1 else bins.mean(axis=1)
-        np.sqrt(energy[: len(left)], out=result[start:end])
-        np.sqrt(energy[len(left) :], out=result[half + start : half + end])
-        if end == half:
-            break
-    return result
+def events(path, role, *, window=None, purpose="normal", candidates=None):
+    """Legacy public seconds and relative strength interface."""
+    found = candidates() if candidates else onset_events(path, role, window=window)
+    if not found:
+        return []
+    with audio_io.reader(path) as source:
+        return [
+            (e.sample / source.samplerate, e.strength)
+            for e in onsets.select(found, purpose)
+        ]
 
 
-def events(path, role, *, window=None):
+def onset_events(path, role, *, window=None):
     # Process bounded chunks with overlap. Preserve channel energy on stereo sources.
     peaks = []
     with audio_io.reader(path) as f:
@@ -67,17 +53,6 @@ def events(path, role, *, window=None):
         if first >= stop:
             # A listening reference can end before this passage.
             return []
-        taper = np.hanning(w).astype("f")
-        freq = np.fft.rfftfreq(w, 1 / sr)
-        low, high = {
-            "oh": (7500, 16000),
-            "hat": (5500, 16000),
-            "bass": (40, 2400),
-            "kick": (40, 4200),
-            "snare": (500, 8500),
-            "tom": (60, 3500),
-        }.get(role, (100, 10500))
-        band = slice(freq.searchsorted(low), freq.searchsorted(high, side="right"))
         block = 12 * sr
         for start in range(first // block * block, stop, block):
             # Keep the original detector's hop lattice even after a seek.
@@ -90,48 +65,63 @@ def events(path, role, *, window=None):
             x = f.read(size, dtype="float32", always_2d=True)
             if len(x) < w * 3 or np.max(np.abs(x)) < 1e-5:
                 continue
-            frames = np.lib.stride_tricks.sliding_window_view(x, w, axis=0)[::step]
-            z = _spectrum(frames, taper, band)
-            onset = z[3:] - z[:-3]
-            np.maximum(onset, 0, out=onset)
-            strength = onset.sum(1)
-            del z, onset
-            if not strength.size:
-                continue
-            for j in signal.find_peaks(
-                strength, distance=32, prominence=max(0.00001, 0.03 * strength.max())
-            )[0]:
-                frame = a + (j + 3) * step + w // 2
-                if max(first, start) <= frame < min(stop, start + block):
-                    peaks.append((frame / sr, float(strength[j])))
-    if not peaks:
-        return []
-    top = np.percentile([v for _, v in peaks], 97)
-    return [(t, v / top) for t, v in peaks if v >= 0.48 * top and v > 1e-5]
+            for peak in flux.detect(x, sr, role):
+                frame = a + peak.frame
+                # Keep context for strokes in a flam split by a seek boundary.
+                lower = start if start > first else first - sr // 5
+                upper = start + block if start + block < stop else stop + sr // 5
+                if lower <= frame < upper:
+                    p = peak.frame
+                    clip = x[p : p + round(0.024 * sr)]
+                    power = float(np.sum(clip * clip) / clip.size)
+                    peaks.append(peak._replace(frame=frame, power=power))
+    found = flux.candidates(peaks, sr, role, Path(path).name)
+    return [e for e in found if first <= e.sample < stop]
 
 
-@dataclass(frozen=True)
+@dataclass
 class _Measurements:
     attacks: Callable
     polarity: Callable
+    candidates: Callable
+    # Single immutable snapshot. Concurrent misses may do duplicate work,
+    # but never publish a key separately from its matching measurements.
+    fused: tuple | None = None
 
     def __call__(self, path, role, revision):
         return self.attacks(path, role, revision)
+
+
+def _fusion_settings():
+    from models import registry
+
+    return onsets.DETECTOR_VERSION, tuple(registry.signature())
 
 
 def attack_cache():
     """Retain measurements only, within one connection. Regrid on every call."""
 
     @lru_cache(maxsize=48)
-    def measure(path, role, revision):
-        return tuple(events(path, role))
+    def detect(path, role, revision, version):
+        return tuple(onset_events(path, role))
+
+    def candidates(path, role, revision):
+        return detect(path, role, revision, onsets.DETECTOR_VERSION)
+
+    @lru_cache(maxsize=48)
+    def measure(path, role, revision, version):
+        return tuple(
+            events(path, role, candidates=lambda: candidates(path, role, revision))
+        )
 
     @lru_cache(maxsize=64)
     def polarity(p, q, hits, band, sr, source, comparison, revisions):
         # A tempo change alone cannot change the audio at these exact times.
         return phase_rows(p, q, hits, list(band), sr, source, comparison)
 
-    return _Measurements(measure, polarity)
+    return _Measurements(
+        lambda p, r, v: measure(p, r, v, onsets.DETECTOR_VERSION), polarity, candidates
+    )
 
 
 def revision(path):
@@ -275,14 +265,75 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
         return j, origin + j * step, step
 
     out.mkdir(parents=True, exist_ok=False)
+    from core.fusion import fuse
+    from core.quantize import write_annotated
+
+    observations = {}
+    evidence = {}
+    reference_samples = []
+    chosen = c.get("referenceRole", "backing")
     refs = {}
     hits = []
     names = {}
     warnings = []
+    string_points = {}
+    fusion_settings = fusion_key = None
+    if precise:
+        from concurrent.futures import ThreadPoolExecutor
+
+        def detect_mic(pair):
+            role, p = pair
+            band = "snare" if role == "bottom" else role
+            if isinstance(cache, _Measurements) and not window:
+                return cache.candidates(p, band, stamps[p])
+            return onset_events(p, band, window=window)
+
+        mics = {
+            f"{role}{i}": (role, p)
+            for role, paths in roles.items()
+            if role in MICS
+            for i, p in enumerate(paths, 1)
+        }
+        if isinstance(cache, _Measurements) and not window:
+            inputs = tuple((tag, path, stamps[path]) for tag, (_, path) in mics.items())
+            fusion_settings = _fusion_settings()
+            fusion_key = (fusion_settings, sr, inputs)
+        # Limit simultaneous FFT scratch space for high-rate or stereo recordings.
+        workers = min(4, max(1, 192000 // sr))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for role, paths in roles.items():
+                if role not in ("bass", "guitar", "rhythm", "lead"):
+                    continue
+                from performance_analysis import _measure
+
+                # Use the same detector when the player switches which part
+                # is the reference. Only omit the per-note level measurements.
+                instrument = "bass" if role == "bass" else "guitar"
+                style = {"bass": "finger", "rhythm": "strum"}.get(role, "picked")
+                for path in paths:
+                    if meta[path].samplerate == sr:
+                        string_points[path] = pool.submit(
+                            _measure,
+                            path,
+                            bpm,
+                            grid,
+                            instrument,
+                            style,
+                            as_reference=True,
+                            start=window[0] if window else 0,
+                            stop=window[1] if window else None,
+                        )
+            observations = dict(
+                zip(mics, pool.map(detect_mic, mics.values()), strict=True)
+            )
     for role, paths in roles.items():
         for i, p in enumerate(paths, 1):
             tag = role + str(i)
             names[tag] = str(p)
+            if precise and role in MICS:
+                if not observations[tag]:
+                    warnings.append(tag + " no clear attacks")
+                continue
             # Auxiliary mics contribute polarity evidence without creating
             # extra drum strokes. A lone ambient capture can still be screened.
             if (
@@ -293,7 +344,9 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
                 continue
             band = "snare" if role == "bottom" else role
             # The connection cache only stores whole recordings.
-            if window:
+            if p in string_points:
+                found = [(t / sr, 1.0) for t in string_points[p].result()[0]]
+            elif window:
                 found = events(p, band, window=window)
             else:
                 found = cache(p, band, stamps[p]) if cache else events(p, band)
@@ -305,11 +358,41 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
                 ):
                     continue
                 j, position, step = nearest(t)
+                if role == chosen:
+                    reference_samples.append(round(t * sr))
                 if role in BACKING:
                     if abs(t - position) <= min(0.085, 0.45 * step):
                         refs.setdefault((role, j), []).append((v, t, tag))
                 else:
                     hits.append((t, role, tag, v))
+    protected = []
+    pending = None
+    if precise:
+        # Association uses only ordered drum observations and source audio.
+        # Keep window context, reference matching, grid and moves out of it.
+        previous = cache.fused if isinstance(cache, _Measurements) else None
+        if previous is not None and previous[0] == fusion_key:
+            linked = previous[1]
+        else:
+            linked = fuse(observations, names, sr)
+            if fusion_key is not None and len(linked) <= 100_000:
+                pending = (fusion_key, tuple(linked))
+        for tag, event in linked:
+            role = tag.rstrip("0123456789")
+            if event.protected:
+                protected.append(event.sample)
+            if event.sample < first_frame or not onsets.select(
+                [event], "detail" if window else "normal"
+            ):
+                continue
+            if (
+                (role == "bottom" and "snare" in roles)
+                or (role == "room" and MICS.intersection(roles) - {"room"})
+                or (role == "oh" and "hat" in roles)
+            ):
+                continue
+            evidence[tag, event.sample] = event
+            hits.append((event.sample / sr, role, tag, event.strength))
     strong = np.array(
         sorted(t for t, r, _, v in hits if r in ("kick", "snare", "tom") and v >= 0.55)
     )
@@ -370,6 +453,17 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
                 if not flags:
                     flags.append("listen")
                     ranking.setdefault(bar, set()).add(k)
+        details = []
+        if precise:
+            event = evidence[tag, round(t * sr)]
+            details = [
+                event.sample,
+                round(event.confidence, 3),
+                round(event.uncertainty_ms, 2),
+                event.articulation,
+                int(bool(onsets.select([event], "edit"))),
+                " ".join(event.sources),
+            ]
         rows.append(
             [
                 round(t, 4),
@@ -381,35 +475,56 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
                 *values[:6],
                 ",".join(flags),
                 *values[6:],
-                *([round(t * sr)] if precise else []),
+                *details,
             ]
         )
-    with (out / "hits.csv").open("x", encoding="utf-8-sig", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(
+    fields = [
+        "seconds",
+        "bar",
+        "beat",
+        "sub",
+        "source",
+        "vs_grid_ms",
+        "rhythm",
+        "vs_rhythm_ms",
+        "lead",
+        "vs_lead_ms",
+        "bass",
+        "vs_bass_ms",
+        "flags",
+        *(field for role in references[3:] for field in (role, f"vs_{role}_ms")),
+        *(
             [
-                "seconds",
-                "bar",
-                "beat",
-                "sub",
-                "source",
-                "vs_grid_ms",
-                "rhythm",
-                "vs_rhythm_ms",
-                "lead",
-                "vs_lead_ms",
-                "bass",
-                "vs_bass_ms",
-                "flags",
-                *(
-                    field
-                    for role in references[3:]
-                    for field in (role, f"vs_{role}_ms")
-                ),
-                *(["sample"] if precise else []),
+                "sample",
+                "confidence",
+                "uncertainty_ms",
+                "articulation",
+                "editable",
+                "evidence",
             ]
-        )
-        w.writerows(rows)
+            if precise
+            else []
+        ),
+    ]
+    with (out / "hits.csv").open("x", encoding="utf-8-sig", newline="") as f:
+        writer = csv.writer(f)
+        if precise:
+            write_annotated(
+                writer,
+                fields,
+                [dict(zip(fields, row, strict=True)) for row in rows],
+                reference_samples,
+                sr,
+                window[1] if window else meta[drums[0]].frames,
+                protected,
+                start=window[0] if window else 0,
+                require_match=chosen in roles,
+                bpm=bpm if grid or (beats == 4 and origin == 0) else None,
+                grid=grid,
+            )
+        else:
+            writer.writerow(fields)
+            writer.writerows(rows)
     pairs = {}
     strong_times = {}
     for t, role, tag, v in hits:
@@ -471,6 +586,13 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
     (out / "summary.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+    if (
+        isinstance(cache, _Measurements)
+        and pending is not None
+        and fusion_settings == _fusion_settings()
+    ):
+        # Publish only after source revision validation and successful reports.
+        cache.fused = pending
     if announce:
         print(len(rows), "candidates;", summary["listen_bars"][:10], warnings)
 

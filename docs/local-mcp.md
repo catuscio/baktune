@@ -4,17 +4,20 @@
 
 Start in the musician’s local AI conversation. Check `connection_status`. Ask the Mac to open its picker through `choose_recordings()`. Never ask for a path or JSON. An app may reuse the same MCP process across chats. Use the connected folder only for a follow-up on the same song. Stop on cancellation. Ask only for the missing instrument, roles, take grouping, common start, tempo and reference.
 
-The installed `--chat` connection advertises **16 tools** even when a client caches the list. Before selection only status and selection are available. The example allows `open_player` and `demo_decisions` alongside those two controls. A folder enables the other recording tools. Older fixed-folder installs offer 11 tools and fixed examples offer two. [Reconnect each client](free-preview.md#clients) to migrate.
+The paired Mac `--chat` connection advertises **17 tools**. The list stays the same when the song changes. Before selection, use `connection_status`, `choose_recordings` or, in feedback-enabled builds, `prepare_feedback`. The example adds `open_player` and `demo_decisions`. Choosing a folder allows the recording tools and disables `demo_decisions`. Project tools also require sharing.
+
+Older paired connections offer 11 tools for a fixed folder or two for a fixed example. Without a paired player, `open_player` is absent. [Reconnect each client](free-preview.md#clients) to migrate.
 
 | Tool | Purpose |
 | --- | --- |
 | `connection_status` | Return `unselected`, `folder` or `example` without opening a file. |
+| `prepare_feedback` | Only on explicit request, open an editable feedback draft without song access. Omit contact details, paths, filenames and chat history. Only the musician may send it from the Mac. |
 | `choose_recordings` | Use the Mac picker by default. A successful choice includes a compact inventory with role hints. Cancel keeps the previous scope. Use `source="example"` or `source="disconnect"` on request. |
 | `demo_decisions` | Read choices for the synthetic example. |
 | `suggest_setup` | Propose instrument, ordered recording IDs, BPM and optional reference, role corrections by ID and playing style. Requires confirmation in the player. |
 | `inspect_passage` | Use the shared token and first and last bars to measure and highlight up to 20 seconds without starting playback. |
 | `inventory` | List WAVs or recheck selected file IDs. |
-| `open_player` | Open the paired Mac player for the selected folder. |
+| `open_player` | Open the paired Mac player for the selected folder or example. |
 | `current_project` | Read the last shared snapshot, choices, measurements and active task. |
 | `screen_performance` | Measure one performance across the song. |
 | `performance_events` | Read selected bars of a whole-song report. |
@@ -73,7 +76,7 @@ All three instruments use the same fields. For example, a bass DI and amp record
 
 | `instrument` | Optional roles besides `other` | Optional `style`, default first |
 | --- | --- | --- |
-| `drums` | `kick`, `snare`, `bottom`, `tom`, `hat`, `oh`, `room`, `drum` | Omit |
+| `drums` | `kick`, `snare`, `bottom`, `tom`, `hat`, `ride`, `oh`, `room`, `drum` | Omit |
 | `guitar` | `guitar`, `rhythm`, `lead` | `picked`, `strum`, `arpeggio`, `legato`, `slide` |
 | `bass` | `bass` | `finger`, `picked`, `slap`, `slide` |
 
@@ -83,7 +86,16 @@ Guitar and bass reports include estimated note duration (`hold_ms`), silence bef
 
 Compact inventory defaults to 32 items. Event pages default to 24. Set `limit` from 1 to 128 and pass `next` as `offset` until null. Report IDs belong to this connection. Repeating an unchanged measurement reuses its verified report. A changed source or report invalidates old pages. A window can detect different attacks because the local signal determines its thresholds. See [listening checks](../references/listening.md).
 
-For `preview_performance` use the passage inputs plus `bar`, `beat`, signed `ms` and optionally `sample`. Add other independent tracks with `backing`, a map from label to another @ID. The result includes the local URL, labels and [quality summary](#work-with-a-desktop-song). Playback stops after eight idle hours or on server exit. Changed scope, audio or player files block new requests. Anyone who can reach the local port can load an active preview. Keep links private. Raw audio stays on the Mac. Filenames, notes, measurements and tool results may reach the AI provider.
+Read [event columns](../references/listening.md#reading-the-result) by name. `suggested_samples` is a signed group shift. Zero means keep. Use the target’s `sample`, never the reference’s `matched_sample`. Skip `editable=0` for automatic moves.
+
+Only the musician may install or enable [optional packs](free-preview.md#packs). Treat `downbeat_advice` and `model_supported` as evidence. Preserve the musician’s tempo map. In `model_evidence`, mention `dsp_fallback` once and continue with built-in analysis. Flag `half_double` or `different` as uncertainty about the pulse.
+
+For `preview_performance` use the passage inputs plus `bar` and `beat`. Add other independent tracks with `backing`, a map from label to another @ID.
+
+- For a temporary automatic comparison, supply the target’s absolute `sample` from the same whole-song analysis and omit `ms`. The engine can retry a failed audio check at 60% and 35% of the proposed shift. A successful result includes `applied_samples`. Respect `status=keep` without forcing a manual move.
+- For a requested manual comparison, supply signed `ms` and optionally `sample`. Inspect any warnings. Only the musician decides which version to keep.
+
+A listening result includes the local URL, labels and [quality summary](#work-with-a-desktop-song). Playback stops after eight idle hours or on server exit. Changed scope, audio or player files block new requests. Anyone who can reach the local port can load an active preview. Keep links private. Raw audio stays on the Mac. Filenames, notes, measurements and tool results may reach the AI provider.
 
 ## Work with a desktop song
 

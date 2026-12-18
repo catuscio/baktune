@@ -120,6 +120,7 @@ def validate(root, rows, *, known=None):
             "snare",
             "tom",
             "hat",
+            "ride",
             "oh",
         ):
             raise ValueError("Unknown split or instrument")
@@ -262,10 +263,10 @@ def evaluate(
     }
 
 
-def synthetic(root):
+def synthetic(root, *, seed=7, snare_decay=42):
     rows = []
     rate = 48000
-    rng = np.random.default_rng(7)
+    rng = np.random.default_rng(seed)
     for kind, technique in (
         ("guitar", "vibrato"),
         ("bass", "legato"),
@@ -281,7 +282,7 @@ def synthetic(root):
         for i, s in enumerate(starts):
             t = np.arange(18000) / rate
             if kind == "snare":
-                y = rng.normal(size=len(t)) * np.exp(-42 * t)
+                y = rng.normal(size=len(t)) * np.exp(-snare_decay * t)
                 if technique == "ghost" and i % 2:
                     y *= 0.1
                 if technique == "bleed":

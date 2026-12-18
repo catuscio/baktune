@@ -1,4 +1,6 @@
 //! One serialized engine per player. Its private pipes never listen on a port.
+#[path = "worker_audio.rs"]
+mod audio;
 use serde_json::Value;
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -7,15 +9,31 @@ use std::{
     sync::{Mutex, mpsc},
     time::{Duration, Instant},
 };
+use tauri::ipc::{InvokeResponseBody, IpcResponse};
 
 const START_TIMEOUT: Duration = Duration::from_secs(15);
 const COOL_DOWN: Duration = Duration::from_secs(30);
 const IDLE: Duration = Duration::from_secs(40);
 const MAX_RESPONSE: u64 = 128 * 1024 * 1024;
+#[derive(Debug)]
+pub(crate) enum Frame {
+    Json(Value),
+    Section(u64, String),
+}
+// Keep ordinary reply serialization outside the supervisor lock as before.
+impl IpcResponse for Frame {
+    fn body(self) -> tauri::Result<InvokeResponseBody> {
+        match self {
+            Frame::Json(value) => value.body(),
+            Frame::Section(_, json) => Ok(InvokeResponseBody::Json(json)),
+        }
+    }
+}
+
 struct Engine {
     child: Child,
-    requests: mpsc::Sender<Vec<u8>>,
-    replies: mpsc::Receiver<io::Result<Value>>,
+    requests: mpsc::Sender<(Vec<u8>, bool)>,
+    replies: mpsc::Receiver<io::Result<Frame>>,
     sequence: u64,
     last: Instant,
 }
@@ -102,7 +120,7 @@ impl Drop for Engine {
         let _ = self.child.wait();
     }
 }
-fn paths() -> io::Result<(PathBuf, PathBuf)> {
+pub(crate) fn paths() -> io::Result<(PathBuf, PathBuf)> {
     #[cfg(feature = "probe")]
     {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -139,13 +157,21 @@ fn paths() -> io::Result<(PathBuf, PathBuf)> {
         ))
     }
 }
-fn frame(reader: &mut impl BufRead) -> io::Result<Value> {
+fn frame(reader: &mut impl BufRead, section: bool) -> io::Result<Frame> {
     let mut line = Vec::new();
     reader.take(MAX_RESPONSE).read_until(b'\n', &mut line)?;
     if !line.ends_with(b"\n") {
         return Err(io::ErrorKind::UnexpectedEof.into());
     }
-    serde_json::from_slice(&line).map_err(|_| io::ErrorKind::InvalidData.into())
+    if section
+        && line.len() >= 64 * 1024
+        && let Some((sequence, body)) = audio::section(&line)
+    {
+        return Ok(Frame::Section(sequence, body));
+    }
+    serde_json::from_slice(&line)
+        .map(Frame::Json)
+        .map_err(|_| io::ErrorKind::InvalidData.into())
 }
 impl Engine {
     fn start() -> io::Result<Self> {
@@ -178,8 +204,8 @@ impl Engine {
         #[cfg(not(target_os = "macos"))]
         let mut child = command.spawn()?;
         let mut input = child.stdin.take().unwrap();
-        let mut output = BufReader::new(child.stdout.take().unwrap());
-        let (requests, rx) = mpsc::channel::<Vec<u8>>();
+        let mut output = BufReader::with_capacity(64 * 1024, child.stdout.take().unwrap());
+        let (requests, rx) = mpsc::channel::<(Vec<u8>, bool)>();
         let (tx, replies) = mpsc::channel();
         let engine = Self {
             child,
@@ -193,18 +219,21 @@ impl Engine {
         std::thread::Builder::new()
             .name("engine-ipc".into())
             .spawn(move || {
-                if tx.send(frame(&mut output)).is_err() {
+                if tx.send(frame(&mut output, false)).is_err() {
                     return;
                 }
-                for line in rx {
-                    let result = input.write_all(&line).and_then(|_| frame(&mut output));
+                for (line, section) in rx {
+                    let result = input
+                        .write_all(&line)
+                        .and_then(|_| frame(&mut output, section));
                     let failed = result.is_err();
                     if tx.send(result).is_err() || failed {
                         break;
                     }
                 }
             })?;
-        if engine.receive(timeout)? != serde_json::json!({"ready":1}) {
+        if !matches!(engine.receive(timeout)?, Frame::Json(value) if value == serde_json::json!({"ready":1}))
+        {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok(engine)
@@ -219,25 +248,33 @@ impl Engine {
             Ok(self.child.try_wait()?.is_some())
         }
     }
-    fn receive(&self, timeout: Duration) -> io::Result<Value> {
+    fn receive(&self, timeout: Duration) -> io::Result<Frame> {
         self.replies.recv_timeout(timeout).map_err(|e| match e {
             mpsc::RecvTimeoutError::Timeout => io::ErrorKind::TimedOut,
             mpsc::RecvTimeoutError::Disconnected => io::ErrorKind::BrokenPipe,
         })?
     }
-    fn call(&mut self, req: &Value, timeout: Duration) -> io::Result<Value> {
+    fn call(&mut self, req: &Value, timeout: Duration) -> io::Result<Frame> {
         self.sequence += 1;
         let mut data = serde_json::to_vec(&(self.sequence, req))?;
         data.push(b'\n');
         self.requests
-            .send(data)
+            .send((
+                data,
+                matches!(req["action"].as_str(), Some("song_data" | "take_data")),
+            ))
             .map_err(|_| io::ErrorKind::BrokenPipe)?;
-        let mut reply = self.receive(timeout)?;
-        if reply.as_array().map(Vec::len) != Some(2) || reply[0] != self.sequence {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
+        let result = match self.receive(timeout)? {
+            section @ Frame::Section(sequence, _) if sequence == self.sequence => section,
+            Frame::Json(mut reply)
+                if reply.as_array().map(Vec::len) == Some(2) && reply[0] == self.sequence =>
+            {
+                Frame::Json(reply[1].take())
+            }
+            _ => return Err(io::ErrorKind::InvalidData.into()),
+        };
         self.last = Instant::now();
-        Ok(reply[1].take())
+        Ok(result)
     }
 }
 
@@ -260,7 +297,7 @@ impl Supervisor {
         req: &Value,
         mut start: impl FnMut() -> io::Result<Engine>,
         timeout: Duration,
-    ) -> io::Result<Value> {
+    ) -> io::Result<Frame> {
         for attempt in 0..=1 {
             if self.last_failure.is_some_and(|t| t.elapsed() >= COOL_DOWN) {
                 self.failures = 0;
@@ -345,7 +382,7 @@ fn generation() -> u64 {
         0
     }
 }
-fn invoke(req: Value, session: u64) -> io::Result<Value> {
+fn invoke(req: Value, session: u64) -> io::Result<Frame> {
     let ensure_current = || {
         if generation() == session {
             Ok(())
@@ -370,7 +407,7 @@ fn invoke(req: Value, session: u64) -> io::Result<Value> {
     supervisor.run(&req, Engine::start, timeout)
 }
 #[tauri::command]
-pub async fn engine(request: Value) -> Result<Value, String> {
+pub async fn engine(request: Value) -> Result<Frame, String> {
     let safe = retryable(&request);
     let session = generation();
     tauri::async_runtime::spawn_blocking(move || invoke(request, session))
@@ -547,7 +584,10 @@ mod transport_tests {
             )
             .unwrap();
         assert_eq!(count, 2);
-        assert_eq!(reply, json!({"tracks":[]}));
+        assert_eq!(
+            reply.body().unwrap().deserialize::<Value>().unwrap(),
+            json!({"tracks":[]})
+        );
     }
     #[test]
     fn no_replay_after_unconfirmed_write() {
@@ -582,6 +622,39 @@ mod transport_tests {
         }
         assert!(Engine::spawn(Command::new("/usr/bin/true"), SECOND).is_err());
     }
+    #[test]
+    fn large_sections_check_sequence_and_preserve_following_replies() {
+        // Generate in the child so the fixture is independent of ARG_MAX.
+        let body = r#"
+        section() {
+            printf '[%s,{"info":{"n":1},"audio":["' "$1"
+            /usr/bin/printf '%070000d' 0
+            printf '"]}]\n'
+        }
+        section 1
+        read -r request
+        echo '[2,{"error":"keep diagnostics"}]'
+        read -r request
+        section 3
+        read -r request
+        section 5
+        "#;
+        let mut engine = fixture(body).unwrap();
+        let req = json!({"action":"song_data"});
+        let reply = engine.call(&req, SECOND).unwrap();
+        assert!(matches!(reply, Frame::Section(1, _)));
+        let data = reply.body().unwrap().deserialize::<Value>().unwrap();
+        assert_eq!(data, json!({"info":{"n":1},"audio":["0".repeat(70000)]}));
+        let error = engine.call(&req, SECOND).unwrap();
+        assert!(matches!(error,Frame::Json(ref v) if v["error"]=="keep diagnostics"));
+        let normal = engine.call(&json!({"action":"scan"}), SECOND).unwrap();
+        assert!(matches!(normal,Frame::Json(v) if v==data));
+        let mismatch = engine
+            .call(&json!({"action":"take_data"}), SECOND)
+            .unwrap_err();
+        assert_eq!(mismatch.kind(), io::ErrorKind::InvalidData);
+    }
+
     #[test]
     fn deadlines_and_circuit_breaker() {
         let mut s = Supervisor::default();

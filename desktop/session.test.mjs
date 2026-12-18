@@ -10,8 +10,44 @@ import {
   mainTrack,
   referenceDelta,
   sectionFromCandidate,
+  modelOutcomes,
+  fallbackMessage,
   selectedCheck,
 } from "./src/sessionTypes.ts";
+
+test("share only recognized model outcomes and localize fallback", () => {
+  const ko = (label) => label;
+  const en = (_, label) => label;
+  const beats = { pack: "small", status: "dsp_fallback" };
+  const guitar = { pack: "guitar", status: "dsp_fallback" };
+  const input = {
+    beats: { ...beats, path: "/private/song", downbeats: [5] },
+    guitar: { ...guitar, source: "private" },
+    extra: "private",
+  };
+  assert.deepEqual(modelOutcomes(input), { beats, guitar });
+  assert.match(
+    fallbackMessage(input, ko),
+    /Beat This! Small, Basic Pitch.*기본 분석/,
+  );
+  assert.match(
+    fallbackMessage({ guitar }, en),
+    /Built-in analysis.*Basic Pitch/,
+  );
+  assert.equal(
+    fallbackMessage({ beats: { pack: "full", status: "unknown" } }, en),
+    null,
+  );
+  assert.equal(fallbackMessage(undefined, ko), null);
+  assert.equal(modelOutcomes(undefined), undefined);
+  assert.equal(
+    modelOutcomes({
+      beats: { pack: "/private", status: "agree" },
+      guitar: { pack: "guitar", status: "/private" },
+    }),
+    undefined,
+  );
+});
 
 const source = (id, role, props) => ({
   id,
