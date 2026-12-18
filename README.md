@@ -24,8 +24,6 @@ Unsure where to start? Ask your assistant **“How do I check my first recording
 
 https://github.com/user-attachments/assets/bdbf6409-8caf-459c-b688-bf981f193e29
 
-The AI conversations and app transitions are staged for this demo.
-
 ## For Agents
 
 Paste this request into your AI chat to try BakTune with an example song. You won’t need your own recordings.

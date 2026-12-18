@@ -24,8 +24,6 @@
 
 https://github.com/user-attachments/assets/bdbf6409-8caf-459c-b688-bf981f193e29
 
-데모를 위해 AI 대화와 앱 전환을 연출했습니다.
-
 ## For Agents
 
 사용 중인 AI 대화창에 아래 요청을 복사해 보내세요. 개인 녹음 없이 예제 곡으로 시작할 수 있습니다.
