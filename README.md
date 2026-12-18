@@ -20,7 +20,16 @@ BakTune is an AI plugin for tightening drum, guitar and bass timing on your Mac.
 
 Unsure where to start? Ask your assistant **“How do I check my first recording with BakTune?”**
 
-![BakTune playing two versions of the same passage](screenshots/hero-en.jpg)
+![BakTune comparing the original drums with a take shifted 26 ms earlier](screenshots/hero-en.jpg)
+
+<details>
+<summary>Watch the demo · 45 seconds</summary>
+
+https://github.com/user-attachments/assets/bdbf6409-8caf-459c-b688-bf981f193e29
+
+The AI conversations and app transitions are staged for this demo.
+
+</details>
 
 ## For Agents
 

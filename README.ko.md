@@ -20,7 +20,16 @@
 
 어디서부터 시작할지 모르겠다면 AI에게 “**박튠으로 내 녹음을 확인하려면 뭘 먼저 하면 돼?**”라고 물어보세요.
 
-![같은 구간의 원본과 보정본을 비교하는 박튠 플레이어](screenshots/hero-ko.jpg)
+![박튠에서 드럼 원본과 26ms 앞당긴 버전을 비교하는 화면](screenshots/hero-ko.jpg)
+
+<details>
+<summary>데모 영상 보기 · 45초</summary>
+
+https://github.com/user-attachments/assets/bdbf6409-8caf-459c-b688-bf981f193e29
+
+데모를 위해 AI 대화와 앱 전환을 연출했습니다.
+
+</details>
 
 ## For Agents
 
