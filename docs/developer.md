@@ -428,7 +428,7 @@ Use a logged-in macOS session. The test copies the previous app to a disposable 
 
 The helper exchanges the bundles in place, then waits for the new UI before refreshing an existing runtime. Handled failures before runtime commit trigger rollback. After a forced stop or failed rollback, inspect the app and sibling .baktune-update-* backup before reconnecting. Avoid deleting the backup until the installed build is verified.
 
-## Preview 11 candidate on Apple silicon
+## Preview 11 on Apple silicon
 
 Build from a clean main checkout with `tools/mac/free-preview.sh`. The build
 fetches pinned inputs listed in `tools/mac/runtime.sha256` and verifies them
@@ -448,3 +448,17 @@ replayed once. Check the actual project state before repeating a write.
 Local diagnostics record bounded operation, outcome and timing data.
 Pruning on write retains at most 256 events and removes events over 14
 days old.
+
+Run `.venv/bin/python tools/mac/check-notices.py "$app"` against a packaged
+app to check the bundled attribution file generation and mismatch detection.
+Run `.venv/bin/python tools/mac/verify_preview.py "$out"` with the release
+directory from the same commit to check the actual archive. Both checks need the matching local
+Cargo registry and desktop dependencies. After changing runtimes, also run
+the old preview's updater against the new package in a disposable home with
+`BAKTUNE_TEST_CONNECTED=1` to exercise connection migration.
+
+For a release build with feedback enabled, run
+`.venv/bin/python desktop/check-owner.py "$app/Contents/MacOS/BakTune"`
+to exercise launch forwarding, closed pipes, draft isolation and song scope
+in a disposable home. Use `.venv/bin/python tools/mac/check-engine.py "$app" --restarts 100 --hours 8`
+for an extended run with synthetic audio.

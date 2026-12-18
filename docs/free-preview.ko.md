@@ -1,6 +1,6 @@
 # Mac에 박튠 설치하기
 
-[English](free-preview.md) · Apple M 시리즈 Mac · macOS 13 이상 · Preview 10
+[English](free-preview.md) · Apple M 시리즈 Mac · macOS 13 이상 · Preview 11
 
 [다운로드](#install) · [첫 실행 경고](#security) · [AI 앱 연결](#clients) · [내 녹음](#ai) · [업데이트](#manage)
 
@@ -8,7 +8,7 @@
 
 ## 1. 박튠 열기
 
-1. 녹음이 있는 Mac에서 [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.10/BakTune-preview-arm64.zip)를 누르세요. 처음 연결할 때는 인터넷이 필요해요.
+1. 녹음이 있는 Mac에서 [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.11/BakTune-preview-arm64.zip)를 누르세요. 분석 엔진이 앱에 들어 있어서 오프라인에서도 준비할 수 있어요. 클라우드 AI와 업데이트 다운로드에는 인터넷이 필요해요.
 2. **Finder → 다운로드**에서 **BakTune-preview-arm64.zip**을 더블클릭하세요. 이미 **BakTune** 폴더가 보이면 다음으로 넘어가세요.
 3. **BakTune** 폴더를 통째로 왼쪽 **응용 프로그램**으로 끌어 놓으세요.
 4. **응용 프로그램 → BakTune**에서 **BakTune** 앱을 더블클릭하세요.
@@ -18,7 +18,7 @@
 <details>
 <summary>선택 사항 · 다운로드한 ZIP이 배포본과 같은지 확인하기</summary>
 
-[**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.10/SHA256SUMS)와 원본 ZIP을 다운로드 폴더에 보관하세요. 파일명은 그대로 두고 터미널에 아래 한 줄을 붙여 넣으세요.
+[**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.11/SHA256SUMS)와 원본 ZIP을 다운로드 폴더에 보관하세요. 파일명은 그대로 두고 터미널에 아래 한 줄을 붙여 넣으세요.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -133,11 +133,15 @@ AI 앱을 연결한 뒤 박튠 시작 화면에서 **최근 작업 이어하기*
 
 **예전 드럼 편집 가져오기**에서는 원본 WAV 폴더를 열고 템포와 첫 박을 확인한 뒤 기존 출력의 `group.json`을 선택하세요. **새 프로젝트로 저장**하면 승인 내역을 복사하지 않고 비교안을 만듭니다. 기타와 베이스는 **기타·베이스 비교 복원**을 선택하세요.
 
+세션 기록이 손상되면 박튠이 마지막으로 저장한 기록과 원본 목록을 검증해요. 복구할 수 있으면 버전을 확인하고 **기록 복원**을 누르세요. 손상된 기록은 따로 보관합니다. 이전 프로젝트는 Preview 11에서 새 기록을 저장한 뒤부터 복원 사본이 생겨요.
+
 <a id="manage"></a>
 
 ## 업데이트와 연결 해제
 
-Preview 9 이하는 위 링크로 Preview 10을 직접 설치하세요. Preview 10부터는 작업을 저장하고 플레이어와 AI 앱을 닫은 뒤 **BakTune → 업데이트 확인…**을 누르세요. 서명된 새 프리뷰가 있으면 **다운로드 및 설치**를 선택하세요. 박튠이 파일을 검증하고 앱을 교체한 뒤 기존 연결을 갱신하고 다시 열립니다. 쓰기 권한이 있는 응용 프로그램 폴더에서 실행하세요.
+Preview 9 이하는 위 링크로 Preview 11을 직접 설치하세요. Preview 10부터는 작업을 저장하고 플레이어와 AI 앱을 닫은 뒤 **BakTune → 업데이트 확인…**을 누르세요. 서명된 새 프리뷰가 있으면 **다운로드 및 설치**를 선택하세요. 박튠이 파일을 검증하고 앱을 교체한 뒤 기존 연결을 갱신하고 다시 열립니다. 쓰기 권한이 있는 응용 프로그램 폴더에서 실행하세요.
+
+앱을 옮겼다면 이전 창을 종료하고 새 위치에서 박튠을 한 번 여세요. 기존 연결을 자동으로 갱신해요. 박튠이 같은 위치에서 실행 중이면 열려 있던 창이 앞으로 와요.
 
 오브 설정에서 **피드백 보내기**를 선택하거나 AI에게 초안을 요청하세요. 이메일 없이도 보낼 수 있고 Mac에서 확인한 뒤 전송돼요. [개인정보 안내](privacy.md)
 

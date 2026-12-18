@@ -1,38 +1,60 @@
 ------------------------ MODULE AppLifecycle ------------------------
 EXTENDS Naturals
 CONSTANT Omit
-VARIABLES owners, state, scope, eligible, presented, reported, lost
-vars == <<owners, state, scope, eligible, presented, reported, lost>>
+VARIABLES owners, state, scope, eligible, presented, reported, lost, pending, writer
+session == <<owners, state, scope, eligible, presented, reported, lost>>
+vars == <<session, pending, writer>>
 Init == /\ owners = 0 /\ state = "closed" /\ scope = "none"
         /\ eligible = FALSE /\ presented = FALSE /\ reported = FALSE /\ lost = FALSE
+        /\ pending = "none" /\ writer = "none"
 
 Claim == /\ owners = 0
          /\ owners' = 1 /\ state' = "setup"
-         /\ UNCHANGED <<scope, eligible, presented, reported, lost>>
+         /\ UNCHANGED <<scope, eligible, presented, reported, lost, pending, writer>>
 Duplicate == /\ owners = 1 /\ owners' = IF Omit = "Exclusive" THEN 2 ELSE 1
-             /\ UNCHANGED <<state, scope, eligible, presented, reported, lost>>
+             /\ UNCHANGED <<state, scope, eligible, presented, reported, lost, pending, writer>>
+\* A signed updater may mount the next inode at the same path. Only one
+\* visible host has authority. Neither host can accept a handoff mid-swap.
+Stage == /\ state = "setup" /\ pending = "none"
+         /\ pending' \in {"same", "other"}
+         /\ pending' = "same" \/ Omit = "SameInstallation"
+         /\ UNCHANGED <<session, writer>>
+Settle == /\ pending # "none" /\ pending' = "none"
+          /\ UNCHANGED <<session, writer>>
+\* A draft has a private pipe, but is never a setup/installation authority.
+Configure == /\ state = "setup" /\ pending = "none"
+             /\ writer' \in {"setup", "draft"}
+             /\ writer' = "setup" \/ Omit = "DraftIsolation"
+             /\ UNCHANGED <<session, pending>>
 Handoff == /\ owners = 1 /\ state # "loading"
+           /\ pending = "none" \/ Omit = "UpdateQuiescence"
            /\ state \in {"setup","library"} \/ Omit = "Idle"
            /\ \E target \in {"A","B"}, valid \in BOOLEAN :
                 /\ valid \/ Omit = "Pairing"
                 /\ scope' = target /\ eligible' = valid
            /\ lost' = (state = "editing")
            /\ state' = "loading" /\ presented' = FALSE /\ reported' = FALSE
-           /\ UNCHANGED owners
+           /\ UNCHANGED <<owners, pending, writer>>
 Mounted == /\ state = "loading" /\ presented' = TRUE /\ state' = "library"
-           /\ UNCHANGED <<owners,scope,eligible,reported,lost>>
+           /\ UNCHANGED <<owners,scope,eligible,reported,lost,pending,writer>>
 Acknowledge == /\ scope # "none" /\ (presented \/ Omit = "Readiness")
                /\ reported' = TRUE
-               /\ UNCHANGED <<owners,state,scope,eligible,presented,lost>>
+               /\ UNCHANGED <<owners,state,scope,eligible,presented,lost,pending,writer>>
 Toggle == /\ state \in {"library","editing"}
           /\ state' = IF state = "editing" THEN "library" ELSE "editing"
-          /\ UNCHANGED <<owners,scope,eligible,presented,reported,lost>>
-Quit == /\ state # "editing" /\ owners' = 0 /\ state' = "closed" /\ scope' = "none"
+          /\ UNCHANGED <<owners,scope,eligible,presented,reported,lost,pending,writer>>
+Quit == /\ state # "editing" /\ pending = "none"
+        /\ owners' = 0 /\ state' = "closed" /\ scope' = "none"
         /\ eligible' = FALSE /\ presented' = FALSE /\ reported' = FALSE /\ lost' = FALSE
+        /\ UNCHANGED <<pending,writer>>
 Next == Claim \/ Duplicate \/ Handoff \/ Mounted \/ Acknowledge \/ Toggle \/ Quit
+        \/ Stage \/ Settle \/ Configure
 Spec == Init /\ [][Next]_vars
 Exclusive == owners <= 1
 Pairing == scope # "none" => eligible
 Readiness == reported => presented
 Idle == ~lost
+SameInstallation == pending # "other"
+UpdateQuiescence == pending # "none" => state = "setup"
+DraftIsolation == writer # "draft"
 =====================================================================

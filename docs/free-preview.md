@@ -1,6 +1,6 @@
 # Install BakTune on Mac
 
-[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 10
+[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 11
 
 [Download](#install) · [First launch](#security) · [Connect your assistant](#clients) · [Open your recordings](#ai) · [Update](#manage)
 
@@ -8,7 +8,7 @@
 
 ## 1. Open BakTune
 
-1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.10/BakTune-preview-arm64.zip) on the Mac with your recordings. Stay online for the first connection.
+1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.11/BakTune-preview-arm64.zip) on the Mac with your recordings. The built-in audio engine can be set up offline. Cloud assistants and update downloads require internet access.
 2. In **Finder → Downloads**, double-click **BakTune-preview-arm64.zip**. If you already see the **BakTune** folder, go to the next step.
 3. Drag the entire **BakTune** folder to **Applications** in the sidebar.
 4. In **Applications → BakTune**, double-click the **BakTune** app.
@@ -18,7 +18,7 @@ This preview has no Apple notarization. Continue only if you trust the publisher
 <details>
 <summary>Optional · Check the ZIP against the published checksum</summary>
 
-Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.10/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
+Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.11/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -133,11 +133,15 @@ After connecting an AI app, choose **Resume latest** on the BakTune start screen
 
 With **Import archived drums**, select the original WAV folder, check the tempo and downbeat, then select the archived `group.json`. **Save as new project** creates comparisons without carrying over approvals. For guitar and bass, choose **Recover guitar or bass reviews**.
 
+If a session record is damaged, BakTune checks the last saved record and source list. When a verified copy is available, check its revision and choose **Restore session**. BakTune keeps the damaged record separately. Older projects get a recovery copy the next time Preview 11 saves a project revision.
+
 <a id="manage"></a>
 
 ## Update or disconnect
 
-On Preview 9 or earlier, install Preview 10 manually from the link above. From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates…**. When a newer signed preview is available, choose **Download and install**. BakTune verifies the archive, replaces the app, refreshes existing connections and reopens. Run the app from a writable Applications folder.
+On Preview 9 or earlier, install Preview 11 manually from the link above. From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates…**. When a newer signed preview is available, choose **Download and install**. BakTune verifies the archive, replaces the app, refreshes existing connections and reopens. Run the app from a writable Applications folder.
+
+If you move BakTune, quit the old copy and open the app once in its new location to refresh existing connections. Reopening the same app brings the current window forward.
 
 Choose **Send feedback** in orb settings or ask your AI for a draft. Email is optional. Confirm on your Mac to send. [Privacy](privacy.md)
 

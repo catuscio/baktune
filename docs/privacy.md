@@ -12,6 +12,7 @@
 - Song notes persist on this Mac in BakTune’s DesktopLink directory. Sharing the same project and folder again makes pending and confirmed notes available to the connected client. Forgetting a note removes the local copy. Earlier chat messages remain with the provider.
 - Changing the connected folder, opening another project or changing the source, version or decision invalidates the shared snapshot. Share again to request a new proposal.
 - **Stop sharing** revokes the current snapshot. The client still has access to the folder. Ask your assistant to disconnect the recording folder to end that access. [Disconnect and uninstall](free-preview.md#manage) removes managed connections. Projects, recordings and backups remain. Review any copies shared with your provider separately.
+- **Local engine diagnostics.** Starting in Preview 11 the Mac player records the operation name, time, duration and success or failure on this Mac. Each write keeps the latest 256 entries and removes entries older than 14 days. These entries contain no audio, song names, paths or conversation text. They are never attached to feedback.
 
 <a id="ko"></a>
 
@@ -27,6 +28,7 @@
 - 곡 메모는 Mac의 박튠 DesktopLink 폴더에 남아요. 같은 프로젝트와 녹음 폴더를 다시 공유하면 연결된 AI가 확인 전 메모와 확인한 메모를 읽을 수 있어요. 메모를 삭제해도 이전 AI 대화는 남아요.
 - 폴더나 프로젝트를 바꾸거나 원본, 버전, 선택 내역이 달라지면 이전 공유를 해제해요. 새 제안을 받으려면 현재 상태를 다시 공유하세요.
 - **공유 중단**을 누르면 현재 공유한 요약만 해제돼요. 폴더 접근까지 끝내려면 AI에게 박튠 녹음 폴더 연결을 해제해 달라고 하세요. [연결 및 설치 파일 제거](free-preview.ko.md#manage)를 해도 녹음, 프로젝트와 백업은 남아요. AI 서비스에 이미 전달된 정보는 서비스에서 따로 확인하세요.
+- **로컬 엔진 진단 기록.** Preview 11부터 Mac 플레이어는 작업 종류와 실행 시각, 걸린 시간, 성공 여부를 이 Mac에 기록해요. 기록할 때마다 최근 256건만 남기고 14일이 지난 항목을 지워요. 녹음, 곡명, 파일 경로, 대화 내용은 기록하지 않으며 피드백에도 첨부하지 않아요.
 
 ## Feedback · 피드백
 

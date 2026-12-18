@@ -26,6 +26,7 @@ import "./connect.css";
 
 type Reply = {
   detected?: string[];
+  repairFailed?: boolean;
   prompt?: string;
   verified?: boolean;
   progress?: Activity | null;
@@ -38,6 +39,7 @@ type Reply = {
 declare global {
   interface Window {
     bakReturn?: boolean;
+    bakDraftOnly?: boolean;
     bakTheme?: "dark" | "light" | "system";
     bakLanguage?: "en" | "ko";
     bakOrbPalette?: OrbPalette;
@@ -46,6 +48,7 @@ declare global {
 }
 const clients = { codex: "ChatGPT", desktop: "Claude" };
 type Task = "connect" | "download" | "terminal" | "remove" | "update";
+type SetupResult = Reply & { task?: Task; target?: string; clientKey?: string };
 const send = (action: string, en: boolean, keys: string[] = [], prompt = "") =>
   window.__TAURI__.core.invoke<Reply>("setup_request", {
     action,
@@ -103,9 +106,8 @@ function Connect() {
   const shortcuts = useShortcuts(en, settings);
   const feedbackForm = useFeedback(en, settings, true);
   const [info, setInfo] = useState<Reply>();
-  const [result, report] = useState<Reply>({});
-  const [target, setTarget] = useState("");
-  const [task, setTask] = useState<Task>();
+  const [result, report] = useState<SetupResult>({});
+  const { task, target = "" } = result;
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [copy, setCopy] = useState<"" | "ok" | "failed">("");
@@ -218,32 +220,35 @@ function Connect() {
       window.removeEventListener("focus", check);
     };
   }, [busy, manage, task, result.status, en]);
-  const reset = () => {
-    report({});
-    verify(false);
-    setCopy("");
-    setTask(undefined);
-  };
   const run = async (kind: Task, key?: string, label = "") => {
     if (lock.current) return;
     lock.current = true;
     started.current = Date.now();
     setActivity(undefined);
     setShowActivity(true);
-    reset();
+    // A fast reply can commit ahead of the button's transition in WebKit.
+    // Always publish a result together with its action and client identity.
+    const context = { task: kind, clientKey: key, target: label };
+    report(context);
+    verify(false);
+    setCopy("");
     setBusy(true);
-    setTarget(label);
-    setTask(kind);
     try {
       const reply = await send(kind, en, key ? [key] : []);
-      report(
-        kind === "download"
+      report({
+        ...(kind === "download"
           ? { status: reply.opened ? "download" : "failed" }
-          : reply,
-      );
+          : reply),
+        ...context,
+      });
       if (reply.status === "missing") setInfo(await send("detect", en));
+      if (reply.status === "done") {
+        setInfo((current) =>
+          current?.repairFailed ? { ...current, repairFailed: false } : current,
+        );
+      }
     } catch {
-      report({ status: "failed" });
+      report({ ...context, status: "failed" });
     } finally {
       lock.current = false;
       setBusy(false);
@@ -279,9 +284,13 @@ function Connect() {
       setResumeFailed(true);
     }
   }
+  const repairFailed = info?.repairFailed && !result.status;
   const alert =
-    colors.failed || info?.status === "failed" || result.status === "failed";
-  const working = !busy && showActivity && activity;
+    colors.failed ||
+    info?.status === "failed" ||
+    result.status === "failed" ||
+    repairFailed;
+  const working = !busy && !repairFailed && showActivity && activity;
   const stage = working ? working.stage : undefined;
   function message() {
     if (colors.failed)
@@ -293,6 +302,11 @@ function Connect() {
       return t(
         "앱을 확인하지 못했어요. 박튠을 다시 열어 주세요.",
         "Couldn’t check your apps. Reopen BakTune.",
+      );
+    if (repairFailed)
+      return t(
+        "기존 연결을 갱신하지 못했어요. 박튠을 응용 프로그램에 넣고 AI 앱을 다시 연결해 주세요.",
+        "Couldn’t refresh your connection. Move BakTune to Applications and reconnect your AI app.",
       );
     if (alert && result.detail?.includes("Existing BakTune"))
       return t(
@@ -312,11 +326,7 @@ function Connect() {
     if (result.status === "stopped")
       return t("연결을 중단했어요.", "Setup stopped.");
     if (result.status === "missing" || result.status === "download") {
-      if (
-        info?.detected?.some(
-          (key) => clients[key as keyof typeof clients] === target,
-        )
-      )
+      if (result.clientKey && info?.detected?.includes(result.clientKey))
         return "";
       return t(
         `${target} 앱을 응용 프로그램에 넣고 여기로 돌아오세요.`,
@@ -476,7 +486,7 @@ function Connect() {
                         variant="ghost"
                         aria-pressed={key === colors.palette}
                         isDisabled={busy}
-                        clickAction={() => void colors.choose(key)}
+                        onClick={() => void colors.choose(key)}
                       >
                         <span className="orb-choice">
                           <span
@@ -506,7 +516,7 @@ function Connect() {
                       label={t(`${name} 연결`, `Connect ${name}`)}
                       variant="ghost"
                       isDisabled={busy || inPlayer}
-                      clickAction={() => void run("terminal", key, name)}
+                      onClick={() => void run("terminal", key, name)}
                     />
                   ))}
                 </div>
@@ -542,7 +552,7 @@ function Connect() {
                         : t("제거 확인", "Review removal")
                     }
                     isDisabled={busy || inPlayer}
-                    clickAction={() => void run(key)}
+                    onClick={() => void run(key)}
                   />
                 </div>
               ))}
@@ -613,7 +623,7 @@ function Connect() {
                       isDisabled={
                         busy || !info?.detected || (inPlayer && !!installed)
                       }
-                      clickAction={() =>
+                      onClick={() =>
                         void run(installed ? "connect" : "download", key, name)
                       }
                     />
@@ -635,13 +645,13 @@ function Connect() {
                       variant="secondary"
                       label={t("최근 작업 이어하기", "Resume latest")}
                       isDisabled={busy}
-                      clickAction={() => void library("recent")}
+                      onClick={() => void library("recent")}
                     />
                     <Button
                       variant="ghost"
                       label={t("프로젝트 열기", "Open project")}
                       isDisabled={busy}
-                      clickAction={() => void library("sessions")}
+                      onClick={() => void library("sessions")}
                     />
                   </div>
                   {libraryError && (
@@ -693,4 +703,41 @@ function Connect() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<Connect />);
+function FeedbackDraft() {
+  const en = window.bakLanguage === "en";
+  const dark =
+    window.bakTheme === "dark" ||
+    (window.bakTheme !== "light" &&
+      matchMedia("(prefers-color-scheme: dark)").matches);
+  const [, settings] = useState<false>(false);
+  const feedback = useFeedback(en, settings, true);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (feedback.open) opened.current = true;
+    else if (opened.current)
+      void window.__TAURI__.core.invoke("dismiss_feedback", {});
+  }, [feedback.open]);
+  return (
+    <Theme theme={neutralTheme} mode={dark ? "dark" : "light"}>
+      {!feedback.open && (
+        <main>
+          <section className="launch start" style={{ gridRow: 2 }}>
+            <h1>{en ? "Review feedback" : "피드백 확인"}</h1>
+            <Button
+              variant="secondary"
+              label={en ? "Close" : "닫기"}
+              clickAction={() =>
+                void window.__TAURI__.core.invoke("dismiss_feedback", {})
+              }
+            />
+          </section>
+        </main>
+      )}
+      {feedback.dialog}
+    </Theme>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  window.bakDraftOnly ? <FeedbackDraft /> : <Connect />,
+);

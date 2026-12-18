@@ -6,13 +6,18 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function until(f) {
     const deadline = Date.now() + 22000;
-    do {
+    while (true) {
       const result = f();
       if (result) return result;
+      if (Date.now() >= deadline) throw Error("timeout " + f);
       await wait(50);
-    } while (Date.now() < deadline);
-    throw Error("timeout " + f);
+    }
   }
+  // Astryx also renders a separate, hidden status for each button.
+  const savedStatus = (label) =>
+    Array.from(
+      document.querySelectorAll('.live header span[role="status"]'),
+    ).some((node) => node.innerText.trim() === label);
   try {
     await log("boot " + performance.now());
     const state = await invoke("load_review");
@@ -138,7 +143,12 @@
       const click = async (text) => {
         const b = await until(() => {
           const el = buttonByText(text);
-          return el && !el.closest("[inert]") && !el.disabled && el;
+          return (
+            el &&
+            !el.closest('[inert], [aria-disabled="true"], [hidden]') &&
+            !el.disabled &&
+            el
+          );
         });
         b.click();
         await wait(80);
@@ -190,7 +200,11 @@
           throw Error("Wrong instrument");
         get("#B").click();
         get("#done").click();
-        await until(() => window.songHost.read(1)?.approved === "B");
+        await until(
+          () =>
+            window.songHost.read(1)?.approved === "B" &&
+            savedStatus("Complete"),
+        );
         await click("‹ Session");
         await click("Export WAVs");
         await until(() =>
@@ -269,8 +283,10 @@
         const button = await until(() =>
           Array.from(document.querySelectorAll("button:not(:disabled)")).find(
             (b) =>
-              b.innerText.trim() === label ||
-              b.getAttribute("aria-label") === label,
+              !b.closest('[inert], [aria-disabled="true"], [hidden]') &&
+              b.getClientRects().length > 0 &&
+              (b.innerText.trim() === label ||
+                b.getAttribute("aria-label") === label),
           ),
         );
         button.click();
@@ -588,7 +604,13 @@
           throw Error("Wrong take");
         el("#B").click();
         el("#done").click();
-        await until(() => window.songHost.read(1)?.approved === "B");
+        // The host snapshot is updated before React commits the saved status
+        // and enables navigation. Wait for both parts of the interaction.
+        await until(
+          () =>
+            window.songHost.read(1)?.approved === "B" &&
+            savedStatus("Choice saved"),
+        );
         await clickLabel("Back to session");
         (
           await until(() =>
@@ -668,7 +690,10 @@
           document.querySelector(".home-mark").click();
           await until(() => returned);
           window.bakResume = resume;
-          if (frame.contentDocument !== before || !el("#audition").textContent.includes("C"))
+          if (
+            frame.contentDocument !== before ||
+            !el("#audition").textContent.includes("C")
+          )
             throw Error("Home reset player");
         }
         await log("Single-window home and resume OK");
@@ -899,7 +924,8 @@
       await until(() => ctx.state === "suspended");
       const pausedAt = ctx.currentTime;
       await wait(120);
-      if (ctx.currentTime !== pausedAt) throw Error("Paused audio clock advanced");
+      if (ctx.currentTime !== pausedAt)
+        throw Error("Paused audio clock advanced");
       tap.onaudioprocess = null;
       tap.disconnect();
       hit("#play");
@@ -970,6 +996,22 @@
     await log("DONE " + JSON.stringify((await invoke("load_review")).revision));
     if (home) await invoke("close_probe");
   } catch (e) {
+    const frame = document.querySelector(".live iframe");
+    const doc = frame?.contentDocument;
+    if (frame) {
+      await log(
+        "Frame " +
+          JSON.stringify({
+            src: frame.getAttribute("src"),
+            ready: doc?.readyState,
+            loaded: !!frame.contentWindow?.info,
+            mainHidden: doc?.querySelector("main")?.hidden,
+            disabled: doc?.querySelector("#done")?.disabled,
+            retry: doc?.querySelector("#retry")?.hidden === false,
+            text: doc?.body?.innerText.slice(0, 230),
+          }),
+      );
+    }
     await log(
       "ERROR " + e + " " + e.stack + document.body.innerText.slice(0, 350),
     );

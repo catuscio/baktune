@@ -29,6 +29,7 @@ cp assets/brand/yuja.icns "$res/AppIcon.icns"
 plutil -replace CFBundleIconFile -string AppIcon "$info"
 cp tools/mac/setup.sh "$res/"
 .venv/bin/python -EsB tools/mac/embedded_runtime.py "$res/runtime"
+.venv/bin/python -EsB tools/mac/notices.py "$res"
 git ls-files -z -- .python-version LICENSE README.md README.ko.md SKILL.md pyproject.toml requirements.txt uv.lock scripts assets references docs agents skills tools | tar --null -T - -cf - | tar -xf - -C "$res/source"
 test ! -e "$res/source/relay"
 for file in references/controls{,.ko}.md assets/brand/octicons-LICENSE.txt; do

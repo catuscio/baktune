@@ -20,13 +20,9 @@ from core.tracks import (
     performance,
     playing_style,
 )
-from delivery import ArchiveAudit, build, sha
-from final_player import final_player
 from group_edits import integer as _int
 from group_edits import number as _number
-from performance_quality import compact
 from platform_io import relative_path
-from prepare import planned_sections, prepare
 from timing_map import song_grid
 
 ENGINE = "performance-2"
@@ -84,6 +80,8 @@ def _identifier(value):
 
 
 def _config(state, req):
+    from prepare import planned_sections
+
     tracks = {t["id"]: t for t in state["tracks"]}
     instrument = performance(state)
     style = playing_style(state)
@@ -156,6 +154,8 @@ def _config(state, req):
 
 
 def _hashes(root, studio, sections):
+    from delivery import sha
+
     return {
         "index": sha(_inside(root, studio, "index.html")),
         "data": {
@@ -189,7 +189,12 @@ def _space(path, size):
 
 
 def _prepare(req, root, state):
+    # Reopening a saved comparison needs only its verified metadata and audio.
+    # Load the rendering stack only when preparing or exporting new material.
+    from delivery import sha
     from live_review import validate_reply
+    from performance_quality import compact
+    from prepare import prepare
 
     validate_reply(req)
     projects.cancel_point(req.get("job"))
@@ -420,6 +425,8 @@ def _view(state, snap, review, plan, player, timing, checks):
 
 
 def _validated_layers(root, studio, checks):
+    from delivery import sha
+
     for key, h in checks["data"].items():
         _require(
             sha(_inside(root, studio, f"{int(key):02}", "data.js")) == h,
@@ -498,6 +505,9 @@ def _resume(root, view, snap):
 
 
 def _export(req, root, view, plan, snap, state, checks):
+    from delivery import ArchiveAudit, build, sha
+    from final_player import final_player
+
     job = req.get("job")
     _require(
         view["complete"],

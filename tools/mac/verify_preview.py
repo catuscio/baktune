@@ -22,6 +22,7 @@ APP_FILES = {
     "MacOS/BakTune",
     "MacOS/BakTuneUpdate",
     "Resources/setup.sh",
+    "Resources/THIRD-PARTY-NOTICES.txt",
     "Resources/AppIcon.icns",
     "Resources/runtime/bin/python3",
     "Resources/runtime/lib/libpython3.12.dylib",
@@ -162,6 +163,7 @@ def verify(folder):
         )
         helper = root / "BakTune.app/Contents/Resources"
         verify_runtime(helper / "runtime")
+        output(".venv/bin/python", "-EsB", "tools/mac/notices.py", "--check", helper)
         output("lipo", helper / "runtime/bin/python3", "-verify_arch", "arm64")
         source = helper / "source"
         paths = set(

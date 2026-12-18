@@ -80,6 +80,32 @@ class SongReview(SongOperations, unittest.TestCase):
             "song_prepare", revision=self.state["revision"], sections=self.sections
         )
 
+    def test_listening_to_existing_audio_skips_rendering_dependencies(self):
+        import subprocess
+        import sys
+
+        self.prepare()
+        # Use a fresh interpreter. The fixture generator already loaded SciPy.
+        subprocess.run(
+            [
+                sys.executable,
+                "-EsB",
+                "-c",
+                """
+import sys
+from projects import dispatch
+for action in ("song_open", "song_data"):
+    result = dispatch({"action": action, "project": sys.argv[1], "section": 1})
+    assert result["ready"]
+assert result["audio"]
+assert "scipy" not in sys.modules
+""",
+                self.project,
+            ],
+            cwd=Path(__file__).resolve().parent,
+            check=True,
+        )
+
     def test_only_successful_manual_preparation_consumes_its_exact_draft(self):
         req = {"project": self.project, "id": self.state["id"], "revision": 1}
         edit = {**req, "sections": self.sections, "draftToken": None}
@@ -204,7 +230,7 @@ class SongReview(SongOperations, unittest.TestCase):
             self.save(view, 1, "C", flag=True)
 
         with (
-            patch("song_review.final_player", side_effect=revisit),
+            patch("final_player.final_player", side_effect=revisit),
             self.assertRaises(ValueError),
         ):
             self.export(view)
@@ -279,10 +305,11 @@ class SongReview(SongOperations, unittest.TestCase):
         dest = Path(release["export"])
         previous = delivery.sha(dest / "Drums.zip")
         rendered = False
+        build = delivery.build
 
         def render(*args):
             nonlocal rendered
-            receipt = delivery.build(*args)
+            receipt = build(*args)
             rendered = True
             return receipt
 
@@ -291,7 +318,7 @@ class SongReview(SongOperations, unittest.TestCase):
                 raise InterruptedError
 
         with (
-            patch("song_review.build", side_effect=render),
+            patch("delivery.build", side_effect=render),
             patch("projects.cancel_point", side_effect=cancel),
             self.assertRaises(InterruptedError),
         ):

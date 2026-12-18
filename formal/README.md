@@ -210,7 +210,7 @@ files in temporary directories.
 
 ## Preview 11 recovery models
 
-- AppLifecycle covers host ownership, session routing and stale requests.
+- AppLifecycle covers host ownership, session routing, readiness and protecting an active editor. It also checks that update handoff stays within one installation, no player starts during exchange and a feedback draft cannot change the installation. The replacement and the retiring process count as one logical host during exchange.
 - EngineSupervisor covers startup, failure, replay limits and worker generations.
 - IPC covers message sequencing and request matching.
 - Persistence covers recovery of published project state.

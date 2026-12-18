@@ -20,7 +20,8 @@ for language in ko en; do
   HOME="$home" CFFIXED_USER_HOME="$home" BAKTUNE_PROBE_HOME="$home" \
     "$binary" "${args[@]}" >"$home/log" 2>&1 &
   pid=$!
-  for _ in {1..150}; do
+  # Leave room for a cold start and the probe's own 75-second deadline.
+  for _ in {1..450}; do
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.2
   done

@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import resource
+import sqlite3
 import statistics
 import sys
 import tempfile
@@ -70,6 +71,7 @@ async def run(args, home):
     }
     starts, scans, warm = [], [], []
     peak = 0
+    diagnostics = sys.platform == "darwin"
 
     async def cycle(*, fault=False, seconds=0):
         nonlocal peak
@@ -83,6 +85,7 @@ async def run(args, home):
             *(["-c", STOP] if fault else []),
             script,
             "--ipc-v1",
+            *(["--diagnostics"] if diagnostics else []),
             cwd=home,
             env=env,
             stdin=asyncio.subprocess.PIPE,
@@ -140,8 +143,26 @@ async def run(args, home):
     soak_until = time.monotonic() + args.hours * 3600
     while soak_until > time.monotonic():
         await cycle(seconds=min(900, soak_until - time.monotonic()))
+        print(
+            f"{len(scans)} clean sessions, {len(warm)} warm scans, "
+            f"{max(0, soak_until - time.monotonic()):.0f}s left",
+            file=sys.stderr,
+            flush=True,
+        )
     if digest(source) != original:
         raise RuntimeError("Source changed")
+    rows = None
+    if diagnostics:
+        db = home / "Library/Application Support/BakTune/Diagnostics/engine.sqlite3"
+        conn = sqlite3.connect(db.resolve(strict=True).as_uri() + "?mode=ro", uri=True)
+        try:
+            if conn.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                raise RuntimeError("Diagnostics store failed its integrity check")
+            rows = conn.execute("SELECT count(*) FROM events").fetchone()[0]
+            if rows != min(256, len(scans) + len(warm)):
+                raise RuntimeError("Unexpected diagnostics retention")
+        finally:
+            conn.close()
     print(
         json.dumps(
             {
@@ -151,6 +172,9 @@ async def run(args, home):
                 "handshake": measure(starts),
                 "cold_scan": measure(scans),
                 "warm_scan": measure(warm) if warm else None,
+                "warm_count": len(warm),
+                "clean_sessions": len(scans),
+                "diagnostic_rows": rows,
                 "peak_child_rss_mib": round(
                     peak / (1024**2 if sys.platform == "darwin" else 1024), 2
                 ),

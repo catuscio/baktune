@@ -44,7 +44,7 @@ https://github.com/catuscio/baktune
 
 ## 빠른 시작
 
-[Mac용 다운로드](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.10/BakTune-preview-arm64.zip) · Apple M 시리즈 · macOS 13 이상
+[Mac용 다운로드](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.11/BakTune-preview-arm64.zip) · Apple M 시리즈 · macOS 13 이상
 
 1. 녹음이 있는 Mac에서 압축을 풀고 **BakTune** 폴더를 **응용 프로그램**으로 옮긴 뒤 **BakTune.app**을 엽니다. [Apple 공증 전인 시험판입니다.](docs/free-preview.ko.md#security)
 2. **ChatGPT로 시작하기** 또는 **Claude로 시작하기**를 누릅니다. 열린 대화에서 요청을 확인하고 보냅니다. 입력칸이 비어 있다면 박튠에서 복사해 붙여 넣습니다.

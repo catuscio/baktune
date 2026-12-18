@@ -39,6 +39,7 @@ type Review = {
 };
 type Host = {
   loading: (value: boolean) => void;
+  playback: (playing: boolean) => void;
   read: (i: number) => Entry | null;
   save: (section: number, row: Entry) => Promise<void>;
   digest: typeof sha256;
@@ -60,8 +61,9 @@ const useScreen = create<{
   review?: Review;
   busy: boolean;
   loading: boolean;
+  playing: boolean;
   error: boolean;
-}>(() => ({ busy: false, loading: false, error: false }));
+}>(() => ({ busy: false, loading: false, playing: false, error: false }));
 const loading = (value: boolean) => useScreen.setState({ loading: value });
 
 const t = (ko: string, en: string) => (locale === "ko" ? ko : en);
@@ -97,6 +99,7 @@ async function load() {
 }
 window.bakHost = {
   loading,
+  playback: (playing) => useScreen.setState({ playing }),
   read: (i) => useScreen.getState().review!.saved[i],
   digest: sha256,
   label,
@@ -125,6 +128,7 @@ function App() {
   const error = useScreen((s) => s.error);
   const busy = useScreen((s) => s.busy);
   const audioLoading = useScreen((s) => s.loading);
+  const playing = useScreen((s) => s.playing);
   const [sessionBusy, setSessionBusy] = useState(false);
   const [selected, open] = useState<number>();
   const section = selected ?? initialSection;
@@ -149,6 +153,28 @@ function App() {
     const pair = waveColors[colors.palette][dark ? "dark" : "light"];
     document.documentElement.dataset.waveColors = pair.join(" ");
   }, [colors.palette, dark]);
+  // Only the example bypasses Songs, which owns the editor state for a real
+  // project. A paused example can hand off to the user's recording folder.
+  const demo = scope === "demo" && !!review;
+  const demoIdle =
+    demo &&
+    !busy &&
+    !error &&
+    !colors.saving &&
+    !preferences &&
+    !feedback.open &&
+    !shortcuts.open &&
+    !openingHome &&
+    (!section || (!audioLoading && !playing));
+  useLayoutEffect(() => {
+    if (!demo) return;
+    void invoke("player_editor", {
+      idle: demoIdle,
+      open: false,
+      canSave: false,
+      en: uiLanguage === "en",
+    }).catch(() => useScreen.setState({ error: true }));
+  }, [demo, demoIdle, uiLanguage]);
   function applyDisplay(value: DisplayPreference) {
     if (value === "ko" || value === "en") {
       setLocale(value);

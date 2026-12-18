@@ -1,5 +1,5 @@
-//! Single owner per installed executable. A replacement has a different inode,
-//! so it can complete the hidden startup handshake while the old app runs.
+//! One installation owns the profile. Each executable inode has a separate
+//! launch broker so a replacement can finish its hidden startup handshake.
 use crate::{setup, setup_menu as menu};
 use serde_json::{Value, json};
 use std::{
@@ -35,7 +35,7 @@ pub fn generation() -> u64 {
 }
 pub static IDLE: AtomicBool = AtomicBool::new(false);
 static READY: AtomicBool = AtomicBool::new(false);
-static OWNER: OnceLock<(File, UnixListener)> = OnceLock::new();
+static OWNER: OnceLock<(File, UnixListener, File)> = OnceLock::new();
 fn invalid() -> io::Error {
     io::Error::other("Invalid BakTune launch or changed pairing")
 }
@@ -149,30 +149,95 @@ fn endpoints(home: &Path) -> io::Result<(PathBuf, PathBuf)> {
     Ok((base.with_extension("lock"), base.with_extension("sock")))
 }
 
-pub fn claim(kind: &setup::Launch) -> io::Result<bool> {
-    // A draft owns a private stdin/stdout exchange and cannot activate a player.
-    if *kind == setup::Launch::Setup && env::args_os().any(|a| a == "--feedback-draft") {
-        return Ok(true);
-    }
-    let home = env::home_dir().ok_or_else(invalid)?;
-    let (file, socket) = endpoints(&home)?;
-    let lock = OpenOptions::new()
+fn private_lock(path: &Path) -> io::Result<File> {
+    let file = OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(file)?;
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let m = file.metadata()?;
+    if !m.is_file()
+        || m.nlink() != 1
+        || m.mode() & 0o077 != 0
+        || m.uid() != unsafe { libc::geteuid() }
+    {
+        return Err(invalid());
+    }
+    Ok(file)
+}
+
+fn flock(file: &File, flags: libc::c_int) -> io::Result<()> {
+    if unsafe { libc::flock(file.as_raw_fd(), flags) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+fn profile_lock(dir: &Path, exe: &Path, bootstrapping: bool) -> io::Result<File> {
+    // Serialize only acquisition. A flock downgrade can momentarily release
+    // the lock, so no competing copy may probe it while we publish the path.
+    let gate = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(dir)?;
+    flock(&gate, libc::LOCK_EX)?;
+    let mut file = private_lock(&dir.join("profile.lock"))?;
+    let path = exe.as_os_str().as_encoded_bytes();
+    match flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
+        Ok(()) => {
+            file.set_len(0)?;
+            file.write_all(path)?;
+            flock(&file, libc::LOCK_SH | libc::LOCK_NB)?;
+        }
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+            let conflict = io::ErrorKind::AlreadyExists;
+            if !bootstrapping {
+                return Err(conflict.into());
+            }
+            flock(&file, libc::LOCK_SH | libc::LOCK_NB)?;
+            let mut owner = Vec::new();
+            (&file)
+                .take(path.len() as u64 + 1)
+                .read_to_end(&mut owner)?;
+            if owner != path {
+                return Err(conflict.into());
+            }
+        }
+        Err(e) => return Err(e),
+    }
+    Ok(file)
+}
+
+fn draft_isolated(kind: &setup::Launch, updating: bool) -> io::Result<bool> {
+    if *kind != setup::Launch::Setup || updating {
+        return Err(invalid());
+    }
+    Ok(true)
+}
+
+pub fn claim(kind: &setup::Launch) -> io::Result<bool> {
+    // A draft owns a private stdin/stdout exchange and cannot activate a player.
+    if setup::draft_only() {
+        return draft_isolated(kind, env::args_os().any(|a| a == "--await-update"));
+    }
+    let home = env::home_dir().ok_or_else(invalid)?;
+    let (file, socket) = endpoints(&home)?;
+    let lock = private_lock(&file)?;
+    let updating = env::args_os().any(|a| a == "--await-update");
+    if updating && *kind != setup::Launch::Setup {
+        return Err(invalid());
+    }
     let msg = if *kind == setup::Launch::Player {
         json!({"runtime":env::var("BAKTUNE_AGENT_RUNTIME").ok(),"scope":env::var("BAKTUNE_AGENT_SCOPE").ok(),"connection":env::var("BAKTUNE_CONNECTION").ok()})
     } else {
         Value::Null
     };
-    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_NB | libc::LOCK_EX) } != 0 {
-        if io::Error::last_os_error().raw_os_error() != Some(libc::EWOULDBLOCK)
-            || env::args_os().any(|a| a == "--await-update")
-        {
+    if let Err(e) = flock(&lock, libc::LOCK_NB | libc::LOCK_EX) {
+        if e.kind() != io::ErrorKind::WouldBlock || updating {
             return Err(invalid());
         }
         let start = Instant::now();
@@ -195,10 +260,16 @@ pub fn claim(kind: &setup::Launch) -> io::Result<bool> {
             return Err(invalid());
         }
         if !msg.is_null() {
-            println!("BAKTUNE_READY");
+            // The owning player is already visible even if its caller quit.
+            let _ = writeln!(io::stdout(), "BAKTUNE_READY");
         }
         return Ok(false);
     }
+    let profile = profile_lock(
+        file.parent().ok_or_else(invalid)?,
+        &env::current_exe()?.canonicalize()?,
+        updating,
+    )?;
     if socket
         .symlink_metadata()
         .is_ok_and(|m| m.file_type().is_socket())
@@ -206,19 +277,19 @@ pub fn claim(kind: &setup::Launch) -> io::Result<bool> {
         fs::remove_file(&socket)?;
     }
     let listener = UnixListener::bind(socket)?;
-    OWNER.set((lock, listener)).map_err(|_| invalid())?;
+    OWNER
+        .set((lock, listener, profile))
+        .map_err(|_| invalid())?;
     if !msg.is_null() {
         let pair = Pair::from_message(&msg)?;
         pair.validate(&home)?;
         *PLAYER.lock().map_err(|_| invalid())? = Some(pair);
-    } else if !env::args_os().any(|a| a == "--await-update") {
-        let _ = crate::migration::repair();
     }
     Ok(true)
 }
 
 pub fn listen(app: &AppHandle) {
-    let Some((_, listener)) = OWNER.get() else {
+    let Some((_, listener, _)) = OWNER.get() else {
         return;
     };
     let app = app.clone();
@@ -345,6 +416,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn draft_cannot_boot_an_updater_or_player() {
+        use setup::Launch::{Player, Setup};
+        assert!(draft_isolated(&Setup, false).unwrap());
+        for (kind, updating) in [(Player, false), (Player, true), (Setup, true)] {
+            assert!(draft_isolated(&kind, updating).is_err());
+        }
+    }
+
+    #[test]
     fn forwarded_scope_is_checked_against_active_connection() {
         let dir = env::temp_dir().join(format!("bt-pair-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
@@ -373,6 +453,52 @@ mod tests {
         fs::write(root.join("active"), "/tmp/stale").unwrap();
         assert!(pair.validate(&home).is_err());
         fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn profile_handoff_excludes_other_installations_until_last_exit() {
+        let dir = env::temp_dir().join(format!("bt-profile-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let a = Path::new("/Applications/BakTune");
+        let b = Path::new("/Downloads/BakTune");
+        let claim = |path, boot| profile_lock(&dir, path, boot);
+        let owner = claim(a, false).unwrap();
+        for (path, boot) in [(a, false), (b, false), (b, true)] {
+            assert_eq!(
+                claim(path, boot).unwrap_err().kind(),
+                io::ErrorKind::AlreadyExists
+            );
+        }
+        let successor = claim(a, true).unwrap();
+        drop(owner);
+        assert_eq!(
+            claim(b, false).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        drop(successor);
+        drop(claim(b, false).unwrap());
+        // Older versions do not hold a profile lock during the update.
+        drop(claim(a, true).unwrap());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn profile_lock_never_truncates_linked_files() {
+        let dir = env::temp_dir().join(format!("bt-profile-links-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let victim = dir.join("victim");
+        let lock = dir.join("profile.lock");
+        private_lock(&victim)
+            .unwrap()
+            .write_all(b"original")
+            .unwrap();
+        fs::hard_link(&victim, &lock).unwrap();
+        assert!(profile_lock(&dir, Path::new("/app"), false).is_err());
+        fs::remove_file(&lock).unwrap();
+        std::os::unix::fs::symlink(&victim, &lock).unwrap();
+        assert!(profile_lock(&dir, Path::new("/app"), false).is_err());
+        assert_eq!(fs::read(victim).unwrap(), b"original");
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

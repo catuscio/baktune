@@ -79,7 +79,7 @@ fn download(url: &str, limit: u64) -> Result<Vec<u8>> {
             }
             data.extend_from_slice(&buf[..n]);
             if limit == LIMIT && data.len() / 524288 != (data.len() - n) / 524288 {
-                println!("{}", data.len());
+                writeln!(io::stdout(), "{}", data.len())?;
             }
         }
         Ok(())
@@ -282,17 +282,19 @@ fn apply(
     );
     let sig = fetch(&format!("{url}.sig"), 64)?;
     let bytes = fetch(&url, LIMIT)?;
-    println!("verify");
+    writeln!(io::stdout(), "verify")?;
     let next = unpack(tmp.path(), &bytes, &sig, target)?;
     // Locks follow directory inodes across RENAME_SWAP. Hold both through activation.
     let _next_lock = lock_bundle(&next)?;
     check(bundle(app)? == old, "app changed")?;
-    println!("install");
+    // Failed progress delivery means the requesting app has gone away.
+    // Abort here while the current bundle is still untouched.
+    writeln!(io::stdout(), "install")?;
     install(app, &next, tmp, home)
 }
 fn main() {
     if let Err(err) = run() {
-        eprintln!("{err}");
+        let _ = writeln!(io::stderr(), "{err}");
         std::process::exit(1)
     }
 }

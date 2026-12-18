@@ -19,8 +19,85 @@ struct Engine {
     sequence: u64,
     last: Instant,
 }
+// Keep the group leader unreaped until its entire private group is stopped.
+// A reaped PID can be reused, so never call Child::try_wait on macOS.
+#[cfg(target_os = "macos")]
+mod groups {
+    use super::*;
+    use std::os::unix::process::CommandExt;
+
+    // Separate from WORKER: shutdown must interrupt a blocked request and the
+    // out-of-band cancel process without acquiring the supervisor lock.
+    static LIVE: Mutex<Option<Vec<u32>>> = Mutex::new(Some(Vec::new()));
+
+    pub fn spawn(command: &mut Command) -> io::Result<Child> {
+        let mut live = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+        let ids = live.as_mut().ok_or_else(|| io::Error::other("Exiting"))?;
+        let child = command.process_group(0).spawn()?;
+        ids.push(child.id());
+        Ok(child)
+    }
+
+    pub fn exited(id: u32) -> io::Result<bool> {
+        loop {
+            // SAFETY: initialized buffer (si_pid stays zero without an event).
+            // WNOWAIT preserves the PID reservation even following a crash.
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            let result = unsafe {
+                libc::waitid(
+                    libc::P_PID,
+                    id,
+                    &mut info,
+                    libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+                )
+            };
+            if result == 0 {
+                return Ok(unsafe { info.si_pid() } != 0);
+            }
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::Interrupted {
+                return Err(error);
+            }
+        }
+    }
+
+    fn stop(id: u32) {
+        // All registered children were spawned with PGID = PID. Only Drop
+        // reaps them, after deregistering under LIVE. Fail closed on ECHILD.
+        if id > 1 && id <= i32::MAX as u32 && exited(id).is_ok() {
+            unsafe {
+                libc::killpg(id as libc::pid_t, libc::SIGKILL);
+            }
+        }
+    }
+
+    pub fn remove(id: u32) {
+        let mut live = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(ids) = live.as_mut()
+            && let Some(index) = ids.iter().position(|pid| *pid == id)
+        {
+            stop(ids.swap_remove(index));
+        }
+    }
+
+    pub(super) fn close(ids: &mut Option<Vec<u32>>) {
+        for id in ids.take().unwrap_or_default() {
+            stop(id);
+        }
+    }
+
+    pub fn shutdown() {
+        close(&mut LIVE.lock().unwrap_or_else(|p| p.into_inner()));
+    }
+}
+#[cfg(target_os = "macos")]
+pub use groups::shutdown;
+
 impl Drop for Engine {
     fn drop(&mut self) {
+        #[cfg(target_os = "macos")]
+        groups::remove(self.child.id());
+        #[cfg(not(target_os = "macos"))]
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -90,11 +167,14 @@ impl Engine {
         Self::spawn(command, START_TIMEOUT)
     }
     fn spawn(mut command: Command, timeout: Duration) -> io::Result<Self> {
-        let mut child = command
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
+            .stderr(Stdio::null());
+        #[cfg(target_os = "macos")]
+        let mut child = groups::spawn(&mut command)?;
+        #[cfg(not(target_os = "macos"))]
+        let mut child = command.spawn()?;
         let mut input = child.stdin.take().unwrap();
         let mut output = BufReader::new(child.stdout.take().unwrap());
         let (requests, rx) = mpsc::channel::<Vec<u8>>();
@@ -126,6 +206,16 @@ impl Engine {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok(engine)
+    }
+    fn exited(&mut self) -> io::Result<bool> {
+        #[cfg(target_os = "macos")]
+        {
+            groups::exited(self.child.id())
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Ok(self.child.try_wait()?.is_some())
+        }
     }
     fn receive(&self, timeout: Duration) -> io::Result<Value> {
         self.replies.recv_timeout(timeout).map_err(|e| match e {
@@ -179,7 +269,7 @@ impl Supervisor {
             // The previous request was acknowledged. A process that exited
             // while idle may safely be replaced before submitting any action.
             if let Some(e) = self.engine.as_mut()
-                && e.child.try_wait()?.is_some()
+                && e.exited()?
             {
                 self.engine = None;
             }
@@ -196,7 +286,8 @@ impl Supervisor {
                     self.failures += 1;
                     self.last_failure = Some(Instant::now());
                     // Never log the request, paths, response text or Python stderr.
-                    eprintln!(
+                    let _ = writeln!(
+                        io::stderr(),
                         "BakTune engine transport {:?} (failure {})",
                         err.kind(),
                         self.failures
@@ -223,7 +314,9 @@ static WORKER: std::sync::LazyLock<Mutex<Supervisor>> = std::sync::LazyLock::new
         loop {
             std::thread::sleep(Duration::from_secs(10));
             if let Ok(mut s) = WORKER.try_lock()
-                && s.engine.as_ref().is_some_and(|e| e.last.elapsed() >= IDLE)
+                && s.engine
+                    .as_mut()
+                    .is_some_and(|e| e.last.elapsed() >= IDLE || e.exited().unwrap_or(true))
             {
                 s.engine = None;
             }
@@ -510,5 +603,77 @@ mod transport_tests {
         );
         s.last_failure = Some(Instant::now() - COOL_DOWN);
         assert!(s.run(&req, || fixture("echo '[1,{}]'"), SECOND).is_ok());
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod group_tests {
+    use super::*;
+    const SECOND: Duration = Duration::from_secs(2);
+
+    // A descendant with independent pipes simulates projects._run_engine.
+    // It holds an advisory lock for its lifetime so we can test that the
+    // process is gone without signalling, polling or reusing its PID.
+    fn nested(mode: &str) -> (Engine, std::fs::File) {
+        let dir = std::env::temp_dir().join(format!("bt-group-{}-{mode}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let file = std::fs::File::create(dir.join("lock")).unwrap();
+        let mut cmd = Command::new("/bin/sh");
+        cmd.current_dir(&dir).arg("-c").arg(format!(r#"
+            /usr/bin/perl -e 'open my $fh, ">>", "lock" or die; flock $fh, 2 or die; open my $out, ">", "started" or die; close $out; sleep 10' </dev/null >/dev/null &
+            while [ ! -e started ]; do sleep 0.01; done
+            echo '{{"ready":1}}'
+            read -r request
+            {mode}"#));
+        let engine = Engine::spawn(cmd, SECOND).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(!free(&file));
+        (engine, file)
+    }
+    fn free(file: &std::fs::File) -> bool {
+        use std::os::fd::AsRawFd;
+        unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
+    }
+    fn released(file: &std::fs::File) {
+        let began = Instant::now();
+        while !free(file) {
+            assert!(began.elapsed() < SECOND, "orphaned analyzer");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    #[test]
+    fn cleanup_after_leader_exit_and_deadline() {
+        for mode in ["exit 9", "exec sleep 10"] {
+            let (mut engine, file) = nested(mode);
+            assert!(!engine.exited().unwrap());
+            let err = engine
+                .call(&Value::Null, Duration::from_millis(300))
+                .unwrap_err();
+            assert_eq!(
+                err.kind(),
+                if mode == "exit 9" {
+                    io::ErrorKind::UnexpectedEof
+                } else {
+                    io::ErrorKind::TimedOut
+                }
+            );
+            drop(engine);
+            released(&file);
+        }
+    }
+    #[test]
+    fn cleanup_on_idle_and_shutdown() {
+        let (idle, lock1) = nested("idle");
+        let (closing, lock2) = nested("closing");
+        drop(idle);
+        released(&lock1);
+        assert!(!free(&lock2));
+        // Exercise shutdown on a local set of our children only. Concurrent
+        // tests continue to own the actual global worker registry.
+        let mut registry = Some(vec![closing.child.id()]);
+        groups::close(&mut registry);
+        assert!(registry.is_none());
+        released(&lock2);
+        drop(closing);
     }
 }

@@ -189,6 +189,7 @@ pub fn launch() -> Result<Launch, &'static str> {
 pub(crate) struct Session {
     pub updating: bool,
     pub opening: bool,
+    repair_failed: bool,
     player: bool,
     pub(crate) job: Option<Arc<Job>>,
     activated: Option<String>,
@@ -479,7 +480,10 @@ pub(crate) async fn setup_request(
                 let handle = app.clone();
                 std::thread::spawn(move || {
                     use std::io::Read;
-                    println!("BAKTUNE_MOUNTED");
+                    if writeln!(std::io::stdout(), "BAKTUNE_MOUNTED").is_err() {
+                        handle.exit(1);
+                        return;
+                    }
                     let mut signal = [0; 1];
                     if std::io::stdin().read_exact(&mut signal).is_err() || signal != [b'1'] {
                         handle.exit(1);
@@ -487,6 +491,12 @@ pub(crate) async fn setup_request(
                     }
                     let target = handle.clone();
                     let _ = handle.run_on_main_thread(move || {
+                        if let Ok(mut current) = target.state::<Shared>().lock() {
+                            current.updating = false;
+                        } else {
+                            target.exit(1);
+                            return;
+                        }
                         let _ = menu::attach(&target, en);
                         if let Some(view) = target.get_webview_window("setup") {
                             let _ = view.show();
@@ -514,7 +524,10 @@ pub(crate) async fn setup_request(
                     .map(str::to_owned)
                     .collect()
             };
-            return Ok(json!({"detected":detected,"prompt":invitation(en)}));
+            return Ok(json!({
+                "detected": detected, "prompt": invitation(en),
+                "repairFailed": session()?.repair_failed
+            }));
         }
         "repository" if clients.is_empty() && prompt.is_empty() => {
             #[cfg(feature = "probe")]
@@ -593,6 +606,9 @@ pub(crate) async fn setup_request(
     let mut session = session()?;
     session.job = None;
     let (reply, active) = result.map_err(|_| "Setup failed")?;
+    if reply["status"] == "done" {
+        session.repair_failed = false;
+    }
     session.activated = active;
     Ok(reply)
 }
@@ -627,12 +643,25 @@ fn setup_report(message: String) {
     std::process::exit(if message.starts_with("PASS ") { 0 } else { 2 });
 }
 
+pub(crate) fn draft_only() -> bool {
+    !cfg!(feature = "probe") && std::env::args_os().any(|arg| arg == "--feedback-draft")
+}
+
+#[cfg(not(feature = "probe"))]
+#[tauri::command]
+fn dismiss_feedback(app: AppHandle) {
+    if draft_only() {
+        app.exit(0);
+    }
+}
+
 pub fn run(mut context: tauri::Context<tauri::Wry>) {
     let player = &context.config().app.windows[0];
     let size = (player.width, player.height);
     context.config_mut().app.windows[0].create = false;
     let probe = cfg!(feature = "probe");
-    let waiting = !probe && std::env::args_os().any(|a| a == "--await-update");
+    let draft = draft_only();
+    let waiting = !probe && !draft && std::env::args_os().any(|a| a == "--await-update");
     #[cfg(feature = "probe")]
     let show_probe = crate::probe_home().join(".preview").is_file();
     #[cfg(not(feature = "probe"))]
@@ -647,7 +676,17 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
     } else {
         menu::language() == "en"
     };
-    let builder = tauri::Builder::default().manage(Shared::default());
+    // The profile lock is held before a normal launch repairs an existing
+    // installation. An updater or a private draft owns its own handshake.
+    #[cfg(not(feature = "probe"))]
+    let repair_failed = !waiting && !draft && crate::migration::repair().is_err();
+    #[cfg(feature = "probe")]
+    let repair_failed = false;
+    let builder = tauri::Builder::default().manage(Mutex::new(Session {
+        updating: waiting,
+        repair_failed,
+        ..Session::default()
+    }));
     #[cfg(feature = "probe")]
     let builder = builder.invoke_handler(tauri::generate_handler![
         setup_request,
@@ -656,17 +695,28 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
         crate::snapshot::snapshot
     ]);
     #[cfg(not(feature = "probe"))]
-    let builder = builder
-        .invoke_handler(crate::commands())
-        .on_menu_event(crate::player_menu::handle)
-        .plugin(
-            tauri::plugin::Builder::<tauri::Wry>::new("home")
-                .js_init_script("window.bakHome=true;")
-                .build(),
-        );
+    // A draft uses its own short-lived process and never owns the installation
+    // lock. Do not register setup, player, engine or update actions here.
+    let builder = if draft {
+        builder.invoke_handler(tauri::generate_handler![
+            crate::feedback::feedback_draft,
+            crate::feedback::feedback_enabled,
+            crate::feedback::submit_feedback,
+            dismiss_feedback
+        ])
+    } else {
+        builder
+            .invoke_handler(crate::commands())
+            .on_menu_event(crate::player_menu::handle)
+            .plugin(
+                tauri::plugin::Builder::<tauri::Wry>::new("home")
+                    .js_init_script("window.bakHome=true;")
+                    .build(),
+            )
+    };
     let app = builder
         .setup(move |app| {
-            if !probe && !waiting {
+            if !probe && !waiting && !draft {
                 menu::attach(app.handle(), en)?;
             }
             let lang = if en { "en" } else { "ko" };
@@ -688,7 +738,7 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
                     .inner_size(width, height)
                     .min_inner_size(820., 620.)
                     .initialization_script(format!(
-                        "window.bakLanguage='{lang}';window.bakTheme='{mode}';window.bakOrbPalette='{palette}';"
+                        "window.bakDraftOnly={draft};window.bakLanguage='{lang}';window.bakTheme='{mode}';window.bakOrbPalette='{palette}';"
                     ))
                     .on_navigation(local_setup)
                     .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
@@ -707,7 +757,7 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
                 });
             window.build()?;
             #[cfg(not(feature="probe"))]
-            crate::lifecycle::listen(app.handle());
+            if !draft { crate::lifecycle::listen(app.handle()); }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -728,6 +778,9 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
         .build(context)
         .expect("Could not open BakTune setup");
     app.run(|app, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            crate::worker::shutdown();
+        }
         if let tauri::RunEvent::ExitRequested {
             api, code: None, ..
         } = event

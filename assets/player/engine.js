@@ -880,6 +880,7 @@ async function init() {
     src = [];
     // A seek or loop change restarts synchronously on the same audio clock.
     queueMicrotask(suspendIfIdle);
+    window.bakHost?.playback?.(false);
     window.bakHost?.paused?.();
     playIcon(false);
     requestPaint();
@@ -964,6 +965,7 @@ async function init() {
       return s;
     });
     playing = true;
+    window.bakHost?.playback?.(true);
     playIcon(true);
     requestPaint();
   }

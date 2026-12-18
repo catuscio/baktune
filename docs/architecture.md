@@ -37,6 +37,8 @@ The Python worker accepts line-delimited requests. Use unique job IDs for cancel
 
 ## Audio and compatibility
 
+The Mac app bundles the Python interpreter and audio libraries. Its [Rust supervisor](../desktop/src-tauri/src/worker.rs) runs the engine in a separate process group so a stalled worker can be stopped without closing the window. After a connection failure it may repeat a scan, sharing status check or setup hint once. It never repeats an approval, save or export. A verified backup can be restored only at the musician’s request.
+
 - Keep Python CLI semantics and locked Python rendering shared with the desktop worker. Rust hosts the player. A DSP port must match filter boundaries, peak prominence and distance, assignment ties, FFT scaling and signed PCM conversion. Removing two peak constraints changed 11 kick and 8 snare detections to 56 and 101 on the synthetic example.
 - Compare PCM24 delivery using nearest-even rounding at 2²³. The general WAV writer has a distinct 2³¹ rounding step. In the original half-step test 4,096 of 8,192 samples differed with Rust round() and zero with round_ties_even(). See the [original dependency review and sources](https://github.com/catuscio/baktune/blob/v0.1.0-preview.2/docs/rust-dependency-review.ko.md).
 - Treat names as suggestions. Store the selected files in musician-confirmed order. Each mono recording contributes one channel and each stereo recording contributes left then right. Use this order in monitor matrices, detection lanes and dry checks. Preserve the original file boundaries at export.

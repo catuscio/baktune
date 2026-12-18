@@ -252,8 +252,13 @@ fn home_busy(_app: &tauri::AppHandle) -> bool {
 fn main() {
     #[cfg(all(target_os = "macos", not(feature = "probe")))]
     if std::env::args_os().any(|v| v == "--choose-song") {
+        use std::io::Write;
         match setup::choose_song() {
-            Ok(response) => println!("{response}"),
+            Ok(response) => {
+                if writeln!(std::io::stdout(), "{response}").is_err() {
+                    std::process::exit(1);
+                }
+            }
             Err(_) => std::process::exit(1),
         }
         return;
@@ -267,6 +272,20 @@ fn main() {
             Ok(true) => {}
             Ok(false) => return,
             Err(e) => {
+                if e.kind() == std::io::ErrorKind::AlreadyExists
+                    && *kind == setup::Launch::Setup
+                    && !std::env::args_os().any(|a| a == "--await-update")
+                {
+                    let en = setup_menu::language() == "en";
+                    rfd::MessageDialog::new()
+                        .set_title("BakTune")
+                        .set_description(if en {
+                            "Another copy of BakTune is open. Save your work and quit it before opening this copy."
+                        } else {
+                            "다른 위치의 박튠이 열려 있어요. 작업을 저장하고 먼저 열린 박튠을 종료한 뒤 다시 열어 주세요."
+                        })
+                        .show();
+                }
                 eprintln!("BakTune launch failed: {e}");
                 std::process::exit(1);
             }
@@ -395,6 +414,10 @@ fn main() {
         .build(context)
         .expect("BakTune launch failed")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if matches!(event, tauri::RunEvent::Exit) {
+                worker::shutdown();
+            }
             if let tauri::RunEvent::ExitRequested {
                 api, code: None, ..
             } = event

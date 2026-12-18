@@ -439,12 +439,14 @@ fn install(app: &AppHandle, tag: &str, size: u64) -> bool {
         Some(helper.wait().ok()?.success())
     };
     let done = run() == Some(true);
-    if let Ok(mut s) = state.lock() {
-        s.updating = false;
-    }
     if done {
+        // Keep the retiring host closed to handoffs until the event loop
+        // actually terminates. The new bundle already owns the pairing.
         app.exit(0);
     } else {
+        if let Ok(mut s) = state.lock() {
+            s.updating = false;
+        }
         progress(-1);
     }
     done

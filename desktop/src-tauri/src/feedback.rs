@@ -58,7 +58,8 @@ pub async fn feedback_draft(window: tauri::Webview) -> Option<String> {
     if !message_ok(&text) {
         return None;
     }
-    println!("DRAFT_READY");
+    // The assistant may disconnect after handing the draft to the user.
+    let _ = writeln!(std::io::stdout(), "DRAFT_READY");
     Some(text)
 }
 

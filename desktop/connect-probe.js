@@ -15,11 +15,11 @@
     if (!condition) throw Error(reason);
   };
 
-  // WebKit can suspend animation frames in a hidden window. Observe React's
-  // commits directly and share one deadline across every step of the probe.
-  const deadline = performance.now() + 20_000;
+  // Hidden WebKit windows can throttle timers. Bound each transition
+  // independently, plus a wall-clock cap for the entire two-surface tour.
+  const deadline = performance.now() + 75_000;
   function until(step, ready) {
-    const remaining = deadline - performance.now();
+    const remaining = Math.min(15_000, deadline - performance.now());
     check(remaining > 0, "Timeout at " + step);
     const current = ready();
     if (current) return current;
@@ -137,7 +137,8 @@
       : ["Resume latest", "Open project"]) {
       await press(".session-launch button", label);
       await until("session action complete", () =>
-        choices.every((button) => !button.matches(disabled)));
+        choices.every((button) => !button.matches(disabled)),
+      );
       check(!get(".session-launch + [role=status]"), "Session route " + label);
     }
     inView(".repository button");
@@ -177,7 +178,9 @@
       "minimal start",
     );
     check(
-      all(".orb-control > button").length === 1 && !!get("header .home-mark") && !get("header").innerText.trim(),
+      all(".orb-control > button").length === 1 &&
+        !!get("header .home-mark") &&
+        !get("header").innerText.trim(),
       "single settings icon",
     );
     function checkBadge() {
@@ -202,8 +205,13 @@
     const logo = () => {
       const mark = get("header .home-symbol");
       const style = getComputedStyle(mark);
-      check(mark.offsetWidth === 40 && mark.offsetHeight === 40 &&
-        style.webkitMaskRepeat === "no-repeat" && style.webkitMaskSize === "60px 60px", "Single centered logo");
+      check(
+        mark.offsetWidth === 40 &&
+          mark.offsetHeight === 40 &&
+          style.webkitMaskRepeat === "no-repeat" &&
+          style.webkitMaskSize === "60px 60px",
+        "Single centered logo",
+      );
       return style.backgroundColor;
     };
     const initialMark = logo();
@@ -220,7 +228,10 @@
       initial === "en"
         ? ["Jebikkot", "Bombit", "Noeul", "Yuja", "Bada"]
         : ["제비꽃", "봄빛", "노을", "유자", "바다"];
-    const selected = () => get('.orb-choices button[aria-pressed="true"]');
+    const paletteButtons = () =>
+      all(".orb-menu:not([inert]) .orb-choices button");
+    const selected = () =>
+      paletteButtons().find((b) => b.getAttribute("aria-pressed") === "true");
     check(
       all(".orb-choices button").length === palettes.length &&
         palettes.every((label, index) =>
@@ -230,12 +241,18 @@
       "Localized orb labels and saved palette",
     );
     async function choose(index) {
-      const button = all(".orb-choices button")[index];
+      const button = await until("enabled palette " + index, () => {
+        const candidate = paletteButtons()[index];
+        return candidate && !candidate.matches(disabled) && candidate;
+      });
       const originalMark = logo();
       button.focus();
       check(document.activeElement === button, "Palette keyboard focus");
       button.click();
-      await until("palette " + index, () => selected() === button);
+      await until(
+        "palette " + index,
+        () => selected() && selected() === paletteButtons()[index],
+      );
       check(
         logo() === originalMark &&
           get(".session-orb").dataset.palette ===
@@ -317,7 +334,9 @@
     await press(".request button", "Copy request");
     await until("copied", () => has(".request button", "Copied"));
     await press(".clients button", "Download Claude");
-    await until("download", () => has(".feedback", "Applications"));
+    await until("download", () =>
+      has(".feedback", "Install Claude in Applications"),
+    );
     window.dispatchEvent(new Event("focus"));
     await until("redetect", () => has(".clients", "Start with Claude"));
     await new Promise((resolve) => setTimeout(resolve, 120));
@@ -453,7 +472,10 @@
     // bringing the automated window to the front.
     function paintOrb() {
       if (!document.hidden) return;
-      Object.defineProperty(document, "hidden", { configurable: true, value: false });
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: false,
+      });
       document.dispatchEvent(new Event("visibilitychange"));
     }
     paintOrb();
@@ -556,7 +578,10 @@
     await capture("comparison");
     get("header .home-mark").click();
     await until("logo opens home", () => get(".clients"));
-    await press(".start > button", initial === "en" ? "View session progress" : "작업 현황 보기");
+    await press(
+      ".start > button",
+      initial === "en" ? "View session progress" : "작업 현황 보기",
+    );
     await until("session restored", () => get(".conversation"));
     await press("header button", initial === "en" ? "Settings" : "설정");
     (
