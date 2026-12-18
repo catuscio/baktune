@@ -1,6 +1,6 @@
 # Install BakTune on Mac
 
-[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 6
+[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 7
 
 [Download](#install) · [First launch](#security) · [Connect your assistant](#clients) · [Open your recordings](#ai) · [Update](#manage)
 
@@ -8,7 +8,7 @@
 
 ## 1. Open BakTune
 
-1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.6/BakTune-preview-arm64.zip) on the Mac with your recordings. Stay online for the first connection.
+1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.7/BakTune-preview-arm64.zip) on the Mac with your recordings. Stay online for the first connection.
 2. In **Finder → Downloads**, double-click **BakTune-preview-arm64.zip**. If you already see the **BakTune** folder, go to the next step.
 3. Drag the entire **BakTune** folder to **Applications** in the sidebar.
 4. In **Applications → BakTune**, double-click the **BakTune** app.
@@ -18,7 +18,7 @@ This preview has no Apple notarization. Continue only if you trust the publisher
 <details>
 <summary>Optional · Check the ZIP against the published checksum</summary>
 
-Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.6/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
+Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.7/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS

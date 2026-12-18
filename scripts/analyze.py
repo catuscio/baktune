@@ -1,11 +1,16 @@
 """Local bar-aligned, common-origin stem screening. No DAW writes."""
 
+from __future__ import annotations
+
 import argparse
 import csv
 import json
 import math
+from dataclasses import dataclass
 from functools import lru_cache
+from itertools import batched
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy import fft, signal
@@ -14,10 +19,40 @@ from core.tracks import BACKING, MICS, REFERENCES
 from studio import audio_io
 from timing_map import song_grid
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 
 def check(ok, msg):
     if not ok:
         raise ValueError(msg)
+
+
+def _spectrum(frames, taper, band):
+    """Keep only the microphone band and bound the windowed FFT workspace."""
+    count, channels, width = frames.shape
+    # The two FFT workers can round their last few transforms differently
+    # from full SIMD groups. Take equal, aligned batches from both halves
+    # and leave both original tails together for the final call.
+    half = (count + 1) // 2
+    batch = 32 * max(1, (2 * 1024 * 1024) // (64 * channels * taper.nbytes))
+    work = np.empty((min(4 * batch, count), channels, width), dtype=taper.dtype)
+    # Preserve the column-major summation order of the original masked bins.
+    result = np.empty((count, band.stop - band.start), dtype=taper.dtype, order="F")
+    for start in range(0, half, batch):
+        end = half if half - start <= 2 * batch else start + batch
+        left = frames[start:end]
+        right = frames[half + start : half + end]
+        block = work[: len(left) + len(right)]
+        np.multiply(left, taper, out=block[: len(left)])
+        np.multiply(right, taper, out=block[len(left) :])
+        bins = np.abs(fft.rfft(block, axis=-1, workers=2)[..., band])
+        energy = bins[:, 0] if channels == 1 else bins.mean(axis=1)
+        np.sqrt(energy[: len(left)], out=result[start:end])
+        np.sqrt(energy[len(left) :], out=result[half + start : half + end])
+        if end == half:
+            break
+    return result
 
 
 def events(path, role, *, window=None):
@@ -32,6 +67,17 @@ def events(path, role, *, window=None):
         if first >= stop:
             # A listening reference can end before this passage.
             return []
+        taper = np.hanning(w).astype("f")
+        freq = np.fft.rfftfreq(w, 1 / sr)
+        low, high = {
+            "oh": (7500, 16000),
+            "hat": (5500, 16000),
+            "bass": (40, 2400),
+            "kick": (40, 4200),
+            "snare": (500, 8500),
+            "tom": (60, 3500),
+        }.get(role, (100, 10500))
+        band = slice(freq.searchsorted(low), freq.searchsorted(high, side="right"))
         block = 12 * sr
         for start in range(first // block * block, stop, block):
             # Keep the original detector's hop lattice even after a seek.
@@ -45,20 +91,11 @@ def events(path, role, *, window=None):
             if len(x) < w * 3 or np.max(np.abs(x)) < 1e-5:
                 continue
             frames = np.lib.stride_tricks.sliding_window_view(x, w, axis=0)[::step]
-            z = np.abs(
-                fft.rfft(frames * np.hanning(w).astype("f"), axis=-1, workers=2)
-            ).mean(axis=1)
-            freq = np.fft.rfftfreq(w, 1 / sr)
-            low, high = {
-                "oh": (7500, 16000),
-                "hat": (5500, 16000),
-                "bass": (40, 2400),
-                "kick": (40, 4200),
-                "snare": (500, 8500),
-                "tom": (60, 3500),
-            }.get(role, (100, 10500))
-            z = np.sqrt(z[:, (freq >= low) & (freq <= high)])
-            strength = np.maximum(z[3:] - z[:-3], 0).sum(1)
+            z = _spectrum(frames, taper, band)
+            onset = z[3:] - z[:-3]
+            np.maximum(onset, 0, out=onset)
+            strength = onset.sum(1)
+            del z, onset
             if not strength.size:
                 continue
             for j in signal.find_peaks(
@@ -73,6 +110,15 @@ def events(path, role, *, window=None):
     return [(t, v / top) for t, v in peaks if v >= 0.48 * top and v > 1e-5]
 
 
+@dataclass(frozen=True)
+class _Measurements:
+    attacks: Callable
+    polarity: Callable
+
+    def __call__(self, path, role, revision):
+        return self.attacks(path, role, revision)
+
+
 def attack_cache():
     """Retain measurements only, within one connection. Regrid on every call."""
 
@@ -80,7 +126,12 @@ def attack_cache():
     def measure(path, role, revision):
         return tuple(events(path, role))
 
-    return measure
+    @lru_cache(maxsize=64)
+    def polarity(p, q, hits, band, sr, source, comparison, revisions):
+        # A tempo change alone cannot change the audio at these exact times.
+        return phase_rows(p, q, hits, list(band), sr, source, comparison)
+
+    return _Measurements(measure, polarity)
 
 
 def revision(path):
@@ -102,31 +153,41 @@ def phase_rows(p, q, hits, band, sr, source, comparison):
         for sides in (labels_x, labels_y):
             if len(sides) == 2:
                 pairs[sides[0], sides[1]] = []
-        for t in hits:
-            start = round((t - 0.02) * sr)
-            size = round(0.12 * sr)
-            if start < 0 or start + size > min(len(x), len(y)):
-                continue
-            x.seek(start)
-            y.seek(start)
-            raw = np.column_stack(
-                (x.read(size, always_2d=True), y.read(size, always_2d=True))
-            )
-            filtered = signal.sosfiltfilt(sos, raw.T)[
-                :, round(0.02 * sr) : round(0.09 * sr)
-            ]
-            channels = dict(zip(labels_x + labels_y, filtered, strict=True))
-            for (left, right), values in pairs.items():
-                a, b = channels[left], channels[right]
-                if min(np.std(a), np.std(b)) < 1e-6:
+        size = round(0.12 * sr)
+        crop = slice(round(0.02 * sr), round(0.09 * sr))
+
+        def windows():
+            for t in hits:
+                start = round((t - 0.02) * sr)
+                if start < 0 or start + size > min(len(x), len(y)):
                     continue
-                values.append(
-                    10
-                    * np.log10(
-                        (np.mean((a - b) ** 2) + 1e-15)
-                        / (np.mean((a + b) ** 2) + 1e-15)
+                x.seek(start)
+                y.seek(start)
+                yield np.column_stack(
+                    (x.read(size, always_2d=True), y.read(size, always_2d=True))
+                ).T
+
+        # Each hit keeps its own independent padding and filter state.
+        # Cap work per batch even for high-rate stereo microphones.
+        width = x.channels + y.channels
+        batch_size = max(1, min(16, 262144 // (size * width)))
+        for batch in batched(windows(), batch_size):
+            filtered = signal.sosfiltfilt(sos, np.stack(batch), axis=-1)[..., crop]
+            # Preserve the single-hit reductions and threshold comparison.
+            for hit in filtered:
+                channels = dict(zip(labels_x + labels_y, hit, strict=True))
+                levels = {name: np.std(data) for name, data in channels.items()}
+                for (left, right), values in pairs.items():
+                    if min(levels[left], levels[right]) < 1e-6:
+                        continue
+                    a, b = channels[left], channels[right]
+                    values.append(
+                        10
+                        * np.log10(
+                            (np.mean((a - b) ** 2) + 1e-15)
+                            / (np.mean((a + b) ** 2) + 1e-15)
+                        )
                     )
-                )
     return [
         [left, right, band, *phase_stats(values)]
         for (left, right), values in pairs.items()
@@ -367,8 +428,21 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
                         continue
                     peer = f"{other}{i}"
                     # Use both close mics' evidence irrespective of file order.
-                    probes = times | strong_times.get(peer, set())
-                    for row in phase_rows(main, p, sorted(probes), band, sr, tag, peer):
+                    probes = tuple(sorted(times | strong_times.get(peer, set())))
+                    if isinstance(cache, _Measurements) and not window:
+                        measured = cache.polarity(
+                            main,
+                            p,
+                            probes,
+                            tuple(band),
+                            sr,
+                            tag,
+                            peer,
+                            (stamps[main], stamps[p]),
+                        )
+                    else:
+                        measured = phase_rows(main, p, probes, band, sr, tag, peer)
+                    for row in measured:
                         pairs.setdefault((row[0], row[1], *band, *row[3:]), row)
     check(
         all(revision(p) == stamp for p, stamp in stamps.items()),

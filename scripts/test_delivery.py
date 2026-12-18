@@ -1,6 +1,7 @@
 """Exercise an end-to-end synthetic review without shipping fixture recordings."""
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -13,6 +14,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+import delivery
 from analyze import analyze
 from delivery import build, inspect, safe_names, selection, sha, verify_media
 from demo import make_demo
@@ -41,6 +43,72 @@ def decisions(folder, versions=("C", "B")):
     return state
 
 
+class Fingerprints(unittest.TestCase):
+    def test_block_hashes_match_frame_major_bytes_and_check_the_last_block(self):
+        rng = np.random.default_rng(1773)
+        samples = rng.uniform(-0.9, 0.9, size=(131075, 6))[::-1, ::2]
+        original = samples.copy()
+        expected = hashlib.sha256(delivery.codes(samples).tobytes()).hexdigest()
+        self.assertEqual(delivery.dry_hash(samples), expected)
+        pcm, floating = io.BytesIO(), io.BytesIO()
+        audio_io.write(pcm, samples[:, :2], 48000, subtype="PCM_24")
+        audio_io.write(floating, samples[:, 2:], 48000, subtype="FLOAT")
+        mixed = delivery.performance_hash([pcm, floating])
+        expected = hashlib.sha256(b"BakTune performance v1PCM_24/2/")
+        expected.update(delivery.codes(samples[:, :2]).tobytes())
+        expected.update(b"FLOAT/1/")
+        expected.update(samples[:, 2:].astype("<f4").tobytes())
+        self.assertEqual(mixed(samples), expected.hexdigest())
+        self.assertEqual(samples.tobytes(), original.tobytes())
+        for channel, value in [(0, 1.0), (1, 1 - 2**-26), (2, np.inf), (2, 1e90)]:
+            invalid = samples.copy()
+            invalid[-1, channel] = value
+            with (
+                self.subTest(channel=channel, value=value),
+                self.assertRaises(ValueError),
+            ):
+                mixed(invalid)
+
+
+class Archive(unittest.TestCase):
+    def test_deflate_blocks_roundtrip_and_fallback(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        rng = np.random.default_rng(272)
+        block = 32768
+        files = {
+            "02 킥.wav": rng.bytes(block * 5) + bytes(block * 2) + b"end",
+            "01 OH.wav": bytes(block * 4) + rng.bytes(block * 2),
+            "small.wav": b"abc",
+        }
+        for name, data in files.items():
+            (root / name).write_bytes(data)
+        for cpus, fallback in [(4, False), (4, True), (1, False), (None, False)]:
+            archive = root / f"{cpus}-{fallback}.zip"
+            with (
+                self.subTest(cpus=cpus, fallback=fallback),
+                patch("delivery.os.cpu_count", return_value=cpus),
+                patch("delivery._BLOCK", block),
+                patch(
+                    "delivery._deflate_block", wraps=delivery._deflate_block
+                ) as compress,
+                patch.object(delivery._ParallelDeflate, "attach", return_value=None)
+                if fallback
+                else contextlib.nullcontext(),
+                patch("zipfile.ZIP64_LIMIT", block * 3),
+            ):
+                delivery._archive(root, list(files), archive)
+                if fallback or cpus != 4:
+                    compress.assert_not_called()
+                else:
+                    self.assertEqual(compress.call_count, 14)
+                with zipfile.ZipFile(archive) as reader:
+                    self.assertEqual(reader.namelist(), list(files))
+                    self.assertIsNone(reader.testzip())
+                    for info in reader.infolist():
+                        self.assertEqual(info.compress_type, zipfile.ZIP_DEFLATED)
+                        self.assertEqual(reader.read(info), files[info.filename])
+
+
 class Delivery(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -54,6 +122,54 @@ class Delivery(unittest.TestCase):
 
     def build(self):
         return build(self.plan_path, self.snapshot, self.target)
+
+    def test_export_audit_rehashes_zip_and_wavs_without_inflating_twice(self):
+        result = self.build()
+        audit = delivery.ArchiveAudit(result["zip_sha256"], result["files"])
+        group = self.target / "Drums/group.json"
+        archive = self.target / "Drums.zip"
+        with (
+            patch.object(
+                zipfile.ZipFile, "open", side_effect=AssertionError("inflated twice")
+            ),
+            patch("delivery.sha", wraps=sha) as hashed,
+        ):
+            report = inspect(group, archive, audit)
+        self.assertEqual(report["files"], result["files"])
+        paths = {call.args[0] for call in hashed.call_args_list}
+        self.assertIn(archive, paths)
+        for name in result["files"]:
+            self.assertIn(group.parent / name, paths)
+        # An independent verification has no access to the prior export.
+        with (
+            patch.object(zipfile.ZipFile, "open", side_effect=OSError("fresh read")),
+            self.assertRaisesRegex(OSError, "fresh read"),
+        ):
+            inspect(group, archive)
+        # Even a valid ZIP with unchanged checksums for every member must
+        # be rejected if the container changed between the two passes.
+        with zipfile.ZipFile(archive, "a") as zipped:
+            zipped.comment = b"changed"
+        with self.assertRaisesRegex(ValueError, "Archive changed"):
+            inspect(group, archive, audit)
+
+    def test_no_audit_result_if_zip_changes_during_verification(self):
+        self.build()
+        group = self.target / "Drums/group.json"
+        archive = self.target / "Drums.zip"
+
+        def changed(path):
+            value = sha(path)
+            if path == archive:
+                with zipfile.ZipFile(archive, "a") as zipped:
+                    zipped.comment = b"changed"
+            return value
+
+        with (
+            patch("delivery.sha", changed),
+            self.assertRaisesRegex(ValueError, "Archive changed"),
+        ):
+            inspect(group, archive)
 
     def test_roundtrip(self):
         result = self.build()
@@ -155,6 +271,16 @@ class Delivery(unittest.TestCase):
             save(self.snapshot, dict(self.state, **case))
             with self.assertRaises(ValueError):
                 self.build()
+        self.assertFalse(self.target.exists())
+
+    def test_failed_compression_never_publishes(self):
+        with (
+            patch("delivery._BLOCK", 32768),
+            patch("delivery.os.cpu_count", return_value=2),
+            patch("delivery._deflate_block", side_effect=OSError("failed to compress")),
+            self.assertRaisesRegex(OSError, "failed to compress"),
+        ):
+            self.build()
         self.assertFalse(self.target.exists())
 
     def test_revisit_during_last_source_check(self):

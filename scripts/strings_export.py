@@ -104,19 +104,25 @@ def prepare(manifest, dest):
         publish_directory(root, dest)
 
 
-# Previous player shells from 10d102e, excluding only the per-song project JSON.
+# Player shells from 10d102e and Preview 6 (103cca7), excluding only project JSON.
 # Never execute a saved shell or accept different project bytes or audio.
 _PREVIOUS = {
-    (
-        "guitar",
-        "en",
-    ): "0b936f647ca68068db394f6607344ee15bb890764a987896c898be063110b954",
-    (
-        "guitar",
-        "ko",
-    ): "3628ecdb1deb269a9a09fc48f43f7c4d3bc6d0ae94340e849a175eb4e8cff980",
-    ("bass", "en"): "7273df8b2bad83374111a2f270711a78d336af43c707173853784b89ae1ae4c2",
-    ("bass", "ko"): "0e9fd64e414e7d4fa68a725239368c804061635b8c1f85b949a7cc82ca372436",
+    ("guitar", "en"): (
+        "0b936f647ca68068db394f6607344ee15bb890764a987896c898be063110b954",
+        "5963725e8a56af95d64e0dfba10784f017eac08fdd64890f5ab485e4a34f5b20",
+    ),
+    ("guitar", "ko"): (
+        "3628ecdb1deb269a9a09fc48f43f7c4d3bc6d0ae94340e849a175eb4e8cff980",
+        "55c36368c642c5b9b6dc3d38549aa643f2b5d279ab1167ae754c6e4fe9a9ab6e",
+    ),
+    ("bass", "en"): (
+        "7273df8b2bad83374111a2f270711a78d336af43c707173853784b89ae1ae4c2",
+        "1b70db22b3d2ec4bf3876a5521c582f0a98302fc1f0a3f752a5d7f337591ea07",
+    ),
+    ("bass", "ko"): (
+        "0e9fd64e414e7d4fa68a725239368c804061635b8c1f85b949a7cc82ca372436",
+        "e89f36ff0a21c54d6f1b1e145d12246af3492d08eede3d8739569af4454eefb3",
+    ),
 }
 
 
@@ -132,7 +138,7 @@ def _same_player(spec, studio, fresh):
     _, fresh_end = json.JSONDecoder().raw_decode(fresh_json)
     shell = hashlib.sha256((head + marker + tail[end:]).encode()).hexdigest()
     key = (spec["instrument"], spec.get("locale", "en"))
-    return tail[:end] == fresh_json[:fresh_end] and _PREVIOUS.get(key) == shell
+    return tail[:end] == fresh_json[:fresh_end] and shell in _PREVIOUS.get(key, ())
 
 
 def _choices(spec, studio, fresh, state):

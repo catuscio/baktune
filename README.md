@@ -1,33 +1,76 @@
-# BakTune
+<h1 align="center">BakTune</h1>
 
-[한국어](README.ko.md) · [Install on Mac](docs/free-preview.md) · [MIT](LICENSE)
+<p align="center">
+  <a href="desktop/src-tauri/Cargo.toml"><img src="https://img.shields.io/badge/Rust-292D32?logo=rust&amp;logoColor=white" alt="Rust"></a>
+  <a href="desktop/src-tauri/Cargo.toml"><img src="https://img.shields.io/badge/Tauri-2-096B7B?logo=tauri&amp;logoColor=white" alt="Tauri 2"></a>
+  <a href="desktop/package.json"><img src="https://img.shields.io/badge/TypeScript-2864A8?logo=typescript&amp;logoColor=white" alt="TypeScript"></a>
+  <a href="desktop/package.json"><img src="https://img.shields.io/badge/React-19-116580?logo=react&amp;logoColor=white" alt="React 19"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12%2B-306998?logo=python&amp;logoColor=white" alt="Python 3.12+"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/NumPy-193A64?logo=numpy&amp;logoColor=white" alt="NumPy"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/SciPy-365BAB?logo=scipy&amp;logoColor=white" alt="SciPy"></a>
+</p>
 
-BakTune is a local AI plugin for drum, guitar and bass timing. Tell your assistant what sounds off. Compare the original and suggested edits with the band, then export the WAVs you approve.
+<p align="center">
+  <a href="README.ko.md"><img src="https://img.shields.io/badge/%ED%95%9C%EA%B5%AD%EC%96%B4-315C87" alt="한국어"></a>
+  <a href="docs/free-preview.md"><img src="https://img.shields.io/badge/Install%20on%20Mac-AE4512?logo=apple&amp;logoColor=white" alt="Install on Mac"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-366553" alt="MIT License"></a>
+</p>
+
+BakTune is an AI plugin for tightening drum, guitar and bass timing on your Mac. Tell your assistant what sounds off. Listen to the original and the edit with the band, then export the takes you approve as WAVs.
+
+Unsure where to start? Ask your assistant **“How do I check my first recording with BakTune?”**
 
 ![BakTune playing two versions of the same passage](screenshots/hero-en.jpg)
 
+## For Agents
+
+Paste this request into your AI chat to try BakTune with an example song. You won’t need your own recordings.
+
+```text
+https://github.com/catuscio/baktune
+Read this repo and install BakTune
+on my Mac. Connect it to my AI app.
+Use the example song to show me how
+to compare an edit to the original.
+Guide me when you need my input.
+```
+
+A browser chat can guide you through installation. To open a song, use an [AI app with local tool access](docs/free-preview.md#clients).
+
 ## Quick start
 
-[Mac download · Preview 6](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.6/BakTune-preview-arm64.zip) · Apple silicon · macOS 13+ · [First launch and supported apps](docs/free-preview.md#clients)
+[Download for Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.7/BakTune-preview-arm64.zip) · Apple silicon · macOS 13+
 
-1. Unzip the download on your recording Mac. Open **BakTune.app**. [This preview has no Apple notarization.](docs/free-preview.md#security)
+1. Unzip the download on your recording Mac, move the **BakTune** folder to **Applications** and open **BakTune.app**. [This preview has no Apple notarization.](docs/free-preview.md#security)
 2. Click **Start with ChatGPT** or **Start with Claude**. Review and send the draft. If the chat is empty, copy the prompt from BakTune.
 3. Pick one song’s WAV folder when prompted. Tell the assistant which part to check, for example, “Check the bass against the kick. Show me where to listen first.”
 
-You need a local tool connection in your AI app. For an example without recordings, send “Open the BakTune example” instead.
-
-[Connect your own WAV folder](docs/free-preview.md#ai) · [Compare and export](docs/free-preview.md#source) · [Update from an older preview](docs/free-preview.md#manage)
+[Connect your own WAV folder](docs/free-preview.md#ai) · [Compare and export](docs/free-preview.md#source) · [Update from an older version](docs/free-preview.md#manage)
 
 ## How it works
 
 1. Choose the performance and a timing reference. Link only tracks recorded together on the same take. Keep independently played doubles separate.
-2. Ask about a passage. For example, “Does the bass come in before the kick after the break? Just measure it.”
+2. Give your assistant the BPM or pick a [tempo suggestion](docs/local-mcp.md#song-progress) if one appears. Ask about a passage, for example, “Does the bass come in before the kick after the break? Just measure it.”
 3. Ask for an edit. Loop the passage with the band. Compare A (original) with the alternatives, approve a take or mark it to revisit.
 4. Export after deciding on every passage. Listen to the result in your mix.
 
-## Your music stays yours
+If you see an orb at the top right of the player, choose **Orb → Shortcuts** to see the keys. Editable comparisons autosave as drafts in the `.baktune` project. Press **⌘S** to save immediately. Sharing and approval are separate choices. [Orb settings and waveforms](references/controls.md#player) · [Mixer and metronome](references/controls.md#mixer) · [All shortcuts](references/controls.md#shortcuts)
 
-BakTune processes audio locally and preserves the original WAVs. Your AI provider may receive filenames, timing measurements, choices and notes. [Privacy](docs/privacy.md)
+## Recordings and privacy
+
+BakTune processes audio on your Mac and preserves the original WAVs. By default, it does not send audio files to your AI service.
+
+### What your AI service receives
+
+Your AI provider may process your conversation and the results your assistant requests from BakTune.
+
+- **When you choose a recording folder**, your assistant can receive filenames, relative paths, track IDs, audio formats, durations, suggested instrument roles and tempo candidates. This includes WAVs in subfolders. It can request timing measurements for that song even before you share a project.
+- **When you share a project**, your assistant can read a snapshot with the song name and version, track setup, analysis summary, approvals and passages marked for review. It can also read notes saved for that song.
+- **For the example song**, your assistant can check saved choices and passages marked for review.
+
+Playback position, A/B switches, mixer levels and comparison drafts stay on your Mac. If you request a temporary comparison, your assistant receives a link that plays audio on this Mac. Keep that link private.
+
+**Stop sharing** revokes the project snapshot. To end folder access too, ask your assistant to “Disconnect my BakTune recording folder.” [Sharing and disconnection](references/controls.md#sharing) · [Privacy details](docs/privacy.md)
 
 ## Inside BakTune
 

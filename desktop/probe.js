@@ -95,6 +95,41 @@
       if (result?.error) throw Error(result.error);
       return result;
     }
+    const shiftInput = () => document.querySelectorAll(".sf-range input")[4];
+    async function typeShift(ms) {
+      const field = await until(shiftInput);
+      field.focus();
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      ).set.call(field, String(ms));
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      await wait(60);
+      if (document.activeElement !== field || Number(field.value) !== ms)
+        throw Error("Draft input " + field.value);
+    }
+
+    if (
+      home &&
+      navigator.platform.includes("Mac") &&
+      (await invoke("probe_editor_menu", { action: "check" }))
+    ) {
+      window.acceptFolder(project);
+      await until(() => document.querySelector('[data-draft="restored"]'));
+      if (Number(shiftInput().value) !== -17)
+        throw Error("Draft missing after native close");
+      await typeShift(-19);
+      await invoke("probe_editor_menu", { action: "save" });
+      await until(() => document.querySelector('[data-draft="saved"]'));
+      const state = await call("open");
+      const saved = await call("comparison_draft", { id: state.id });
+      if (saved.sections[0]?.ms !== -19) throw Error("Native Save draft");
+      await typeShift(-21);
+      await log("Menu Save and cross-process recovery OK");
+      await log("DONE " + (await invoke("load_review")).revision);
+      await invoke("probe_editor_menu", { action: "quit" });
+      return;
+    }
     if (home) {
       const buttonByText = (text) =>
         Array.from(document.querySelectorAll("button")).find(
@@ -246,7 +281,7 @@
         );
         button.click();
       };
-      await clickLabel("‹ Session");
+      await clickLabel("Back to session");
       for (const key of ["analysis", "ai", "compare", "export"]) {
         await until(() =>
           document.querySelector(
@@ -325,8 +360,36 @@
       await until(() => document.querySelector(".sf-range"));
       await clickLabel("+ Add range");
       await until(() => document.querySelectorAll(".sf-range").length === 2);
+      await typeShift(-13);
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { code: "KeyS", key: "s", metaKey: true }),
+      );
+      await until(() => document.querySelector('[data-draft="saved"]'));
+      await clickLabel("‹ Sessions");
+      await until(() => document.querySelector(".library-title"));
+      window.acceptFolder(project);
+      await until(() => document.querySelector('[data-draft="restored"]'));
+      if (
+        Number(shiftInput().value) !== -13 ||
+        document.querySelectorAll(".sf-range").length !== 2
+      )
+        throw Error("Draft restore");
+      if (
+        JSON.stringify((await call("song_open")).saved) !==
+        JSON.stringify(view.saved)
+      )
+        throw Error("Draft changed choices");
       await clickLabel("Remove");
       await until(() => document.querySelectorAll(".sf-range").length === 1);
+      await clickLabel("Discard draft");
+      await clickLabel("Keep editing");
+      await until(() => !document.querySelector("dialog[open]"));
+      await clickLabel("Discard draft");
+      await clickLabel("Discard");
+      await until(() => document.querySelector('[data-draft="idle"]'));
+      await log(
+        "Draft shortcut, restore, cancel and discard preserved approvals",
+      );
       document.querySelector("[data-tab-value=export]").click();
       await log("Astryx tab states, reopen and range controls OK");
       await clickLabel("Export in project");
@@ -340,9 +403,19 @@
           finalFrame.contentDocument.querySelector("#play") &&
           window.songHost.player.mode === "final",
       );
-      for (const id of ["review", "ab", "wipe", "stack", "audition", "records"])
-        if (!finalFrame.contentDocument.getElementById(id)?.hidden)
+      for (const id of [
+        "review",
+        "ab",
+        "wipe",
+        "stack",
+        "separate",
+        "audition",
+        "records",
+      ]) {
+        const control = finalFrame.contentDocument.getElementById(id);
+        if (!control?.closest("[hidden]") || control.getClientRects().length)
           throw Error("Editing control on final playback: " + id);
+      }
       const { review, delivery: out } = await call("song_open");
       const data = await call("song_data", {
         review,
@@ -352,7 +425,7 @@
       if (!out.verified || data.player.mode !== "final" || !data.audio)
         throw Error("delivery");
       await log("Live C/A delivery verified");
-      await clickLabel("‹ Session");
+      await clickLabel("Back to session");
       await clickLabel("‹ Sessions");
       const folder = home + "/paper-v1/raw";
       const performanceFiles = {
@@ -491,8 +564,25 @@
             .querySelector(".sf-range")
             ?.innerText.includes("Detected start"),
         );
+        await until(() => document.querySelector('[data-draft="saved"]'));
+        const readDraft = () =>
+          call("comparison_draft", { project: path, id: created.id });
+        if (!Number.isInteger((await readDraft()).sections[0].sample))
+          throw Error("Missing draft onset");
+        await clickLabel("‹ Sessions");
+        await until(() => document.querySelector(".library-title"));
+        window.acceptFolder(path);
+        await until(
+          () =>
+            document.querySelector('[data-draft="restored"]') &&
+            document
+              .querySelector(".sf-range")
+              ?.innerText.includes("Detected start"),
+        );
         await clickLabel("Prepare takes");
         const take = await until(() => document.querySelector(".live iframe"));
+        if ((await readDraft()).sections.length)
+          throw Error("Rendered draft was retained");
         const el = (q) => take.contentDocument?.querySelector(q);
         await until(
           () => el("#B") && !el("#done").disabled && !el("main").hidden,
@@ -505,7 +595,7 @@
         el("#B").click();
         el("#done").click();
         await until(() => window.songHost.read(1)?.approved === "B");
-        await clickLabel("‹ Session");
+        await clickLabel("Back to session");
         (
           await until(() =>
             document.querySelector(
@@ -525,10 +615,15 @@
               ?.contentDocument?.querySelector("main")?.hidden === false &&
             window.songHost.player.mode === "final",
         );
-        await clickLabel("‹ Session");
+        await clickLabel("Back to session");
         await clickLabel("‹ Sessions");
         await log(name + " project and approved export OK");
       }
+      await until(() => document.querySelector(".library-title"));
+      window.acceptFolder(project);
+      await until(() => window.finishBakTune && shiftInput());
+      await typeShift(-17);
+      await log("Closing with an uncommitted number field");
     } else if (state.revision === 5) {
       if (
         !el("#ab").textContent.includes("Relaxed") ||
@@ -567,6 +662,23 @@
       el("#A").focus();
       keydown("#A", "c", { code: "KeyC" });
       if (!el("#audition").textContent.includes("C")) throw Error("keyboard");
+      if (window.bakHome) {
+        const before = frame.contentDocument;
+        for (let trip = 0; trip < 2; trip++) {
+          let returned = false;
+          const resume = window.bakResume;
+          window.bakResume = () => {
+            resume();
+            returned = true;
+          };
+          document.querySelector(".home-mark").click();
+          await until(() => returned);
+          window.bakResume = resume;
+          if (frame.contentDocument !== before || !el("#audition").textContent.includes("C"))
+            throw Error("Home reset player");
+        }
+        await log("Single-window home and resume OK");
+      }
       for (const [version, shift] of [
         ["B", 26],
         ["C", 13],
@@ -593,9 +705,26 @@
       hit("#sections button");
       await until(() => el("#menu").getAttribute("aria-expanded") === "false");
       keydown("#menu", "?");
-      if (!el("#guide").open) throw Error("Help shortcut");
-      hit("#guide button");
+      const guide = await until(() =>
+        document.querySelector(".shortcut-dialog:modal"),
+      );
+      if (el("#guide").open || !guide.querySelector('[data-keys="Space"]'))
+        throw Error("Help shortcut");
+      guide.querySelector("button").click();
+      await until(() => !guide.open);
+      const view = (id) => {
+        for (const key of ["stack", "separate", "wipe"])
+          pressed("#" + key, key === id);
+        if (el("#blade").hidden !== (id !== "wipe")) throw Error("View " + id);
+      };
+      view("stack");
+      hit("#stack");
+      view("separate");
+      hit("#stack");
+      hit("#separate");
+      view("separate");
       hit("#wipe");
+      view("wipe");
       if (el("#blade").hidden) throw Error("Swipe missing");
       for (const [key, value] of [
         ["ArrowRight", "60"],
@@ -606,7 +735,10 @@
         if (el("#blade").getAttribute("aria-valuenow") !== value)
           throw Error("Swipe boundary " + key);
       }
+      hit("#separate");
+      view("separate");
       hit("#stack");
+      view("stack");
       if (!el("#blade").hidden) throw Error("Overlay");
       hit("#plus");
       if (el("#scale").valueAsNumber <= 0) throw Error("Zoom in");
@@ -633,6 +765,13 @@
             }
           }
           const volume = el("#clickVolume");
+          volume.value = "12";
+          volume.dispatchEvent(new w.Event("input", { bubbles: true }));
+          if (
+            el("#clickRead").textContent !== "+12 dB" ||
+            volume.getAttribute("aria-valuetext") !== "+12 dB"
+          )
+            throw Error("Metronome boost unavailable");
           volume.value = "-18";
           volume.dispatchEvent(new w.Event("input", { bubbles: true }));
           pressed("#clickToggle", true);
@@ -655,7 +794,9 @@
       const Base = w.AudioContext;
       w.AudioContext = class extends Base {
         constructor() {
-          super();
+          // check_audio.py compares against the 48 kHz fixture sample for
+          // sample, even on Macs whose current output device runs at 44.1 kHz.
+          super({ sampleRate: 48000 });
           ctx = this;
         }
         createGain() {
@@ -731,6 +872,11 @@
         await log("mix " + mode + " " + ctx.currentTime);
         await wait(900);
       }
+      const clickLevel = el("#clickVolume");
+      clickLevel.value = "6";
+      clickLevel.dispatchEvent(new w.Event("input", { bubbles: true }));
+      await log("mix boost " + ctx.currentTime);
+      await wait(900);
       await log(
         "audio " +
           starts +
@@ -744,10 +890,6 @@
       for (const selector of ["#clickToggle", "#mono", "#solo"]) hit(selector);
       await log("mix restored " + ctx.currentTime);
       await wait(650);
-      hit("#toolPlay");
-      if (verifyPlayback("재생") !== playPath)
-        throw Error("Play icon not restored");
-      await log("Playback icons synchronized");
       if (
         starts !== initial ||
         samples.length === 0 ||
@@ -756,8 +898,21 @@
         el("#loop").getAttribute("aria-pressed") !== "true"
       )
         throw Error("audio continuity");
+      hit("#toolPlay");
+      if (verifyPlayback("재생") !== playPath)
+        throw Error("Play icon not restored");
+      await log("Playback icons synchronized");
+      await until(() => ctx.state === "suspended");
+      const pausedAt = ctx.currentTime;
+      await wait(120);
+      if (ctx.currentTime !== pausedAt) throw Error("Paused audio clock advanced");
       tap.onaudioprocess = null;
       tap.disconnect();
+      hit("#play");
+      await until(() => ctx.state === "running" && ctx.currentTime > pausedAt);
+      hit("#play");
+      await until(() => ctx.state === "suspended");
+      await log("Audio suspended and resumed");
       for (const [tag, blocks] of [
         ["PCM", samples],
         ["PCMR", right],
@@ -819,6 +974,7 @@
       await until(() => window.bakHost.read(2)?.approved === "A");
     }
     await log("DONE " + JSON.stringify((await invoke("load_review")).revision));
+    if (home) await invoke("close_probe");
   } catch (e) {
     await log(
       "ERROR " + e + " " + e.stack + document.body.innerText.slice(0, 350),

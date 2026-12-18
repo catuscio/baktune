@@ -9,6 +9,7 @@ import "./forms.css";
 
 type Obj = Record<string, any>;
 type Props = ComponentProps<typeof StringsExport> & {
+  loading: (value: boolean) => void;
   locale: string;
   legacy: Obj[];
 };
@@ -31,6 +32,7 @@ export default function StringsPanel(props: Props) {
     let state = r;
     const id = { review: r.review };
     window.songHost = {
+      loading: props.loading,
       player: { ...r.player, locale },
       timing: r.timing,
       digest: sha256,
@@ -39,6 +41,7 @@ export default function StringsPanel(props: Props) {
       data: (section: number) => api("take_data", { ...id, section }),
       save: async (section: number, row: Obj) => {
         save(true);
+        props.loading(true);
         fail("");
         try {
           state = await api("take_save", {
@@ -53,11 +56,12 @@ export default function StringsPanel(props: Props) {
           throw e;
         } finally {
           save(false);
+          props.loading(false);
         }
       },
     };
     const template = r.player.instrument === "bass" ? "bass" : "guitar";
-    listen(`/demo/${template}-${locale}.html?${i}`);
+    listen(`/demo/${template}.html?${i}`);
   }
   if (url)
     return (

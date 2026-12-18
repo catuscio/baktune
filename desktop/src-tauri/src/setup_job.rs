@@ -11,6 +11,7 @@ use std::{
         Mutex,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, SystemTime},
 };
 
 const SUPPORT: &str = "Library/Application Support/BakTune";
@@ -143,7 +144,10 @@ pub fn marker(home: &Path, name: &str) -> Option<String> {
     if !matches!(name, "active" | "player-ready") || !root.symlink_metadata().ok()?.is_dir() {
         return None;
     }
-    let path = root.join(name);
+    small_file(&root.join(name)).map(|(_, text)| text)
+}
+
+fn small_file(path: &Path) -> Option<(SystemTime, String)> {
     let stamp = path.symlink_metadata().ok()?;
     if !stamp.is_file() || !(1..4096).contains(&stamp.len()) {
         return None;
@@ -155,7 +159,64 @@ pub fn marker(home: &Path, name: &str) -> Option<String> {
     }
     let mut contents = String::new();
     let size = file.take(4096).read_to_string(&mut contents).ok()?;
-    (size as u64 == stamp.len()).then_some(contents)
+    (size as u64 == stamp.len()).then_some((stamp.modified().ok()?, contents))
+}
+
+/// Only a stage and its age may leave the native host. Never read recording
+/// names or snapshots here. Each chat owns its marker until disconnection.
+pub fn latest_progress(home: &Path) -> Option<Value> {
+    let root = home.join(SUPPORT);
+    let active = marker(home, "active")?;
+    let runtime = Path::new(&active);
+    let name = runtime.file_name()?.to_str()?;
+    let connections = root.join("Connections");
+    if runtime.parent()? != root
+        || !name.starts_with("runtime.")
+        || !runtime.symlink_metadata().ok()?.is_dir()
+        || !connections.symlink_metadata().ok()?.is_dir()
+    {
+        return None;
+    }
+    let (at, stage) = fs::read_dir(connections)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let key = entry.file_name();
+            let session = crate::setup::connection_path(&root, Some(key.to_str()?))?;
+            let folder = session.join("folder.txt").symlink_metadata().ok()?;
+            if !folder.is_file() || folder.len() == 0 {
+                return None;
+            }
+            let (at, text) = small_file(&session.join("progress"))?;
+            let (source, stage) = text.split_once('\n')?;
+            if source != name
+                || at.elapsed().ok()? > Duration::from_secs(15 * 60)
+                || !matches!(
+                    stage,
+                    "tempo"
+                        | "recordings"
+                        | "setup"
+                        | "player"
+                        | "analyzing"
+                        | "interrupted"
+                        | "measured"
+                        | "shared"
+                        | "proposed"
+                        | "preparing"
+                        | "preview"
+                        | "comparison_stopped"
+                        | "comparison"
+                )
+            {
+                return None;
+            }
+            Some((at, stage.to_owned()))
+        })
+        .max_by_key(|(at, _)| *at)?;
+    if marker(home, "active")? != active {
+        return None;
+    }
+    Some(json!({"stage":stage, "at":at.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_millis()}))
 }
 
 // Create a fresh private directory so no pre-existing file or symlink can be
@@ -343,7 +404,48 @@ pub fn install(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{os::unix::fs::symlink, thread, time::Duration};
+    use std::{os::unix::fs::symlink, thread};
+
+    #[test]
+    fn setup_only_reports_fresh_scoped_stages_of_the_active_runtime() {
+        with_home(|home| {
+            let root = home.join(SUPPORT);
+            let runtime = root.join("runtime.local");
+            let session = root.join("Connections").join("a".repeat(32));
+            fs::create_dir_all(&runtime).unwrap();
+            fs::create_dir_all(&session).unwrap();
+            fs::write(root.join("active"), runtime.as_os_str().as_encoded_bytes()).unwrap();
+            let status = session.join("progress");
+            let folder = session.join("folder.txt");
+            fs::write(&folder, "private song").unwrap();
+            for value in [
+                "runtime.old\nmeasured",
+                "runtime.local\nprivate song",
+                "runtime.local\nplayer\nsecret",
+            ] {
+                fs::write(&status, value).unwrap();
+                assert!(latest_progress(home).is_none());
+            }
+            fs::write(&status, "runtime.local\nrecordings").unwrap();
+            let result = latest_progress(home).unwrap();
+            assert_eq!(result["stage"], "recordings");
+            assert!(result["at"].is_u64());
+            assert_eq!(result.as_object().unwrap().len(), 2);
+            File::open(&status)
+                .unwrap()
+                .set_modified(SystemTime::now() - Duration::from_secs(901))
+                .unwrap();
+            assert!(latest_progress(home).is_none());
+            fs::remove_file(&status).unwrap();
+            fs::write(root.join("linked"), "runtime.local\nshared").unwrap();
+            symlink(root.join("linked"), &status).unwrap();
+            assert!(latest_progress(home).is_none());
+            fs::remove_file(&status).unwrap();
+            fs::write(&status, "runtime.local\nanalyzing").unwrap();
+            fs::remove_file(folder).unwrap();
+            assert!(latest_progress(home).is_none());
+        });
+    }
 
     fn with_home(test: impl FnOnce(&Path)) {
         let scratch = Scratch::new().unwrap();

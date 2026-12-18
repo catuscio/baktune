@@ -10,13 +10,14 @@ from pathlib import Path
 
 import numpy as np
 
+from approvals import section_data
 from core.tracks import performance
-from delivery import inspect, sha
-from review_plan import decode
+from delivery import ArchiveAudit, inspect, sha
+from review_plan import decode, decode_audio
 from studio import audio_io, render, write_section
 
 
-def final_player(plan_path, release, dest):
+def final_player(plan_path, release, dest, audit: ArchiveAudit | None = None):
     plan_path, release, dest = map(Path, (plan_path, release, dest))
     if dest.exists() or dest.is_symlink():
         raise FileExistsError(dest)
@@ -28,7 +29,7 @@ def final_player(plan_path, release, dest):
         raise ValueError("Unexpected instrument in the release")
     name_group = performance(receipt).title()
     folder = release / name_group
-    report = inspect(folder / "group.json", release / (name_group + ".zip"))
+    report = inspect(folder / "group.json", release / (name_group + ".zip"), audit)
     if any(report[k] != receipt[k] for k in report):
         raise ValueError("Release differs from receipt")
     group = json.loads((folder / "group.json").read_text())
@@ -66,14 +67,14 @@ def final_player(plan_path, release, dest):
             start, end = row["start"], row["end"]
             data = studio / f"{i:02}" / "data.js"
             chosen = receipt["choices"][key]
-            meta, _, h = decode(data, chosen["version"])
+            meta, sounds = section_data(data.read_text())
+            h = decode_audio(meta, sounds, chosen["version"])[2]
             if (
                 h != chosen["sha256"]
                 or meta["sourceStart"] != start
                 or meta["frames"] != end - start
             ):
                 raise ValueError("Wrong preview window")
-            sounds = json.loads(data.read_text().rsplit(",audio=", 1)[1])
             parts = []
             for t, a in zip(meta["tracks"], sounds, strict=True):
                 if t["version"]:
@@ -85,13 +86,15 @@ def final_player(plan_path, release, dest):
                 if sr != rate:
                     raise ValueError("Unexpected backing rate")
                 parts.append((t["key"], t["label"], pcm / meta["gain"], t["boost"]))
-            kit = np.column_stack(
-                [
-                    audio_io.read(folder / name, start=start, stop=end)[0]
-                    for name in report["files"]
-                ]
+            del sounds
+            kit = audio_io.read_group(
+                [folder / name for name in report["files"]],
+                start=start,
+                stop=end,
+                channels=len(plan["matrix"]),
             )
             mix = kit @ np.asarray(plan["matrix"])
+            del kit
             info = {
                 k: meta[k]
                 for k in (

@@ -1,6 +1,6 @@
 # 박튠 편집과 복원 · 고급 안내
 
-[Preview 6 설치](free-preview.ko.md) · [공통 작업](#drums) · [AI 도구](#mcp) · [변박](#tempo) · [이전 기타·베이스 비교](#strings) · [예전 드럼 편집](#legacy) · [PCM 검증](#pcm)
+[Mac 설치](free-preview.ko.md) · [공통 작업](#drums) · [AI 도구](#mcp) · [변박](#tempo) · [이전 기타·베이스 비교](#strings) · [예전 드럼 편집](#legacy) · [PCM 검증](#pcm)
 
 [드럼·기타·베이스를 비교하고 내보내는 순서](free-preview.ko.md#source)는 세 악기 모두 같다. 아래 코드와 JSON 예시는 개발자용이다. 이전 화면이 보이면 [플러그인을 업데이트](free-preview.ko.md#manage)한다.
 
@@ -25,19 +25,27 @@
 
 `workflow` 프롬프트에서 `instrument`를 `drums`, `guitar`, `bass` 중 하나로 지정하면 공통 규칙과 해당 악기의 청취 기준만 받는다. 생략하거나 `band`를 지정하면 세 악기의 기준을 모두 받는다.
 
-Preview 6에서 대화형 연결은 도구 16개를 표시한다. 새 연결은 폴더를 고를 때까지 녹음을 읽을 수 없다. AI 앱이 여러 대화에서 같은 연결을 쓸 수 있다. 구버전 고정 폴더 방식에는 도구 11개, 고정 예제에는 2개가 있다. [연결 방식별 안내](free-preview.ko.md#clients) · [영문 도구 명세](local-mcp.md)
+폴더를 선택하는 대화형 연결은 도구 16개를 표시한다. 새 연결은 폴더를 고를 때까지 녹음을 읽을 수 없다. AI 앱이 여러 대화에서 같은 연결을 쓸 수 있다. 구버전 고정 폴더 방식에는 도구 11개, 고정 예제에는 2개가 있다. [연결 방식별 안내](free-preview.ko.md#clients) · [영문 도구 명세](local-mcp.md)
 
 | 목적 | 도구 |
 | --- | --- |
 | 연결과 곡 선택 | `connection_status`로 확인한다. `choose_recordings()`로 Mac에서 폴더를 선택한다. 취소하면 이전 연결을 유지한다. 요청 시 `source="disconnect"`로 해제한다. |
 | 예제 | `choose_recordings(source="example")`로 전환하고 `open_player`로 연다. `demo_decisions`로 예제 선택을 읽는다. |
-| 트랙 구성 | `suggest_setup`에 악기, 한 연주의 파일 ID 목록, BPM을 보낸다. 기준 트랙 ID, 역할 수정과 주법은 선택이다. 플레이어에서 확인해야 저장된다. |
+| 트랙 구성 | `suggest_setup`에 악기, 한 연주의 파일 ID 목록, BPM을 보낸다. [자동 추정값](#song-progress)을 쓸 수 있으면 BPM을 생략할 수 있다. 기준 트랙 ID, 역할 수정과 주법은 선택이다. 플레이어에서 확인해야 저장된다. |
 | 함께 보기 | 공유 토큰과 마디를 지정해 `inspect_passage(token,first,last)`로 최대 20초 구간을 살펴본다. 재생은 직접 시작한다. |
 | 폴더와 플레이어 | `inventory(compact=true)`로 파일 목록을 읽고 `inventory(check=[...])`로 선택한 @ID를 재확인한다. `open_player`로 연결된 플레이어를 연다. |
 | 공유 상태 | `current_project`로 마지막에 공유한 곡, 연주, 분석, 선택과 작업 상태를 읽는다. 폴더나 프로젝트를 바꾸거나 원본, 버전, 선택 내역이 달라지면 이전 공유가 해제된다. 다음 제안을 받으려면 **현재 상태 공유** 또는 **분석하고 공유**를 누른다. |
 | 곡 전체 또는 한 구간 | `screen_performance` → `performance_events(id,first,last)`로 필요한 마디를 읽는다. 한 구간만 볼 때는 `measure_window`부터 호출하고 추가 행은 `window_events(id,offset)`로 읽는다. |
 | 비교와 제안 | 저장할 제안은 `propose_sections`로 보낸다. 요청한 경우에만 `preview_performance`로 임시 청취 링크를 만든다. 링크에서 고른 버전은 프로젝트에 반영되지 않는다. |
 | 곡 메모와 취소 | 동의를 받은 뒤 `suggest_song_note`로 메모를 제안한다. **곡 메모 → 맞아요**로 확인한 내용만 연주 의도로 쓴다. `request_cancel`은 요청이 있을 때 현재 공유한 작업의 토큰과 작업 ID로 호출한다. |
+
+<a id="song-progress"></a>
+
+#### 템포 확인
+
+연주자가 알려 준 BPM을 우선한다. BPM을 모르면 `choose_recordings`가 돌려준 `tempo`를 확인한다. `suggested`이면 `suggest_setup`에서 BPM을 생략해 추정값을 불러올 수 있다. `ambiguous`이면 후보 중 하나를 고르고, `unknown`이거나 `tempo`가 없으면 연주자에게 BPM을 묻는다. 템포만으로 첫 마디의 시작점을 정할 수는 없다.
+
+#### 연주와 구간 측정
 
 - 세 악기 모두 `instrument`, `bpm`, `recordings`를 쓴다. `recordings`에는 파일 순서대로 현재 @ID를 넣는다. 여러 파일이면 같은 연주라는 확인을 받은 뒤에만 `confirmed=true`로 보낸다. `roles`를 쓰면 파일마다 하나씩 같은 순서로 넣는다. `reference`는 별도 파일 하나의 @ID다. 기타·베이스는 `style`로 주법을 정할 수 있다.
 - 파일 목록은 기본 32개, 측정값은 24개씩 읽는다. `limit`은 1~128이고 다음 쪽은 `next`를 `offset`으로 보낸다. 같은 연결에서 같은 설정과 파일이면 검증한 분석을 재사용한다. 원본이나 보고서가 바뀌면 예전 결과를 쓸 수 없다. 구간 분석은 주변 소리의 크기에 따라 전체 분석과 다른 타격을 검출할 수 있다.

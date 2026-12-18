@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import projects
+from approvals import section_data
 from core.tracks import (
     TARGETS,
     accompaniment,
@@ -19,7 +20,7 @@ from core.tracks import (
     performance,
     playing_style,
 )
-from delivery import build, sha
+from delivery import ArchiveAudit, build, sha
 from final_player import final_player
 from group_edits import integer as _int
 from group_edits import number as _number
@@ -176,11 +177,7 @@ def _metadata(root, studio, checks):
 def _layer(root, studio, checks, key):
     folder = f"{int(key):02}"
     text = _read(_inside(root, studio, folder, "data.js"), checks["data"][key])
-    # Parse JSON by offset so delimiters in an instrument label cannot split it.
-    body = text.removeprefix("const info=")
-    info, end = json.JSONDecoder().raw_decode(body)
-    audio = json.loads(body[end:].removeprefix(",audio="))
-    return info, audio
+    return section_data(text)
 
 
 def _space(path, size):
@@ -251,7 +248,7 @@ def _prepare(req, root, state):
             proof = {}
             quality = {}
             for section in checks["data"]:
-                info, _ = _layer(root, staged / "studio", checks, section)
+                info = _layer(root, staged / "studio", checks, section)[0]
                 quality[section] = {
                     code: compact(result) for code, result in info["quality"].items()
                 }
@@ -551,7 +548,8 @@ def _export(req, root, view, plan, snap, state, checks):
             _write(work / "snapshot.json", snap)
             receipt = build(work / "plan.json", work / "snapshot.json", stage)
             projects.cancel_point(job)
-            final_player(work / "plan.json", stage, work / "listen")
+            audit = ArchiveAudit(receipt["zip_sha256"], receipt["files"].copy())
+            final_player(work / "plan.json", stage, work / "listen", audit)
             final_checks = _hashes(root, work / "listen", len(plan["sections"]))
             final_player_data, timing = _metadata(root, work / "listen", final_checks)
             _write(
@@ -645,6 +643,16 @@ def dispatch(req):
             _require(state["ready"], "원본 파일을 다시 연결해 주세요.")
             _save(req, root, review, snap, checks)
         view = _view(state, snap, review, plan, player, timing, checks)
+        if (
+            action == "song_prepare"
+            and req.get("draftToken")
+            and not req.get("proposal")
+        ):
+            try:
+                view["draftConsumed"] = projects.consume_draft(root, state, req)
+            except (OSError, ValueError):
+                # The comparison already exists. Keep the draft and warn the editor.
+                view["draftConsumed"] = False
         if action == "song_open":
             _resume(root, view, snap)
         if action == "song_data":

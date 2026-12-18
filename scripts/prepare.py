@@ -181,11 +181,8 @@ def prepare(config, dest, *, synthetic=False, source_digest=None, quality_out=No
                 raise ValueError("Review bars outside audio")
             project["ranges"].append(f"{lo}–{hi}" if hi != lo else str(lo))
             project["titles"][i] = row.get("title", "")
-            x = np.column_stack(
-                [
-                    audio_io.read(p, start=start, stop=end)[0]
-                    for p in paths[: len(sources)]
-                ]
+            x = audio_io.read_group(
+                paths[: len(sources)], start=start, stop=end, channels=channels
             )
             backing = []
             reference = label = None
@@ -314,6 +311,8 @@ def prepare(config, dest, *, synthetic=False, source_digest=None, quality_out=No
                         "warnings": check["warnings"],
                     }
                 layers.append((key, row.get("labels", {}).get(key, key), z @ matrix))
+                del z
+            del x
             info = {
                 "sourceStart": start,
                 "dryHashes": hashes,
@@ -338,6 +337,7 @@ def prepare(config, dest, *, synthetic=False, source_digest=None, quality_out=No
             project["hashes"][i] = write_section(
                 studio, idx, rate, info, layers, backing
             )
+            del layers, backing
         (studio / "index.html").write_text(
             render(project, cfg.get("timing")), encoding="utf8"
         )

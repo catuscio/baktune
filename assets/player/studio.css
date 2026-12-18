@@ -117,8 +117,32 @@ button:disabled {
   font-weight: 600;
   color: var(--accent-foreground);
 }
-.viewModes:has(#stack[hidden]) {
-  display: none;
+.viewModes button {
+  position: relative;
+  min-width: 40px;
+  padding-inline: 8px;
+}
+.viewModes svg {
+  width: 21px;
+  height: 21px;
+}
+.viewModes button:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  z-index: var(--z-tip);
+  top: calc(100% + 6px);
+  padding: 5px 8px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.viewModes button:first-child::after {
+  left: 0;
 }
 .slider {
   display: grid;
@@ -186,7 +210,6 @@ small,
 #monitor,
 #status,
 #voice,
-.eyebrow,
 #legend {
   color: var(--muted-foreground);
   font-size: 12px;
@@ -234,26 +257,23 @@ small,
   min-width: 0;
   flex: 1;
 }
-.eyebrow,
 h1 {
   display: flex;
   align-items: baseline;
   gap: 10px;
 }
-#song,
 #sectionName {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#bpm,
 #bars {
   flex: none;
 }
 h1 {
   font: 700 24px/1.25 system-ui;
   text-wrap: balance;
-  margin: 2px 0 0;
+  margin: 0;
 }
 #sectionName {
   font-size: 0.75em;
@@ -261,8 +281,11 @@ h1 {
   color: var(--muted-foreground);
 }
 .reviewState {
-  display: grid;
-  justify-items: end;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
 }
 #audition {
   display: flex;
@@ -426,7 +449,7 @@ h1 {
   display: none;
 }
 #monitor {
-  color: var(--original);
+  color: var(--color-text-warning);
   max-width: 135px;
 }
 .panels {
@@ -510,8 +533,8 @@ h1 {
   }
 }
 
-#unknown {
-  color: var(--original);
+#unknown, #joinWarning, #joinReport .amber {
+  color: var(--color-text-warning);
 }
 #saveError {
   color: var(--destructive);
@@ -617,11 +640,6 @@ body.docked {
   max-height: calc(100dvh - var(--head) - 24px);
   box-shadow: none;
 }
-#sectionTitle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
 .drawerHead {
   display: flex;
   align-items: center;
@@ -678,7 +696,7 @@ nav strong {
 #notes {
   overflow-wrap: anywhere;
 }
-#context {
+#songInfo {
   margin-top: 0;
   font-size: 16px;
   font-weight: 650;
@@ -913,12 +931,6 @@ nav strong {
     min-width: 36px;
     width: 36px;
   }
-  .eyebrow {
-    gap: 5px;
-  }
-  #bpm {
-    display: none;
-  }
   #legend {
     gap: 6px;
     font-size: 11px;
@@ -978,30 +990,14 @@ nav strong {
     font-size: 14px;
   }
 }
-#toolContext,
-#toolVersion,
 #toolPlay {
   display: none;
-}
-#drawer #toolContext {
-  display: block;
-  overflow-wrap: anywhere;
-}
-#drawer #toolVersion {
-  display: block;
-  color: var(--foreground);
-  margin-left: auto;
 }
 #drawer:modal #toolPlay {
   display: inline-flex;
   color: var(--primary-foreground);
   background: var(--primary);
   padding: 0;
-}
-#drawer:modal #sectionTitle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 .drawerHead {
   gap: 6px;
@@ -1017,9 +1013,6 @@ nav strong {
   }
   h1 {
     display: block;
-  }
-  #song {
-    max-width: 100%;
   }
 }
 @media (max-width: 760px) {
@@ -1061,9 +1054,6 @@ nav strong {
   .heading {
     padding: 3px 0;
     gap: 6px;
-  }
-  .eyebrow {
-    display: none;
   }
   #deck {
     padding-bottom: 2px;
@@ -1198,16 +1188,9 @@ nav strong {
 }
 
 /* Keep controls together when a docked inspector narrows the timeline. */
-#drawer .drawerHead > div {
+#panelTitle {
   flex: 1;
   min-width: 0;
-}
-#toolContext, #toolVersion {
-  font-size: 12px;
-}
-#toolVersion {
-  max-width: 42%;
-  overflow-wrap: anywhere;
 }
 #done.on {
   color: var(--approved);

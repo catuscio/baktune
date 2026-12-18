@@ -130,7 +130,7 @@ def verify(folder):
         require(
             info["CFBundleIdentifier"] == identity
             and info["CFBundleExecutable"] == exe
-            and info["CFBundleVersion"] == "6"
+            and info["CFBundleVersion"] == "7"
             and info["BakTunePreview"] is True,
             "Wrong preview application",
         )
@@ -143,7 +143,7 @@ def verify(folder):
         )
         require(
             (contents / "Resources/AppIcon.icns").read_bytes()
-            == (ROOT / "assets/brand/app-light.icns").read_bytes(),
+            == (ROOT / "assets/brand/yuja.icns").read_bytes(),
             "Wrong app icon",
         )
         helper = root / "BakTune.app/Contents/Resources"

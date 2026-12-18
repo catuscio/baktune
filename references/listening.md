@@ -22,4 +22,10 @@ Use the musician’s words to pick one event, its neighbors and a reference. Che
 
 ## Reading the result
 
+Report which bars were measured and which you inspected. Compare like events on the same track and timing reference. For a recurring pattern, give the number checked and a couple of examples. Identify fills by the music or the musician’s description. A cluster of attacks alone cannot establish a fill, flam, bleed or intent.
+
+Prefer a matched reference when available. BPM sets the spacing of the grid. The first downbeat sets its origin and may precede the first drum hit. Mention an uncertain origin once if relevant. A missing click file tells you nothing about whether the musician heard a click. A uniform grid shift preserves differences only while the same subdivisions remain assigned to the same hits. Recheck assignments when changing BPM. A gap between two small samples cannot establish a change in tempo.
+
+Where available, `local_ms` subtracts the median offset of up to 16 earlier events on the same source, looking back at most four bars. It needs at least three observations. Matched and grid-only events have separate histories. Use it to choose passages for listening.
+
 A verified sample map proves the exported audio follows the chosen edits. It cannot establish musical feel. A weak signal, missing reference or short window can leave a check unresolved. Say what the evidence covers. Keep the original available and let the musician choose.

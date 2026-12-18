@@ -1,24 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  ArrowUpRight,
-  Check,
-  Copy,
-  Download,
-  Languages,
-  Moon,
-  Settings,
-  X,
-  Sun,
-  Terminal,
-} from "lucide-react";
+import { ArrowUpRight, Check, Copy, Download, Terminal } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
 import { Theme } from "@astryxdesign/core/theme";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
-import black from "../../assets/brand/symbol-black.svg";
-import white from "../../assets/brand/symbol-white.svg";
+import { Wordmark } from "./Wordmark";
+import { useShortcuts } from "./Shortcuts";
+import { useOrbPalette, paletteOrder } from "./useOrbPalette";
 import { ClientMark } from "./ClientMark";
+import { ConversationProgress, type Activity } from "./ConversationProgress";
+import {
+  DisplayOptions,
+  type DisplayPreference,
+  type SettingsState,
+  OrbSettings,
+} from "./OrbSettings";
+import { orbBackground, orbPalettes, type OrbPalette } from "./orbPalettes";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "@astryxdesign/theme-neutral/theme.css";
@@ -29,6 +27,7 @@ type Reply = {
   detected?: string[];
   prompt?: string;
   verified?: boolean;
+  progress?: Activity | null;
   status?: string;
   detail?: string;
   copied?: boolean;
@@ -37,8 +36,10 @@ type Reply = {
 };
 declare global {
   interface Window {
+    bakReturn?: boolean;
     bakTheme?: "dark" | "light" | "system";
     bakLanguage?: "en" | "ko";
+    bakOrbPalette?: OrbPalette;
   }
 }
 const clients = { codex: "ChatGPT", desktop: "Claude" };
@@ -51,6 +52,43 @@ const send = (action: string, en: boolean, keys: string[] = [], prompt = "") =>
     prompt,
   });
 
+function RepositoryLink({ en, disabled }: { en: boolean; disabled: boolean }) {
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const label = en ? "Open BakTune on GitHub" : "GitHub에서 박튠 보기";
+  async function open() {
+    if (opening || disabled) return;
+    setOpening(true);
+    try {
+      setFailed(!(await send("repository", en)).opened);
+    } catch {
+      setFailed(true);
+    } finally {
+      setOpening(false);
+    }
+  }
+  return (
+    <div className="repository" title={label}>
+      {failed && (
+        <p role="alert">
+          {en
+            ? "Open this address in your browser"
+            : "브라우저에서 직접 열어 주세요"}
+          {" · "}github.com/catuscio/baktune
+        </p>
+      )}
+      <Button
+        variant="ghost"
+        isIconOnly
+        label={label}
+        icon={<ClientMark client="github" />}
+        isDisabled={disabled || opening}
+        clickAction={() => void open()}
+      />
+    </div>
+  );
+}
+
 function Connect() {
   const [dark, toggle] = useState(
     window.bakTheme === "dark" ||
@@ -58,7 +96,9 @@ function Connect() {
         matchMedia("(prefers-color-scheme: dark)").matches),
   );
   const [en, language] = useState(window.bakLanguage === "en");
-  const [manage, settings] = useState(false);
+  const colors = useOrbPalette();
+  const [manage, settings] = useState<SettingsState>(false);
+  const shortcuts = useShortcuts(en, settings);
   const [info, setInfo] = useState<Reply>();
   const [result, report] = useState<Reply>({});
   const [target, setTarget] = useState("");
@@ -67,8 +107,27 @@ function Connect() {
   const [stopping, setStopping] = useState(false);
   const [copy, setCopy] = useState<"" | "ok" | "failed">("");
   const [verified, verify] = useState(false);
+  const [activity, setActivity] = useState<Activity>();
+  const [showActivity, setShowActivity] = useState(!window.bakReturn);
+  const [resumeFailed, setResumeFailed] = useState(false);
+  const started = useRef(0);
   const lock = useRef(false);
   const t = (ko: string, eng: string) => (en ? eng : ko);
+
+  function changeDisplay(value: DisplayPreference) {
+    const switching = value === "ko" || value === "en";
+    if (switching) {
+      setInfo(undefined);
+      setCopy("");
+      language(value === "en");
+    } else {
+      toggle(value === "dark");
+    }
+    void send(
+      switching ? "language" : value,
+      switching ? value === "en" : en,
+    ).catch(() => report({ status: "failed" }));
+  }
 
   useEffect(() => {
     document.documentElement.lang = en ? "en" : "ko";
@@ -77,7 +136,8 @@ function Connect() {
       const id = ++seq;
       try {
         const next = await send("detect", en);
-        if (id === seq) setInfo(next);
+        if (id !== seq) return;
+        setInfo(next);
       } catch {
         if (id === seq) setInfo({ status: "failed" });
       }
@@ -90,27 +150,45 @@ function Connect() {
     };
   }, [en]);
   useEffect(() => {
-    if (
-      result.status !== "done" ||
-      verified ||
-      (task !== "connect" && task !== "terminal")
-    )
-      return;
-    let off = false;
+    // Chat may start from a copied prompt, or before setup was reopened.
+    // Activity is installation-wide, so never attribute it to a named client.
+    if (busy || manage) return;
+    let seq = 0;
     const check = async () => {
+      const id = ++seq;
       try {
-        if ((await send("status", en)).verified && !off) verify(true);
+        const state = await send("status", en);
+        if (seq !== id) return;
+        const latest = state.progress;
+        const next =
+          latest && latest.at >= started.current ? latest : undefined;
+        setActivity((prev) =>
+          prev?.at === next?.at && prev?.stage === next?.stage ? prev : next,
+        );
+        if (!next && !window.bakReturn) setShowActivity(true);
+        verify(
+          Boolean(
+            state.verified &&
+            result.status === "done" &&
+            (task === "connect" || task === "terminal"),
+          ),
+        );
       } catch {
-        /* Disconnect is not a successful launch. */
+        if (seq === id) {
+          setActivity(undefined);
+          verify(false);
+        }
       }
     };
     void check();
-    const timer = window.setInterval(check, 2500);
+    const timer = window.setInterval(check, 1500);
+    window.addEventListener("focus", check);
     return () => {
-      off = true;
+      ++seq;
       clearInterval(timer);
+      window.removeEventListener("focus", check);
     };
-  }, [result, task, en, verified]);
+  }, [busy, manage, task, result.status, en]);
   const reset = () => {
     report({});
     verify(false);
@@ -120,6 +198,9 @@ function Connect() {
   const run = async (kind: Task, key?: string, label = "") => {
     if (lock.current) return;
     lock.current = true;
+    started.current = Date.now();
+    setActivity(undefined);
+    setShowActivity(true);
     reset();
     setBusy(true);
     setTarget(label);
@@ -145,18 +226,6 @@ function Connect() {
     const id = window.setTimeout(() => setCopy(""), 2000);
     return () => window.clearTimeout(id);
   }, [copy]);
-  useEffect(() => {
-    if (!manage || busy) return;
-    const close = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") {
-        report({});
-        setTask(undefined);
-        settings(false);
-      }
-    };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [manage, busy]);
   async function copyPrompt() {
     if (!info?.prompt) return;
     try {
@@ -167,8 +236,30 @@ function Connect() {
       setCopy("failed");
     }
   }
-  const alert = info?.status === "failed" || result.status === "failed";
+  function home() {
+    if (lock.current) return;
+    settings(false);
+    setShowActivity(false);
+    setResumeFailed(false);
+  }
+  async function resume() {
+    try {
+      const answer = await send("resume", en);
+      setResumeFailed(!answer.opened);
+    } catch {
+      setResumeFailed(true);
+    }
+  }
+  const alert =
+    colors.failed || info?.status === "failed" || result.status === "failed";
+  const working = !busy && showActivity && activity;
+  const stage = working ? working.stage : undefined;
   function message() {
+    if (colors.failed)
+      return t(
+        "오브 색상을 저장하지 못했어요. 다시 시도해 주세요.",
+        "Couldn’t save the orb color. Try again.",
+      );
     if (info?.status === "failed")
       return t(
         "앱을 확인하지 못했어요. 박튠을 다시 열어 주세요.",
@@ -236,65 +327,108 @@ function Connect() {
       `Review and send the draft in ${target}. If the message field is empty, copy and paste the request.`,
     );
   }
+  const feedback = (
+    <div
+      className="feedback"
+      role={alert ? "alert" : "status"}
+      aria-live="polite"
+    >
+      {busy ? (
+        <>
+          <ProgressBar
+            label={
+              stopping
+                ? t("중단 중", "Stopping")
+                : t("박튠 준비 중", "Preparing BakTune")
+            }
+            isIndeterminate
+          />
+          {task !== "download" && (
+            <Button
+              label={t("취소", "Cancel")}
+              variant="ghost"
+              isDisabled={stopping}
+              clickAction={() => {
+                setStopping(true);
+                void send("stop", en).catch(() => setStopping(false));
+              }}
+            />
+          )}
+        </>
+      ) : (
+        (manage || !working) && message()
+      )}
+    </div>
+  );
   return (
     <Theme theme={neutralTheme} mode={dark ? "dark" : "light"}>
       <main className="setup">
         <header>
-          <img
-            src={dark ? white : black}
-            width={48}
-            height={48}
-            alt="BakTune"
-          />
-          <Button
-            variant="ghost"
-            icon={manage ? <X /> : <Settings />}
-            isIconOnly
-            label={manage ? t("돌아가기", "Back") : t("설정", "Settings")}
-            isDisabled={busy}
-            clickAction={() => {
-              reset();
-              settings(!manage);
-            }}
-          />
-        </header>
-        <section className={manage ? "launch" : "launch start"}>
-          {manage ? (
-            <>
-              <h1>{t("설정", "Settings")}</h1>
+          <Wordmark dark={dark} en={en} palette={colors.palette} onHome={busy ? undefined : home} />
+          <OrbSettings
+            state={manage}
+            palette={colors.palette}
+            covered={shortcuts.open}
+            mode={
+              !stage
+                ? "compact"
+                : stage === "interrupted" || stage === "comparison_stopped"
+                  ? "interrupted"
+                  : "ready"
+            }
+            working={
+              busy ||
+              !info ||
+              colors.saving ||
+              stage === "tempo" ||
+              stage === "analyzing" ||
+              stage === "preparing"
+            }
+            label={t("설정", "Settings")}
+            closeLabel={t("돌아가기", "Back")}
+            disabled={busy}
+            onChange={settings}
+          >
+            <section className="launch settings-panel">
+              <h2>{t("설정", "Settings")}</h2>
               <div className="manage-row">
-                <strong>{t("화면과 언어", "Appearance and language")}</strong>
-                <div className="preferences">
-                  <Button
-                    variant="ghost"
-                    icon={dark ? <Sun /> : <Moon />}
-                    label={
-                      dark
-                        ? t("라이트 모드", "Light mode")
-                        : t("다크 모드", "Dark mode")
-                    }
-                    isDisabled={busy}
-                    clickAction={() => {
-                      toggle(!dark);
-                      void send(dark ? "light" : "dark", en).catch(() =>
-                        report({ status: "failed" }),
-                      );
-                    }}
-                  />
-                  <Button
-                    variant="ghost"
-                    icon={<Languages />}
-                    label={t("English", "한국어")}
-                    isDisabled={busy}
-                    clickAction={() => {
-                      setInfo(undefined);
-                      setCopy("");
-                      language(!en);
-                      void send("language", !en).catch(() =>
-                        report({ status: "failed" }),
-                      );
-                    }}
-                  />
+                <strong>{t("화면과 조작", "Display & controls")}</strong>
+                <DisplayOptions
+                  dark={dark}
+                  en={en}
+                  disabled={busy}
+                  onChange={changeDisplay}
+                  onShortcuts={shortcuts.show}
+                />
+              </div>
+              <div className="manage-row">
+                <strong id="orb-label">{t("오브 색상", "Orb color")}</strong>
+                <div
+                  className="orb-choices"
+                  role="group"
+                  aria-labelledby="orb-label"
+                >
+                  {paletteOrder.map((key) => {
+                    const { ko, en } = orbPalettes[key];
+                    return (
+                      <Button
+                        key={key}
+                        label={t(ko, en)}
+                        variant="ghost"
+                        aria-pressed={key === colors.palette}
+                        isDisabled={busy}
+                        clickAction={() => void colors.choose(key)}
+                      >
+                        <span className="orb-choice">
+                          <span
+                            aria-hidden="true"
+                            style={{ background: orbBackground(key) }}
+                          />
+                          {t(ko, en)}
+                        </span>
+                      </Button>
+                    );
+                  })}
                 </div>
               </div>
               <div className="manage-row">
@@ -352,7 +486,17 @@ function Connect() {
                   />
                 </div>
               ))}
-            </>
+              {manage && feedback}
+            </section>
+          </OrbSettings>
+        </header>
+        <section className="launch start" inert={!!manage}>
+          {working ? (
+            <ConversationProgress
+              stage={working.stage}
+              t={t}
+              back={home}
+            />
           ) : (
             <>
               <h1>
@@ -424,41 +568,33 @@ function Connect() {
                   "Or copy the prompt above and paste it into your favorite agent.",
                 )}
               </p>
-            </>
-          )}
-        </section>
-        <div
-          className="feedback"
-          role={alert ? "alert" : "status"}
-          aria-live="polite"
-        >
-          {busy ? (
-            <>
-              <ProgressBar
-                label={
-                  stopping
-                    ? t("중단 중", "Stopping")
-                    : t("박튠 준비 중", "Preparing BakTune")
-                }
-                isIndeterminate
-              />
-              {task !== "download" && (
+              {window.bakReturn && (
                 <Button
-                  label={t("취소", "Cancel")}
+                  variant="secondary"
+                  label={t("이어서 작업하기", "Resume session")}
+                  isDisabled={busy}
+                  clickAction={() => void resume()}
+                />
+              )}
+              {resumeFailed && <p role="status">{t("플레이어를 찾을 수 없어요. AI 대화에서 다시 열어 주세요.", "Reopen the player from your AI conversation.")}</p>}
+              {activity && (
+                <Button
                   variant="ghost"
-                  isDisabled={stopping}
-                  clickAction={() => {
-                    setStopping(true);
-                    void send("stop", en).catch(() => setStopping(false));
-                  }}
+                  label={t("작업 현황 보기", "View session progress")}
+                  clickAction={() => setShowActivity(true)}
                 />
               )}
             </>
-          ) : (
-            message()
           )}
-        </div>
+        </section>
+        {!working && (
+          <footer className="start-footer" inert={!!manage}>
+            {!manage && feedback}
+            <RepositoryLink en={en} disabled={busy} />
+          </footer>
+        )}
       </main>
+      {shortcuts.dialog}
     </Theme>
   );
 }

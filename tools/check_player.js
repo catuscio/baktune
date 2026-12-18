@@ -41,14 +41,15 @@ async function checkPlayer(page) {
       get destination() {
         return this.sink;
       }
-      createGain() {
-        const g = super.createGain();
-        gains.push(g);
-        return g;
-      }
       createBufferSource() {
         const s = super.createBufferSource(),
+          connect = s.connect.bind(s),
           start = s.start.bind(s);
+        // Observe each source's own gain, independent of the mono and stereo buses.
+        s.connect = (node, ...ports) => {
+          gains.push(node);
+          return connect(node, ...ports);
+        };
         s.start = (...args) => {
           starts.push(args);
           start(...args);
@@ -79,6 +80,9 @@ async function checkPlayer(page) {
       await click('[data-panel="mixer"]');
       test(box("#drawer").right >= innerWidth * 0.85, "tools on right");
       const volume = document.querySelector("#clickVolume");
+      volume.value = "6";
+      volume.dispatchEvent(new Event("input"));
+      test(document.querySelector("#clickRead").textContent === "+6 dB", "metronome boost");
       volume.value = "-12";
       volume.dispatchEvent(new Event("input"));
       test(document.querySelector("#clickRead").textContent === "-12 dB", "metronome level");
@@ -103,11 +107,29 @@ async function checkPlayer(page) {
         await click("#A");
         test(document.querySelector("#audition").innerText.endsWith("A"), "audition A");
         test(document.querySelector("#legend").textContent.includes("A ↔ C"), "keep comparison");
+        const view = (id) => {
+          const buttons = [...document.querySelectorAll(".viewModes button")];
+          test(buttons.length === 3 && buttons.every(b =>
+            b.getAttribute("aria-pressed") === String(b.id === id) &&
+            b.classList.contains("on") === (b.id === id) &&
+            b.getAttribute("aria-label") && box("#" + b.id).width > 0), "waveform view " + id);
+        };
+        view("stack");
+        await click("#stack");
+        view("separate");
+        await click("#stack");
+        view("stack");
+        await click("#separate");
+        view("separate");
         await click("#wipe");
+        view("wipe");
         test(!document.querySelector("#slide") && !document.querySelector("#blade").hidden, "single swipe control");
         document.querySelector("#blade").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", bubbles: true}));
         test(document.querySelector("#blade").getAttribute("aria-valuenow") === "49", "keyboard swipe");
+        await click("#wipe");
+        view("separate");
         await click("#stack");
+        view("stack");
         test(document.querySelector("#blade").hidden, "overlay restored");
         const last = document.querySelector("#ab").lastElementChild;
         await click("#" + last.id);
@@ -127,13 +149,17 @@ async function checkPlayer(page) {
         test(snapshot().saved[1].flag, "flag");
         await click("#A");
       } else {
-        test(!box("#review").width && !box("#ab").width && !box("#wipe").width, "final view");
+        test(!box("#review").width && !box("#ab").width && !box(".viewModes").width, "final view");
         test(localStorage.getItem(key) === saved, "read-only final");
       }
       await click("#play");
       await new Promise((r) => setTimeout(r, 150));
       test(Math.abs(gains.at(-1).gain.value - 10 ** (-12 / 20)) < 0.001, "metronome gain");
       await click('[data-panel="mixer"]');
+      volume.value = "6";
+      volume.dispatchEvent(new Event("input"));
+      await new Promise((r) => setTimeout(r, 100));
+      test(Math.abs(gains.at(-1).gain.value - 10 ** (6 / 20)) < 0.001, "boosted metronome gain");
       await click("#clickToggle");
       await click("#closePanel");
       await new Promise((r) => setTimeout(r, 100));
@@ -144,12 +170,13 @@ async function checkPlayer(page) {
         "synchronized starts",
       );
       if (project.mode === "review") {
-        test(gains[1].gain.value > 0.99 && gains[2].gain.value < 0.01, "A routing");
+        const level = key => gains[info.tracks.findIndex(t => t.key === key)].gain.value;
+        test(level("A") > 0.99 && level("B") < 0.01, "A routing");
         await click("#B");
         await new Promise((r) => setTimeout(r, 120));
         test(
-          gains[1].gain.value < 0.01 &&
-            gains[2].gain.value > 0.99 &&
+          level("A") < 0.01 &&
+            level("B") > 0.99 &&
             starts.length === sources,
           "B routing without restart",
         );

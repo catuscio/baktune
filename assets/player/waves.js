@@ -4,16 +4,21 @@ const scope = (() => {
     plot = $("#plot"),
     needle = $("#needle"),
     scale = $("#scale");
-  const styles = getComputedStyle(document.documentElement);
-  const color = (name) => styles.getPropertyValue("--" + name).trim();
-  const amber = color("original"),
-    edited = color("edit"),
-    muted = color("wave-label"),
-    ink = color("wave-ink"),
-    gridLine = color("grid"),
-    beatLine = color("beat"),
-    barLine = color("bar"),
+  let amber, edited, muted, ink, gridLine, beatLine, barLine, sides, blend;
+  function readColors() {
+    const styles = getComputedStyle(document.documentElement);
+    const color = (name) => styles.getPropertyValue("--" + name).trim();
+    blend = styles.colorScheme === "light" ? "multiply" : "lighter";
+    amber = color("original");
+    edited = color("edit");
+    muted = color("wave-label");
+    ink = color("wave-ink");
+    gridLine = color("grid");
+    beatLine = color("beat");
+    barLine = color("bar");
     sides = [color("lane1"), color("lane2"), color("lane3")];
+  }
+  readColors();
   const beat = bar / project.beats,
     origin = info.originSec ?? (first - 1) * bar,
     clamp = (t, a, b) => Math.max(a, Math.min(t, b));
@@ -50,13 +55,10 @@ const scope = (() => {
       return { b, q, k, d, shift, other, grid, a, bx: a + shift / 1000 };
     })
     .filter((h) => h.a >= 0 && h.bx >= 0 && h.bx < dur && h.a < dur);
-  const data = new Map(),
-    cached = new Map();
-  function pcm(v) {
-    if (cached.has(v)) return cached.get(v);
-    const str = atob(v),
-      bytes = new Uint8Array(str.length);
-    for (let i = 0; i < str.length; i++) bytes[i] = str.charCodeAt(i);
+  /* PEAKS */
+  const data = new Map();
+  function pcm(index) {
+    const bytes = trackBytes(index);
     const view = new DataView(bytes.buffer);
     if (
       view.byteLength < 44 ||
@@ -73,17 +75,13 @@ const scope = (() => {
       bytes.length !== 44 + view.getUint32(40, true)
     )
       throw Error("Expected canonical PCM16 WAV");
-    const samples = new Int16Array(bytes.buffer, 44);
-    cached.set(v, samples);
-    return samples;
+    return new Int16Array(bytes.buffer, 44);
   }
   function get(k) {
     if (!data.has(k)) {
-      const samples = pcm(audio[tracks.findIndex((t) => t.key === k)]),
+      const samples = pcm(tracks.findIndex((t) => t.key === k)),
         ch = samples.length / frames;
-      let peak = 1;
-      for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
-      data.set(k, { samples, ch, peak });
+      data.set(k, { ch, ...waveformPeaks(samples, rate, ch) });
     }
     return data.get(k);
   }
@@ -123,7 +121,10 @@ const scope = (() => {
         F: "Floor tom",
       }[k] || "Hit",
     );
-  const pairLabels = (project.pair?.labels ?? ["Tom", "Kick", "Tom", "Snare"]).map(tr);
+  let pairLabels;
+  onLanguage(() => {
+    pairLabels = (project.pair?.labels ?? ["Tom", "Kick", "Tom", "Snare"]).map(tr);
+  });
   const hitTitle = (r) =>
     barText(r.b) +
     " · " +
@@ -202,22 +203,15 @@ const scope = (() => {
     return t >= from - 0.000001 && t < from + span;
   }
   const signed = (d) => (d > 0 ? "+" : "") + Number(d.toFixed(1));
-  function drawWave(k, y, height, color, peak, alpha, offset = 0) {
-    const { samples, ch } = get(k);
+  function drawWave(k, y, height, color, peak, alpha, offset = 0, loX = left, hiX = right) {
+    const track = get(k);
+    const values = track.forView(from + offset, span, right - left);
+    const factor = (height * 0.48) / peak;
     c.globalAlpha = alpha;
     c.fillStyle = color;
-    for (let i = left; i < right; i++) {
-      const index = (px) =>
-        Math.floor((from + offset + ((px - left) * span) / (right - left)) * rate) * ch;
-      const a = Math.max(0, index(i)),
-        b = Math.min(samples.length, index(i + 1));
-      let lo = 0,
-        hi = 0;
-      for (let j = a; j < b; j++) {
-        if (samples[j] > hi) hi = samples[j];
-        if (samples[j] < lo) lo = samples[j];
-      }
-      const factor = (height * 0.48) / peak;
+    for (let i = loX; i < hiX; i++) {
+      const j = 2 * (i - left);
+      const lo = values[j], hi = values[j + 1];
       if (hi !== lo) c.fillRect(i, y - hi * factor, 1, Math.max(1, (hi - lo) * factor));
     }
     c.globalAlpha = 1;
@@ -283,11 +277,23 @@ const scope = (() => {
   function center(t) {
     from = clamp(t - span * 0.4, 0, Math.max(0, dur - span));
   }
+  function resetCanvas(ctx, width, height, ratio) {
+    const surface = ctx.canvas;
+    if (surface.width === width && surface.height === height) {
+      // Preserve the backing store on a pan, zoom, or comparison change.
+      if (ctx.reset) ctx.reset();
+      else surface.width = width;
+    } else {
+      if (surface.width !== width) surface.width = width;
+      if (surface.height !== height) surface.height = height;
+    }
+    ctx.scale(ratio, ratio);
+  }
   function draw() {
     if (!mounted || plot.clientWidth < 96) return;
     requestPaint();
     clearHover();
-    for (const id of ["stack", "wipe", "pair", "edges"]) {
+    for (const id of ["pair", "edges"]) {
       const el = $("#" + id);
       el.setAttribute("aria-pressed", el.classList.contains("on"));
     }
@@ -299,9 +305,7 @@ const scope = (() => {
     left = w < 490 ? 55 : 77;
     right = w - 9;
     const ratio = window.devicePixelRatio || 1;
-    canvas.width = Math.round(w * ratio);
-    canvas.height = Math.round(h * ratio);
-    c.scale(ratio, ratio);
+    resetCanvas(c, Math.round(w * ratio), Math.round(h * ratio), ratio);
     const narrow = w < 490,
       step = span / (right - left),
       tick = bar / division;
@@ -386,7 +390,8 @@ const scope = (() => {
         at(7, y + half - 5, label || tr("Dry A"), amber);
         at(7, y + half + 12, label ? "A / " + base : tr("Edit") + " " + base, edited);
         line(left, y + half, right, y + half, barLine);
-        c.globalCompositeOperation = styles.colorScheme === "light" ? "multiply" : "lighter";
+        // Only the pixels mix. Dark uses additive blending, light uses multiply.
+        c.globalCompositeOperation = blend;
         drawWave(av, y + half, height, amber, peak, 0.56, off);
         drawWave(bv, y + half, height, edited, peak, 0.64, off);
         c.globalCompositeOperation = "source-over";
@@ -482,7 +487,11 @@ const scope = (() => {
         }
       }
       if (!isFinal && ax >= left && ax <= right) {
+        // The original hit is dashed, the comparison stays solid. Leave
+        // both PCM envelopes intact, including coincident peaks.
+        if (window.bakDisplay) c.setLineDash([3, 3]);
         line(ax, 48, ax, 155, selected ? amber : amber + "66");
+        if (window.bakDisplay) c.setLineDash([]);
         if (Math.abs(bx - ax) > 5) {
           const z = clamp(bx, left, right),
             dir = Math.sign(bx - ax);
@@ -500,6 +509,12 @@ const scope = (() => {
           line(xx, cy - 12, xx, cy + 12, sides[i % sides.length], selected ? 2 : 1);
       });
     }
+  }
+  function redraw(changedLanguage) {
+    readColors();
+    miniKey = "";
+    if (changedLanguage && supported) refreshVersion();
+    paint();
   }
   function paint() {
     clearHover();
@@ -664,7 +679,7 @@ const scope = (() => {
 
     if (primary) {
       function addWindow(spec, id) {
-        const btn = button("#tools", id, spec.label + " · " + tr("Loop"), () => {
+        const btn = button("#tools", id, "", () => {
           if (pair) exitPair();
           const live = playing,
             turnOff = loopActive && windowButton === btn;
@@ -683,6 +698,10 @@ const scope = (() => {
           if (live) run();
         });
         btn.setAttribute("aria-pressed", "false");
+        onLanguage(() => {
+          const name = window.bakDisplay?.section(n)?.loop ?? spec.label;
+          btn.textContent = name + " · " + tr("Loop");
+        });
         $("#pair").before(btn);
         return btn;
       }
@@ -721,16 +740,6 @@ const scope = (() => {
         pos = (demo[0][0] - first) * bar + from;
       }
       paint();
-    };
-    $("#stack").onclick = () => {
-      if (wiping) {
-        overlay = true;
-        wipeMode(false);
-        return;
-      }
-      overlay = !overlay;
-      $("#stack").classList.toggle("on", overlay);
-      draw();
     };
     $("#edges").onclick = () => {
       fades = !fades;
@@ -822,17 +831,13 @@ const scope = (() => {
     viewport.style.width = (100 * span) / dur + "%";
     if (miniKey === width + "-" + dpr + comparison()) return;
     miniKey = width + "-" + dpr + comparison();
-    mini.width = width * dpr;
-    mini.height = 52 * dpr;
     const ctx = mini.getContext("2d"),
-      { samples, peak, ch } = get(comparison());
-    ctx.scale(dpr, dpr);
-    ctx.fillStyle = sides[0] + "b0";
+      { columns, peak, ch } = get(comparison());
+    const values = columns(width, (x) => Math.floor((x * frames) / width) * ch);
+    resetCanvas(ctx, Math.floor(width * dpr), Math.floor(52 * dpr), dpr);
+    ctx.fillStyle = (window.bakDisplay ? edited : sides[0]) + "b0";
     for (let i = 0; i < width; i++) {
-      let amp = 0;
-      const end = Math.floor(((i + 1) * frames) / width) * ch;
-      for (let j = Math.floor((i * frames) / width) * ch; j < end; j++)
-        amp = Math.max(amp, Math.abs(samples[j]));
+      const amp = Math.max(-values[2 * i], values[2 * i + 1]);
       const height = (amp / peak) * 16;
       ctx.fillRect(i, 31 - height, 1, 2 * height);
     }
@@ -984,5 +989,5 @@ const scope = (() => {
     }
   }
   /* INTERACTIVE */
-  return { mount, pcm, update, follow, range, paint, syncVersion };
+  return { mount, pcm, update, follow, range, paint, redraw, syncVersion };
 })();

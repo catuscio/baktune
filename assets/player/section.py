@@ -50,7 +50,9 @@ def write_section(
             np.maximum(peak, bound, out=peak)
         else:
             peak += bound
+        del bound
     gain = 0.88 / max(float(np.max(peak)), 0.001)
+    del peak
     audio = []
     tracks: list[_Track] = []
     for i, (key, label, wav, *options) in enumerate(layers):
@@ -69,11 +71,9 @@ def write_section(
     folder = Path(root) / f"{number:02}"
     folder.mkdir(parents=True, exist_ok=True)
     meta = dict(info, n=number, rate=rate, frames=frames, tracks=tracks, gain=gain)
-    with (folder / "data.js").open("x", encoding="utf8") as f:
-        f.write(
-            "const info="
-            + json.dumps(meta, allow_nan=False)
-            + ",audio="
-            + json.dumps(audio)
-        )
+    with (folder / "data.js").open("x", encoding="utf8") as output:
+        output.write("const info=")
+        json.dump(meta, output, allow_nan=False)
+        output.write(",audio=")
+        json.dump(audio, output)
     return {t["key"]: t["sha256"] for t in tracks if t["version"]}

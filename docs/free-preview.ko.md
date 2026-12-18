@@ -1,6 +1,6 @@
 # Mac에 박튠 설치하기
 
-[English](free-preview.md) · Apple M 시리즈 Mac · macOS 13 이상 · Preview 6
+[English](free-preview.md) · Apple M 시리즈 Mac · macOS 13 이상 · Preview 7
 
 [다운로드](#install) · [첫 실행 경고](#security) · [AI 앱 연결](#clients) · [내 녹음](#ai) · [업데이트](#manage)
 
@@ -8,7 +8,7 @@
 
 ## 1. 박튠 열기
 
-1. 녹음이 있는 Mac에서 [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.6/BakTune-preview-arm64.zip)를 누르세요. 처음 연결할 때는 인터넷이 필요해요.
+1. 녹음이 있는 Mac에서 [**박튠 무료 다운로드**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.7/BakTune-preview-arm64.zip)를 누르세요. 처음 연결할 때는 인터넷이 필요해요.
 2. **Finder → 다운로드**에서 **BakTune-preview-arm64.zip**을 더블클릭하세요. 이미 **BakTune** 폴더가 보이면 다음으로 넘어가세요.
 3. **BakTune** 폴더를 통째로 왼쪽 **응용 프로그램**으로 끌어 놓으세요.
 4. **응용 프로그램 → BakTune**에서 **BakTune** 앱을 더블클릭하세요.
@@ -18,7 +18,7 @@
 <details>
 <summary>선택 사항 · 다운로드한 ZIP이 배포본과 같은지 확인하기</summary>
 
-[**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.6/SHA256SUMS)와 원본 ZIP을 다운로드 폴더에 보관하세요. 파일명은 그대로 두고 터미널에 아래 한 줄을 붙여 넣으세요.
+[**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.7/SHA256SUMS)와 원본 ZIP을 다운로드 폴더에 보관하세요. 파일명은 그대로 두고 터미널에 아래 한 줄을 붙여 넣으세요.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS

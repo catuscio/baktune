@@ -2,7 +2,7 @@
 
 import csv
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -10,8 +10,16 @@ from pydantic import StrictBool, StrictInt
 
 import performance_analysis
 from analyze import analyze, attack_cache, revision
-from core.tracks import MICS, TARGETS, channel_groups, monitor_matrix, playing_style
+from core.tracks import (
+    MICS,
+    REFERENCES,
+    TARGETS,
+    channel_groups,
+    monitor_matrix,
+    playing_style,
+)
 from prepare import prepare
+from session_guidance import next_step
 from studio import audio_io
 from timing_map import song_grid
 from track_index import identity
@@ -154,6 +162,14 @@ def _performance(
     return Performance(settings, tracks, parts, stamps, rate, frames)
 
 
+@dataclass(frozen=True)
+class _PageCursor:
+    bars: tuple[int, int]
+    offset: int
+    position: int
+    total: int
+
+
 @dataclass
 class Report:
     path: Path
@@ -161,6 +177,9 @@ class Report:
     instrument: str
     rate: int
     bars: tuple[int, int] | None
+    _cursor: _PageCursor | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     def page(self, first: int, last: int, offset: int, limit: int):
         if not (1 <= first <= last and offset >= 0 and 1 <= limit <= 128):
@@ -182,8 +201,18 @@ class Report:
         ref = "vs_backing_ms" if self.instrument == "drums" else "vs_reference_ms"
         rows = []
         count = 0
+        cursor = self._cursor
+        if cursor and (cursor.bars != (first, last) or cursor.offset != offset):
+            cursor = None
+        position = None
         with self.path.open(encoding="utf-8-sig", newline="") as stream:
-            for event in csv.DictReader(stream):
+            # readline keeps text-mode tell/seek available even for quoted,
+            # multiline CSV fields. Retain one position, never the events.
+            reader = csv.DictReader(iter(stream.readline, ""))
+            if cursor and reader.fieldnames:
+                stream.seek(cursor.position)
+                count = offset
+            for event in reader:
                 bar = int(event["bar"])
                 if not first <= bar <= last:
                     continue
@@ -202,18 +231,28 @@ class Report:
                         ]
                     )
                 count += 1
+                if count == offset + limit:
+                    position = stream.tell()
+                    if cursor:
+                        break
         _verify(self.stamps)
+        total = cursor.total if cursor else count
         end = offset + len(rows)
+        self._cursor = (
+            _PageCursor((first, last), end, position, total)
+            if position is not None and end < total
+            else None
+        )
         return {
             "sample_rate": self.rate,
             "columns": names + extra,
             "rows": rows,
-            "total": count,
-            "next": end if end < count else None,
+            "total": total,
+            "next": end if end < total else None,
         }
 
 
-def register_performance(server, index, fresh, languages, host):
+def register_performance(server, index, fresh, languages, host, *, guided=False):
     reports: dict[str, Report] = {}
     recent: dict[tuple, dict] = {}
     cache = attack_cache()
@@ -255,9 +294,29 @@ def register_performance(server, index, fresh, languages, host):
             result["listen_bars"] = [
                 pair for pair in result["listen_bars"] if bars[0] <= pair[0] <= bars[1]
             ]
+        suggestions = {}
+        if guided and not bars:
+            from projects import ranked_hits
+
+            ranked, count = ranked_hits(out, instrument != "drums", result, "backing")
+            cues = ranked[: min(count, 5)]
+            if instrument == "drums":
+                # The explicit setup only passes one reference to the detector.
+                # Use the same number/null convention as the event pages.
+                for cue in cues:
+                    value = cue.get("backing")
+                    cue["reference_ms"] = float(value) if value else None
+                    for role in REFERENCES:
+                        cue.pop(role, None)
+            suggestions = {
+                "bars_with_starts": count,
+                "where_to_listen": cues,
+                "next_step": next_step(ranked),
+            }
         _verify(stamps)
         reports[job.name] = Report(hits, stamps, instrument, take.rate, bars)
         recent[key] = {
+            **suggestions,
             "id": job.name,
             "instrument": instrument,
             "sample_rate": take.rate,
@@ -286,7 +345,7 @@ def register_performance(server, index, fresh, languages, host):
         tempo_changes: list[str] | None = None,
         downbeat_frame: StrictInt = 0,
     ) -> dict[str, Any]:
-        """Screen ordered @IDs, main first. Multiple captures require confirmed=true for one performance. Optional roles in order, separate reference @ID, guitar/bass style and tempo_changes like ["1:120:4/4","3:90:7/8"]."""
+        """Screen the whole song without a shared project. Ordered @IDs, main first. Multiple captures require confirmed=true for one performance. Optional roles in order, separate reference @ID, guitar/bass style and tempo_changes like ["1:120:4/4","3:90:7/8"]. In where_to_listen, ms is grid offset, reference_ms is the matched reference, local_ms compares the recent same-source median. Offer closer analysis or comparison before edits."""
         return screen(
             _performance(
                 index,
@@ -310,7 +369,7 @@ def register_performance(server, index, fresh, languages, host):
         offset: StrictInt = 0,
         limit: StrictInt = 24,
     ) -> dict[str, Any]:
-        """Read bars of a screen_performance ID. Absolute samples, target minus grid/reference in ms. Null is unknown. Use next as offset."""
+        """Read bars of a screen_performance ID. Absolute samples, target minus grid/reference in ms. Null is unknown. Use next as offset. Identify sampled bars. Compare like hits and avoid repeating a grid caveat in follow-ups."""
         report = reports.get(id)
         if report is None or report.bars is not None:
             raise ValueError("Use a screen_performance ID from this connection")
@@ -348,7 +407,12 @@ def register_performance(server, index, fresh, languages, host):
         )
         result = screen(take, (first, last))
         page = reports[result["id"]].page(first, last, 0, limit)
-        return {**result, **page, "candidates": page["total"]}
+        return {
+            **result,
+            **page,
+            "candidates": page["total"],
+            **({"next_step": next_step(page["total"])} if guided else {}),
+        }
 
     @server.tool()
     def window_events(

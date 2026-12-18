@@ -7,10 +7,15 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unicodedata
 import zipfile
+import zlib
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +27,62 @@ from performance_quality import compact, verify_move
 from platform_io import acquire, lock_file, relative_path
 from review_plan import boundaries, decode, ownership
 from studio import audio_io
+
+_BLOCK = 1024 * 1024
+
+
+def _deflate_block(data):
+    # Noisy PCM benefits little from a dictionary search. Retain it for
+    # repetitive audio. Both strategies write ordinary lossless DEFLATE.
+    probe = data[:8192]
+    repeated = len(zlib.compress(probe, 1)) < len(probe) * 0.625
+    strategy = zlib.Z_DEFAULT_STRATEGY if repeated else zlib.Z_RLE
+    codec = zlib.compressobj(1, wbits=-15, strategy=strategy)
+    return codec.compress(data) + codec.flush(zlib.Z_SYNC_FLUSH)
+
+
+class _ParallelDeflate:
+    """A bounded queue of independent, byte-aligned blocks in file order."""
+
+    def __init__(self, pool, workers):
+        self.pool = pool
+        self.workers = workers
+        self.pending = deque()
+
+    def attach(self, target):
+        # Only replace the known CPython per-entry zlib compressor. Keep
+        # zipfile's writer on other runtimes and all CRC and ZIP64 handling.
+        if isinstance(getattr(target, "_compressor", None), type(zlib.compressobj())):
+            target._compressor = self
+
+    def compress(self, data):
+        self.pending.append(self.pool.submit(_deflate_block, data))
+        if len(self.pending) > self.workers:
+            return self.pending.popleft().result()
+        return b""
+
+    def flush(self):
+        # Z_SYNC_FLUSH leaves the stream open. Only the last block sets BFINAL.
+        tail = zlib.compress(b"", wbits=-15)
+        return b"".join(task.result() for task in self.pending) + tail
+
+
+def _archive(folder, names, archive):
+    workers = min(4, os.cpu_count() or 1)
+    with (
+        zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as z,
+        ThreadPoolExecutor(max_workers=workers) as pool,
+    ):
+        for name in names:
+            path = folder / name
+            if workers == 1 or path.stat().st_size < 4 * _BLOCK:
+                z.write(path, name)
+                continue
+            info = zipfile.ZipInfo.from_file(path, name)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            with path.open("rb") as source, z.open(info, "w") as target:
+                _ParallelDeflate(pool, workers).attach(target)
+                shutil.copyfileobj(source, target, _BLOCK)
 
 
 def digest(stream):
@@ -50,9 +111,28 @@ def codes(samples):
     return rounded.astype("<i4")
 
 
+def _hash_samples(digest, samples, *, floating=False):
+    """Stream complete frames in the same order as a C-order bytes copy."""
+    if samples.ndim != 2 or not samples.size:
+        raise ValueError("Invalid render dimensions")
+    frames = max(1, 131072 // samples.shape[1])
+    for start in range(0, len(samples), frames):
+        block = samples[start : start + frames]
+        if floating:
+            with np.errstate(over="ignore"):
+                data = np.ascontiguousarray(block, dtype="<f4")
+            if not np.isfinite(data).all():
+                raise ValueError("Invalid float32 render")
+        else:
+            data = np.ascontiguousarray(codes(block))
+        digest.update(data)
+
+
 def dry_hash(samples):
     """Hash frame-major signed 24-bit codes in little-endian int32 containers."""
-    return hashlib.sha256(codes(samples).tobytes()).hexdigest()
+    digest = hashlib.sha256()
+    _hash_samples(digest, samples)
+    return digest.hexdigest()
 
 
 def performance_hash(paths):
@@ -66,15 +146,8 @@ def performance_hash(paths):
         offset = 0
         for meta in formats:
             track = samples[:, offset : offset + meta.channels]
-            if meta.subtype == "FLOAT":
-                with np.errstate(over="ignore"):
-                    data = track.astype("<f4", copy=False)
-                if not np.isfinite(data).all():
-                    raise ValueError("Invalid float32 render")
-            else:
-                data = codes(track)
             digest.update(f"{meta.subtype}/{meta.channels}/".encode("ascii"))
-            digest.update(data.tobytes())
+            _hash_samples(digest, track, floating=meta.subtype == "FLOAT")
             offset += meta.channels
         if offset != samples.shape[1]:
             raise ValueError("Incorrect performance channel count")
@@ -133,7 +206,15 @@ def recording_slices(paths):
         column = stop
 
 
-def inspect(group, archive):
+@dataclass(frozen=True)
+class ArchiveAudit:
+    """Member hashes from a successful in-process build, never from disk."""
+
+    zip_sha256: str
+    files: dict[str, str]
+
+
+def inspect(group, archive, audit: ArchiveAudit | None = None):
     """Verify an existing dry group and byte-for-byte archive, without extracting."""
     group, archive = Path(group), Path(archive)
     spec = json.loads(group.read_text())
@@ -141,31 +222,50 @@ def inspect(group, archive):
     safe_names(names)
     if not check(group)["map_match"]:
         raise ValueError("PCM differs from the shared edit map")
+    before = _stamp(archive)
+    archive_hash = sha(archive)
+    # The final player checks the same release again. Only reuse member
+    # digests after hashing the entire ZIP again in the same export.
+    if audit and audit.zip_sha256 != archive_hash:
+        raise ValueError("Archive changed during export")
     files = {}
     channels = 0
     with zipfile.ZipFile(archive) as z:
         if z.namelist() != names:
             raise ValueError("Unexpected ZIP file list or channel order")
-        for name in names:
+
+        def verify(name):
             path = group.parent / name
             if path.is_symlink():
                 raise ValueError("Unexpected output symlink")
             info = recording_info(path)
-            channels += info.channels
             if (info.samplerate, info.frames) != (spec["rate"], spec["frames"]):
                 raise ValueError("Output format or length mismatch")
             if z.getinfo(name).file_size != path.stat().st_size:
                 raise ValueError("Archived size mismatch")
-            files[name] = sha(path)
-            with z.open(name) as entry:
-                if digest(entry) != files[name]:
-                    raise ValueError("Archived file mismatch")
+            expected = sha(path)
+            if audit:
+                archived = audit.files.get(name)
+            else:
+                with z.open(name) as entry:
+                    archived = digest(entry)
+            if archived != expected:
+                raise ValueError("Archived file mismatch")
+            return name, expected, info.channels
+
+        workers = min(4, os.cpu_count() or 1, len(names))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for name, checksum, width in pool.map(verify, names):
+                files[name] = checksum
+                channels += width
+    if _stamp(archive) != before:
+        raise ValueError("Archive changed during verification")
     return {
         "rate": spec["rate"],
         "frames": spec["frames"],
         "channels": channels,
         "files": files,
-        "zip_sha256": sha(archive),
+        "zip_sha256": archive_hash,
         **({"instrument": performance(spec)} if "instrument" in spec else {}),
         "map_verified": True,
     }
@@ -303,7 +403,7 @@ def selection(plan_path, snapshot_path):
             raise ValueError("Original A cannot contain edits")
         if any(len(e) != 4 or not all(type(k) is int for k in e[:3]) for e in edits):
             raise ValueError("Expected integer sample edits and a curve")
-        x = np.column_stack([audio_io.read(p, start=a, stop=b)[0] for p in paths])
+        x = audio_io.read_group(paths, start=a, stop=b, channels=channels)
         z = render_performance(x, edits)
         intent = row.get("intents", {}).get(v)
         verify_move(x, z, edits, start=a, intent=intent)
@@ -328,8 +428,11 @@ def selection(plan_path, snapshot_path):
             "id": i,
             "start": left,
             "end": right,
-            "sha256": fingerprint(z[left - a : right - a]),
+            "sha256": dry
+            if (left, right) == (a, b)
+            else fingerprint(z[left - a : right - a]),
         }
+        del x, z, listening, preview
         absolute = [[a + j, d, size, c] for j, d, size, c in edits]
         if boundaries(absolute, [claim]):
             raise ValueError("Section cuts through a shift or fade")
@@ -370,8 +473,16 @@ def write_mic(source, target, spec, *, floating=False):
 
         def copy_to(end):
             while src.tell() < end:
+                size = min(65536, end - src.tell())
+                if (
+                    not floating
+                    and isinstance(src, audio_io.WaveReader)
+                    and src.subtype == "PCM_24"
+                ):
+                    write(src.read_pcm(size))
+                    continue
                 block = src.read(
-                    min(65536, end - src.tell()),
+                    size,
                     dtype="float32" if floating else "int32",
                 )
                 if not len(block):
@@ -469,32 +580,34 @@ def build(plan, snapshot, dest):
         fingerprint = performance_hash(paths)
         folder.mkdir()
         pairs = []
+        channels = 0
         for path, name in zip(paths, names, strict=True):
+            source = recording_info(path)
+            channels += source.channels
             write_mic(
                 path,
                 folder / name,
                 spec,
-                floating=recording_info(path).subtype == "FLOAT",
+                floating=source.subtype == "FLOAT",
             )
             pairs.append([relative_path(path, folder.resolve()), name])
         for choice in choices.values():
             start, end = choice["take"]
-            result_pcm = np.column_stack(
-                [
-                    audio_io.read(folder / name, start=start, stop=end)[0]
-                    for name in names
-                ]
+            result_pcm = audio_io.read_group(
+                [folder / name for name in names],
+                start=start,
+                stop=end,
+                channels=channels,
             )
             if fingerprint(result_pcm) != choice["ownedSha256"]:
                 raise ValueError(
                     "Rendered WAVs differ from the approved microphone samples"
                 )
+            del result_pcm
         group = folder / "group.json"
         group.write_text(json.dumps(dict(spec, pairs=pairs), indent=2))
         archive = root / (name_group + ".zip")
-        with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as z:
-            for name in names:
-                z.write(folder / name, name)
+        _archive(folder, names, archive)
         staged = {p: _stamp(p) for p in [archive, folder, *folder.iterdir()]}
         result = inspect(group, archive)
         result.update(

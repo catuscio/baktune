@@ -88,6 +88,8 @@ class SkillLifecycle(unittest.TestCase):
                     "agents/openai.yaml",
                     "references/session.md",
                     "references/listening.md",
+                    "references/controls.md",
+                    "references/controls.ko.md",
                     "assets/brand/symbol-black.svg",
                     "assets/brand/app-dark.png",
                 },

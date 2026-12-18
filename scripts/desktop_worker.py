@@ -2,13 +2,22 @@
 
 import contextlib
 import json
+import os
 import sys
+from pathlib import Path
 
+from connection import progress, reporting
 from desktop_errors import message
 from project_link import HOME, exchange, read, running, select_project
 
+RUNTIME = Path(os.environ.get("BAKTUNE_AGENT_RUNTIME", ""))
+
 
 def execute(req):
+    if req["action"] == "comparison_draft":
+        from projects import comparison_draft
+
+        return comparison_draft(req)
     if req["action"] == "passage":
         from live_review import envelope
 
@@ -69,7 +78,10 @@ def execute(req):
     if req["action"] == "unshare" and not req.get("token"):
         raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
     if req["action"] in ("share", "share_status", "unshare", "inbox", "song_note"):
-        return exchange(req)
+        result = exchange(req)
+        if req["action"] in ("share", "unshare"):
+            progress(HOME, "shared" if req["action"] == "share" else "player", RUNTIME)
+        return result
     if req["action"] not in {
         "cache_location",
         "create",
@@ -98,7 +110,7 @@ def execute(req):
         "relink",
     ):
         previous = read(HOME / "DesktopLink/shared.json").get("data", {}).get("token")
-    with running(req):
+    with running(req), reporting(HOME, RUNTIME, req["action"]):
         result = dispatch(req)
     select_project(result, previous)
     return result

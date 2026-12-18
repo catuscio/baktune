@@ -8,6 +8,12 @@ for language in ko en; do
   home="$work/$language"
   mkdir "$home"
   touch "$home/.probe"
+  # Reopen the saved selection in a second process with a different locale.
+  if [[ "$language" == en ]]; then
+    cp "$work/ko/.orb" "$home/.orb"
+  else
+    printf 'unrecognized' > "$home/.orb"
+  fi
   if [[ -n "${BAKTUNE_SCREENSHOTS:-}" ]]; then touch "$home/.screens"; fi
   args=(--setup-probe)
   if [[ "$language" == en ]]; then args+=(--english); fi
@@ -28,9 +34,17 @@ for language in ko en; do
   test "$status" = 0
   grep -q "^PASS $language " "$home/log"
   test ! -e "$home/Library/Application Support/BakTune/active"
+  test "$(cat "$home/.orb")" = ocean
+  test "$(cat "$home/.repository")" = https://github.com/catuscio/baktune
   if [[ -n "${BAKTUNE_SCREENSHOTS:-}" ]]; then
     mkdir -p "$BAKTUNE_SCREENSHOTS"
-    for view in home home-missing settings home-alternate settings-alternate; do
+    for palette in lilac sorbet sunset citrus ocean; do
+      test -s "$home/dock-$palette.tiff"
+      cp "$home/dock-$palette.tiff" "$BAKTUNE_SCREENSHOTS/dock-$palette-$language.tiff"
+    done
+    for view in home home-missing settings home-alternate settings-alternate shortcuts shortcuts-more \
+      tempo recordings setup player analyzing measured shared proposed preparing comparison-stopped preview comparison comparison-alternate \
+      fallback interrupted orb-sorbet orb-sunset orb-citrus orb-ocean; do
       cp "$home/$view.png" "$BAKTUNE_SCREENSHOTS/$view-$language.png"
     done
   fi

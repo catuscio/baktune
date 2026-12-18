@@ -3,7 +3,7 @@
 set -euo pipefail
 app=$(cd "${1:?Pass the local BakTune.app}" && pwd)
 cd "$(dirname "$0")/../.."
-cmp assets/brand/app-light.icns "$app/Contents/Resources/AppIcon.icns"
+cmp assets/brand/yuja.icns "$app/Contents/Resources/AppIcon.icns"
 test "$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")" = AppIcon
 test "$(plutil -extract BakTuneSourceCommit raw "$app/Contents/Info.plist")" = "$(git rev-parse HEAD)"
 test ! -e "$app/Contents/MacOS/Player"

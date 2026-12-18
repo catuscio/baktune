@@ -28,6 +28,38 @@ from test_phase_windows import fixture
 
 
 class ChannelEvidence(unittest.TestCase):
+    def test_pcm_copy_checks_every_byte_and_reports_mismatching_frames(self):
+        size = 2 * 65536 + 3
+        source = (
+            np.random.default_rng(941).integers(
+                -(2**23), 2**23, size=(size, 2), dtype=np.int32
+            )
+            << 8
+        )
+        group = self.group([source], [])
+        src, dst = [
+            group.parent / name for name in json.loads(group.read_text())["pairs"][0]
+        ]
+        self.assertEqual(dst.read_bytes(), src.read_bytes())
+        with patch.object(audio_io.WaveReader, "read", side_effect=AssertionError):
+            self.assertTrue(check(group)["map_match"])
+        bad = source.copy()
+        bad[65535, 0] ^= 256
+        bad[65536, 1] ^= 256
+        bad[-1] ^= 512
+        audio_io.write(dst, bad, 48000, subtype="PCM_24")
+        result = check(group)
+        self.assertFalse(result["map_match"])
+        self.assertEqual(
+            result["tracks"][0],
+            {
+                "file": dst.name,
+                "bad_frames": 3,
+                "first_bad_frame": 65535,
+                "max_error_lsb": 2.0,
+            },
+        )
+
     def group(
         self,
         recordings,

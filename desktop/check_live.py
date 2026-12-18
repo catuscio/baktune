@@ -60,11 +60,12 @@ async def probe(args, home):
         patch("agent_session.choose_native", return_value=song),
     ):
         page = await call("choose_recordings")
+        assert page["tempo"]["bpm"] == 120 and page["tempo"]["status"] == "suggested"
+        assert (await call("current_project"))["status"] == "not_shared"
         recordings = [row[0] for row in page["tracks"]]
         indices = {"drums": [0, 1, 2, 3], "guitar": [4], "bass": [5]}[args.instrument]
         setup = {
             "instrument": args.instrument,
-            "bpm": 120,
             "recordings": [recordings[i] for i in indices],
             "reference": recordings[4 if args.instrument == "drums" else 0],
         }
@@ -82,6 +83,7 @@ async def probe(args, home):
                 "BAKTUNE_LIVE_PART": args.instrument,
                 "BAKTUNE_AGENT_SCOPE": str(song),
                 "BAKTUNE_CONNECTION": server.session.name,
+                "BAKTUNE_AGENT_RUNTIME": str(runtime),
             },
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
@@ -97,11 +99,25 @@ async def probe(args, home):
                     if text == "PROBE SETUP":
                         assert args.instrument == "drums"
                         await call("suggest_setup", **setup)
+                    if text == "PROBE COMPARISON":
+                        assert (server.session / "progress").read_text() == (
+                            "runtime.example\ncomparison"
+                        )
+                    if text == "PROBE SCREEN queued":
+                        assert (server.session / "progress").read_text() == (
+                            "runtime.example\nproposed"
+                        )
                     if text == "PROBE INSPECT":
+                        assert (
+                            server.session / "progress"
+                        ).read_text() == "runtime.example\nshared"
                         data = await call("current_project")
                         assert (
-                            data["instrument"] == args.instrument and data["analysis"]
+                            data["instrument"] == args.instrument
+                            and data["analysis"]
+                            and data["bpm"] == 120
                         )
+                        assert "next_step" in data
                         assert data["targets"] == [
                             page["tracks"][i][1] for i in indices
                         ]

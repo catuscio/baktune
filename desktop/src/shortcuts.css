@@ -1,0 +1,104 @@
+.shortcut-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
+  color: var(--color-text-primary);
+  font-family: -apple-system, system-ui, "Apple SD Gothic Neo", sans-serif;
+}
+.shortcut-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 14px 28px;
+}
+.shortcut-heading h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.shortcut-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 28px 20px;
+}
+.shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 36px;
+}
+.shortcut-grid h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.shortcut-grid dl,
+.shortcut-grid dd {
+  margin: 0;
+}
+.shortcut-grid dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 31px;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.shortcut-grid dd {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+}
+.shortcut-grid dd > span + span {
+  position: relative;
+}
+.shortcut-grid dd > span + span::before {
+  content: "/";
+  position: absolute;
+  right: calc(100% + 5px);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+.shortcut-grid kbd {
+  min-width: 22px;
+  padding-inline: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+.shortcut-more {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 16px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+.shortcut-more p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+.shortcut-extra {
+  margin-top: 14px;
+}
+@media (max-width: 730px) {
+  .shortcut-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 640px) {
+  .shortcut-grid {
+    row-gap: 14px;
+  }
+  .shortcut-grid dl > div {
+    min-height: 28px;
+  }
+  .shortcut-heading {
+    padding-block: 12px;
+  }
+}

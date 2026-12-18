@@ -1,5 +1,6 @@
 import { language, locale as uiLocale, choiceLabel } from "./locale";
 import { ListenButton } from "./ListenButton";
+import { ComparisonDraft, type DraftStatus } from "./comparisonDraft";
 import {
   LiveSession,
   useLiveChanges,
@@ -22,6 +23,7 @@ import {
   useEffectEvent,
   useState,
   useRef,
+  type ReactNode,
   lazy,
   Suspense,
 } from "react";
@@ -66,6 +68,12 @@ import type { Track, Section } from "./sessionTypes";
 type Translation = (ko: string, en: string) => string;
 type Props = {
   active: boolean;
+  loading: (value: boolean) => void;
+  onBusy: (value: boolean) => void;
+  listening: string;
+  listen: (url: string) => void;
+  actions: ReactNode;
+  mark: ReactNode;
   show: (v: boolean) => void;
   locale: string;
   t: Translation;
@@ -74,6 +82,8 @@ declare global {
   interface Window {
     acceptFolder?: (folder: string) => void;
     songHost?: Obj;
+    finishBakTune?: () => void;
+    saveBakTuneDraft?: () => void;
   }
 }
 const invoke = window.__TAURI__.core.invoke;
@@ -118,6 +128,12 @@ function uid() {
 }
 export function Songs({
   active,
+  loading,
+  onBusy,
+  listening,
+  listen,
+  actions,
+  mark,
   show,
   locale,
   t,
@@ -138,7 +154,6 @@ export function Songs({
   const [analysis, setAnalysis] = useState<Timing>();
   const [storage, setStorage] = useState<Obj>();
   const [rows, setRows] = useState<Section[]>([defaults]);
-  const [listening, listen] = useState("");
   const [busy, progress] = useState("");
   const [error, fail] = useState("");
   const [notice, note] = useState("");
@@ -155,7 +170,14 @@ export function Songs({
   const [cue, setCue] = useState<Cue>();
   const [suggestion, setSuggestion] = useState<Suggestion>();
   const latestReply = useRef("");
-  const draft = useRef(false);
+  const draft = useRef<ComparisonDraft | null>(null);
+  const [draftStatus, setDraftStatus] = useState<DraftStatus>("idle");
+  const [confirmation, confirmDraft] = useState<"clear" | "leave" | "quit">();
+  const closing = useRef(false);
+  const savingChoice = useRef<Promise<Obj> | null>(null);
+  const [choiceStatus, setChoiceStatus] = useState<
+    "saving" | "saved" | "failed"
+  >();
   const refreshId = useRef(0);
   const stateRevision = JSON.stringify([
     project?.project,
@@ -179,6 +201,10 @@ export function Songs({
   const [tab, select] = useState("compare");
   const job = useRef("");
   const lock = useRef(false);
+  const working = !!busy || draftStatus === "saving";
+  useEffect(() => {
+    onBusy(working);
+  }, [working, onBusy]);
   const path = project?.project;
   const instrument: Instrument = project?.instrument ?? "drums";
   const name = instrumentLabel(instrument, t);
@@ -244,7 +270,8 @@ export function Songs({
     setProject(undefined);
     setStorage(undefined);
     setChart("");
-    draft.current = false;
+    draft.current = null;
+    setDraftStatus("idle");
     setSuggestion(undefined);
     setCue(undefined);
     latestReply.current = "";
@@ -255,6 +282,84 @@ export function Songs({
     fail("");
     select("compare");
   }
+  function editRows(next: Section[]) {
+    setRows(next);
+    setChart("");
+    void draft.current?.edit(next);
+  }
+  function commitNumber() {
+    const input = document.activeElement;
+    if (input instanceof HTMLInputElement && input.matches(".sf-range input"))
+      input.blur();
+  }
+  function leave(where: "quit" | "leave") {
+    if (where === "quit") return invoke("finish_player");
+    clear();
+    show(false);
+  }
+  async function finish(where: "leave" | "quit") {
+    if (closing.current) return;
+    closing.current = true;
+    try {
+      commitNumber();
+      if (savingChoice.current) await savingChoice.current;
+      if (draft.current && !(await draft.current.flush())) {
+        confirmDraft(where);
+        return;
+      }
+      await leave(where);
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      closing.current = false;
+    }
+  }
+  const quit = useEffectEvent(() => void finish("quit"));
+  const editorOpen = !!project?.ready;
+  const canSave =
+    editorOpen &&
+    tab === "compare" &&
+    !listening &&
+    !busy &&
+    !inspecting &&
+    !confirmation;
+  const saveDraft = useEffectEvent(() => {
+    if (!canSave || !draft.current || document.querySelector("dialog:modal"))
+      return;
+    commitNumber();
+    if (!draft.current.active) editRows(rows);
+    else void draft.current.flush();
+  });
+  useEffect(() => {
+    if (!editorOpen) return;
+    window.finishBakTune = () => quit();
+    window.saveBakTuneDraft = () => saveDraft();
+    const key = (e: KeyboardEvent) => {
+      if (
+        !(e.metaKey || e.ctrlKey) ||
+        e.code !== "KeyS" ||
+        e.altKey ||
+        e.shiftKey ||
+        e.isComposing
+      )
+        return;
+      e.preventDefault();
+      if (!e.repeat) saveDraft();
+    };
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+      delete window.finishBakTune;
+      delete window.saveBakTuneDraft;
+    };
+  }, [editorOpen]);
+  useEffect(() => {
+    void invoke("player_editor", {
+      open: editorOpen,
+      canSave,
+      en: locale === "en",
+    }).catch((e) => fail(String(e)));
+  }, [editorOpen, canSave, locale]);
   async function run(
     message: string,
     fn: (job: string) => Promise<void>,
@@ -284,14 +389,28 @@ export function Songs({
     }
   }
   async function load(p: Obj) {
-    setProject(p);
-    show(true);
     const r =
       p.current && p.ready
         ? await api("song_open", { project: p.project })
         : undefined;
+    const editor = p.ready
+      ? new ComparisonDraft(
+          p.revision,
+          (args) =>
+            api("comparison_draft", { project: p.project, id: p.id, ...args }),
+          setDraftStatus,
+        )
+      : null;
+    draft.current = editor;
+    const restored = await editor?.restore();
+    if (restored?.length) {
+      setRows(restored);
+      setChart("");
+    }
+    setProject(p);
+    show(true);
     setReview(r);
-    select(r ? "compare" : "ai");
+    select(r || editor?.active ? "compare" : "ai");
     saveList(p, r);
   }
   async function browse(chosen?: string) {
@@ -424,9 +543,11 @@ export function Songs({
     );
   }
   async function openTake(r: Obj, n = 1, proposal?: Suggestion) {
+    setChoiceStatus(undefined);
     let current = r;
     const opts = { project: path, review: r.review, release: r.release };
     window.songHost = {
+      loading,
       proposal: proposal?.sections,
       switching: () => lock.current,
       paused: () =>
@@ -450,21 +571,26 @@ export function Songs({
           throw new Error(
             t("비교본을 준비하고 있어요.", "Preparing the comparison."),
           );
+        setChoiceStatus("saving");
         progress(t("저장 중", "Saving"));
         fail("");
         try {
-          current = await api("song_save", {
+          savingChoice.current = api("song_save", {
             ...opts,
             section,
             row,
             revision: current.revision,
           });
+          current = await savingChoice.current;
           setReview(current);
           saveList(project!, current);
+          setChoiceStatus("saved");
         } catch (e) {
+          setChoiceStatus("failed");
           fail(String(e));
           throw e;
         } finally {
+          savingChoice.current = null;
           progress("");
         }
       },
@@ -473,7 +599,7 @@ export function Songs({
       r.player.instrument === "guitar" || r.player.instrument === "bass"
         ? r.player.instrument
         : "drums";
-    listen(`/demo/${template}-${locale}.html?${n}`);
+    listen(`/demo/${template}.html?${n}`);
   }
   const compare = (proposal?: Suggestion) =>
     run(
@@ -483,11 +609,21 @@ export function Songs({
             t("비교본 만드는 중", "Preparing comparison")
         : t("비교본 만드는 중", "Preparing comparison"),
       async (job) => {
+        const editor = draft.current;
+        if (editor && !(await editor.flush()))
+          throw Error(
+            t(
+              "비교안 초안을 먼저 저장해 주세요.",
+              "Save the draft before preparing takes.",
+            ),
+          );
         const r = await api("song_prepare", {
           project: path,
           revision: project!.revision,
           sections: proposal?.sections ?? rows,
-          ...(proposal ? { proposal: proposal.id } : {}),
+          ...(proposal
+            ? { proposal: proposal.id }
+            : { draftToken: editor?.token }),
           locale,
           job,
           token: shared,
@@ -498,14 +634,13 @@ export function Songs({
           versions: r.versions,
           current: r.review,
         };
+        editor?.prepared(r.projectRevision, r.draftConsumed);
         if (proposal) {
           setSuggestion(undefined);
-          if (!draft.current) {
+          if (!editor?.active) {
             setRows(proposal.sections);
             setChart(proposal.view || "");
           }
-        } else {
-          draft.current = false;
         }
         setProject(p);
         setReview(r);
@@ -668,7 +803,8 @@ export function Songs({
       !inspecting &&
       !lock.current &&
       !busy &&
-      !draft.current &&
+      !draft.current?.active &&
+      !document.querySelector("dialog:modal") &&
       !deferred &&
       !document.activeElement?.matches(
         'input:not([type="checkbox"]),textarea,select,[contenteditable="true"]',
@@ -760,6 +896,82 @@ export function Songs({
       }
     }),
   );
+  const draftIssue = ["failed", "unreadable", "conflict"].includes(draftStatus);
+  const draftLabel = {
+    idle: "",
+    restored: t("이전 초안 복원됨", "Draft restored"),
+    saving: t("초안 저장 중…", "Saving draft…"),
+    saved: t("초안 저장됨", "Draft saved"),
+    failed: t("초안 저장 실패", "Draft save failed"),
+    unreadable: t(
+      "초안을 읽을 수 없어요. 저장된 초안은 그대로 뒀어요.",
+      "Could not read the draft. The saved file is untouched.",
+    ),
+    conflict: t(
+      "다른 창에서 바뀌었어요. 프로젝트를 다시 열어 주세요.",
+      "Changed in another window. Reopen the project.",
+    ),
+  }[draftStatus];
+  const draftControls = (
+    <div className="sf-title draft-status">
+      <span role={draftIssue ? "alert" : "status"} data-draft={draftStatus}>
+        {draftLabel}
+      </span>
+      {draftStatus === "failed" &&
+        btn(t("다시 저장", "Retry save"), () => draft.current?.flush())}
+      {(draftStatus === "saved" || draftStatus === "restored") &&
+        btn(t("초안 지우기", "Discard draft"), () => confirmDraft("clear"))}
+    </div>
+  );
+  const clearing = confirmation === "clear";
+  const draftDialog = confirmation && (
+    <Suspense fallback={null}>
+      <AlertDialog
+        isOpen
+        onOpenChange={(open) => {
+          if (!open) confirmDraft(undefined);
+        }}
+        title={
+          clearing
+            ? t("초안을 지울까요?", "Discard this draft?")
+            : t("초안을 저장하지 못했어요", "The draft could not be saved")
+        }
+        description={
+          clearing
+            ? t(
+                "만들어 둔 비교본과 승인 내역은 남아요.",
+                "Existing takes and approvals will stay in this project.",
+              )
+            : t(
+                "지금 나가면 마지막 저장 이후의 변경 내용이 사라져요.",
+                "Leaving now will lose changes since the last save.",
+              )
+        }
+        actionLabel={
+          clearing
+            ? t("지우기", "Discard")
+            : t("저장하지 않고 나가기", "Leave without saving")
+        }
+        cancelLabel={t("계속 편집", "Keep editing")}
+        actionVariant="destructive"
+        onAction={() => {
+          confirmDraft(undefined);
+          if (confirmation !== "clear") {
+            void leave(confirmation);
+            return;
+          }
+          void run(t("초안 지우는 중", "Discarding draft"), async () => {
+            if (!(await draft.current?.discard()))
+              throw Error(
+                t("초안을 지우지 못했어요.", "Could not discard the draft."),
+              );
+            setRows([defaults]);
+            setChart("");
+          });
+        }}
+      />
+    </Suspense>
+  );
   const msg = (
     <>
       {stale && (
@@ -804,12 +1016,9 @@ export function Songs({
   if (listening)
     return (
       <div className="player live">
+        {draftDialog}
         <header>
-          {btn(t("‹ 작업으로", "‹ Session"), () => {
-            listen("");
-            window.songHost?.paused?.();
-            delete window.songHost;
-          })}
+          {mark}
           {msg}
           {live}
           {!shared &&
@@ -818,17 +1027,37 @@ export function Songs({
             btn(t("AI와 비교본 공유", "Share comparison"), () =>
               run(t("공유 중", "Sharing"), connect, true),
             )}
-          <span>
-            {review?.complete
-              ? t("선택 완료", "Complete")
-              : t("선택 자동 저장", "Autosave")}
-          </span>
+          <div className="player-options">
+            <span role="status">
+              {choiceStatus === "failed"
+                ? t("저장 실패", "Save failed")
+                : choiceStatus === "saving"
+                  ? null
+                  : choiceStatus === "saved"
+                    ? t("선택 저장됨", "Choice saved")
+                    : review?.complete
+                      ? t("선택 완료", "Complete")
+                      : t("선택 자동 저장", "Autosave")}
+            </span>
+            <Button
+              className="player-back"
+              variant="ghost"
+              label={t("작업으로", "Back to session")}
+              isDisabled={!!busy}
+              onClick={() => {
+                listen("");
+                window.songHost?.paused?.();
+                delete window.songHost;
+              }}
+            />
+            {actions}
+          </div>
         </header>
         <iframe
           key={review?.review}
           inert={!!busy}
           src={listening}
-          title={project?.name}
+          aria-label={project?.name}
         />
       </div>
     );
@@ -858,7 +1087,9 @@ export function Songs({
           }
         >
           <div inert={!!busy}>
-            <StringsPanel {...{ t, run, api, pick, btn, locale, legacy }} />
+            <StringsPanel
+              {...{ t, run, api, pick, btn, locale, legacy, loading }}
+            />
           </div>
         </Suspense>
       </div>
@@ -979,11 +1210,9 @@ export function Songs({
   );
   return (
     <div className="workspace">
+      {draftDialog}
       <div className="session-head">
-        {btn(t("‹ 곡 목록", "‹ Sessions"), () => {
-          clear();
-          show(false);
-        })}
+        {btn(t("‹ 곡 목록", "‹ Sessions"), () => finish("leave"))}
         <div className="session-name">
           <h1>
             {project?.name ||
@@ -1030,6 +1259,7 @@ export function Songs({
         </Suspense>
       )}
       {!inspecting && msg}
+      {draftIssue && !inspecting && tab !== "compare" && draftControls}
       {!inspecting && live}
       <Suspense
         fallback={
@@ -1134,11 +1364,8 @@ export function Songs({
                     openTake,
                     chart,
                     rows,
-                    setRows: (next: Section[]) => {
-                      draft.current = true;
-                      setRows(next);
-                      setChart("");
-                    },
+                    draftControls,
+                    setRows: editRows,
                     defaults,
                     compare: () => compare(),
                   }}
@@ -1148,9 +1375,7 @@ export function Songs({
                 <TimingPanel
                   {...{ t, btn, analysis, selected, busy, analyze }}
                   useCandidate={(row, source, delta) => {
-                    setChart("");
-                    draft.current = true;
-                    setRows([row]);
+                    editRows([row]);
                     note(`${source} · ${delta} ms`);
                     select("compare");
                   }}
@@ -1244,7 +1469,7 @@ export function Songs({
                           if (reply.sections && reply.id) {
                             latestReply.current = reply.id;
                             setSuggestion(reply);
-                          } else if (reply.sections && !draft.current) {
+                          } else if (reply.sections && !draft.current?.active) {
                             setRows(reply.sections);
                             setChart(reply.view || "");
                             if (
@@ -1323,8 +1548,8 @@ export function Songs({
                         <b>{t("공유 관리", "Sharing")}</b>
                         <p>
                           {t(
-                            "변경한 선택은 다시 공유해야 해요. 녹음 폴더 접근은 박튠 설정에서 별도로 해제하세요.",
-                            "Share again after changes. Manage recording folder access in BakTune settings.",
+                            "선택을 바꾼 뒤에는 다시 공유하세요. 폴더 접근도 끊으려면 AI 대화에서 녹음 폴더 연결 해제를 요청하세요.",
+                            "Share again after changes. To revoke folder access too, ask your assistant to disconnect the recordings.",
                           )}
                         </p>
                       </div>

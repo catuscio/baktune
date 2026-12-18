@@ -7,6 +7,7 @@ import csv
 import hashlib
 import heapq
 import json
+import math
 import os
 import re
 import shutil
@@ -247,6 +248,93 @@ def _load(root):
     if state.get("schema") != 1 or _digest(state) != token:
         raise ValueError("프로젝트 기록이 손상되었습니다.")
     return state
+
+
+def _draft_sections(rows):
+    # A draft may have overlapping or incomplete ranges. Musical validation
+    # belongs to preparation. Never store markup, paths or player decisions.
+    if not isinstance(rows, list) or len(rows) > 100:
+        raise ValueError("비교안 구간을 확인하세요.")
+    fields = {"first", "last", "bar", "beat", "ms"}
+    for row in rows:
+        if (
+            not isinstance(row, dict)
+            or not fields <= row.keys() <= fields | {"sample"}
+            or any(
+                type(row[k]) is not int
+                or not (0 if k == "sample" else 1) <= row[k] < 2**53
+                for k in row.keys() - {"beat", "ms"}
+            )
+            or any(
+                type(row[k]) not in (int, float)
+                or not -(2**53) < row[k] < 2**53
+                or not math.isfinite(row[k])
+                for k in ("beat", "ms")
+            )
+        ):
+            raise ValueError("비교안 수치를 확인하세요.")
+    return rows
+
+
+def _read_draft(root, state):
+    file = root / "draft.json"
+    if file.is_symlink():
+        raise ValueError("초안 파일을 확인하세요.")
+    if not file.exists():
+        return {"draftToken": None, "sections": []}
+    if file.stat().st_size > 64_000:
+        raise ValueError("초안 파일을 확인하세요.")
+    value = _read(file)
+    token = value.pop("commit", None) if isinstance(value, dict) else None
+    if (
+        not token
+        or value.get("schema") != 1
+        or value.get("id") != state["id"]
+        or token != _digest(value)
+        or not value.get("sections")
+    ):
+        raise ValueError("저장된 초안을 확인하세요.")
+    return {"draftToken": token, "sections": _draft_sections(value["sections"])}
+
+
+def comparison_draft(req):
+    """Keep one local scratchpad separate from the project and review revisions."""
+    root = _root(req["project"])
+    with lock(root):
+        state = _load(root)
+        if req.get("id") != state["id"]:
+            raise ValueError("프로젝트가 변경됐어요. 다시 열어 주세요.")
+        current = _read_draft(root, state)
+        if "sections" not in req:
+            return current
+        if (
+            type(req.get("revision")) is not int
+            or req["revision"] != state["revision"]
+            or "draftToken" not in req
+            or req["draftToken"] != current["draftToken"]
+        ):
+            return {"conflict": True}
+        rows = _draft_sections(req["sections"])
+        if not rows:
+            (root / "draft.json").unlink(missing_ok=True)
+            return {"draftToken": None}
+        value = {"schema": 1, "id": state["id"], "nonce": uuid4().hex, "sections": rows}
+        token = _digest(value)
+        _write(root / "draft.json", {**value, "commit": token})
+        return {"draftToken": token}
+
+
+def consume_draft(root, state, req):
+    """Under the project lock, remove only the draft actually rendered."""
+    current = _read_draft(root, state)
+    if (
+        not current["draftToken"]
+        or req.get("draftToken") != current["draftToken"]
+        or current["sections"] != req["sections"]
+    ):
+        return False
+    (root / "draft.json").unlink()
+    return True
 
 
 def _version(root, state, identifier):
@@ -598,6 +686,23 @@ def _run_engine(spec, folder, job):
                 "분석에 실패했습니다. 트랙 형식과 사용 가능한 디스크 공간을 확인하세요."
             )
     report_data = _read(report / "summary.json")
+    candidates, bars = ranked_hits(
+        report, pitched, report_data, spec.get("referenceRole")
+    )
+    result = {
+        k: report_data[k]
+        for k in ("listen_bars", "warnings", "polarity", "sample_rate", "frames")
+    }
+    result.update(
+        count=report_data["candidates"],
+        bars=bars,
+        candidates=candidates,
+    )
+    return result
+
+
+def ranked_hits(report, pitched, report_data, reference_role):
+    """Give the player and the chat the same whole-song listening order."""
 
     def hits(csvfile):
         for row in csv.DictReader(csvfile):
@@ -625,19 +730,7 @@ def _run_engine(spec, folder, job):
             yield event
 
     with (report / "hits.csv").open(encoding="utf-8-sig", newline="") as csvfile:
-        candidates, bars = listening_candidates(
-            hits(csvfile), spec.get("referenceRole")
-        )
-    result = {
-        k: report_data[k]
-        for k in ("listen_bars", "warnings", "polarity", "sample_rate", "frames")
-    }
-    result.update(
-        count=report_data["candidates"],
-        bars=bars,
-        candidates=candidates,
-    )
-    return result
+        return listening_candidates(hits(csvfile), reference_role)
 
 
 def cached_analysis(path, job=None):

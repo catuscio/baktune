@@ -13,7 +13,17 @@ def fingerprint(scanned):
     return {t["id"]: identity(Path(t["path"])) for t in scanned["tracks"]}
 
 
-def suggest(home, instrument, recordings, bpm, reference=None, roles=None, style=None):
+def suggest(
+    home,
+    instrument,
+    recordings,
+    bpm,
+    reference=None,
+    roles=None,
+    style=None,
+    *,
+    estimated_from=(),
+):
     from projects import scan
 
     scope = folder(home)
@@ -36,7 +46,10 @@ def suggest(home, instrument, recordings, bpm, reference=None, roles=None, style
     scanned = scan(scope)
     snapshot = fingerprint(scanned)
     by_key = {snapshot[t["id"]]: t for t in scanned["tracks"]}
-    if len(by_key) != len(snapshot) or not {*keys, *roles} <= by_key.keys():
+    if (
+        len(by_key) != len(snapshot)
+        or not {*keys, *roles, *estimated_from} <= by_key.keys()
+    ):
         raise ValueError("The recordings changed. Refresh the inventory.")
     index.known.update({k: Path(t["path"]) for k, t in by_key.items()})
     index.check(keys)
@@ -69,6 +82,7 @@ def suggest(home, instrument, recordings, bpm, reference=None, roles=None, style
         "roles": {t["id"]: t["role"] for t in scanned["tracks"]},
         "reference": by_key[reference]["id"] if reference else "",
         "bpm": bpm,
+        "estimated": bool(estimated_from),
         "style": technique or "",
     }
     if folder(home) != scope or fingerprint(scanned) != snapshot:

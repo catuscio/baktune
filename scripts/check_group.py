@@ -25,11 +25,10 @@ def channel_at(channels, index):
     return channels[index]
 
 
-def _source(stream, offset: int, frames: int):
+def _position(stream, offset: int, frames: int):
     if offset < 0 or offset + frames > len(stream):
         raise ValueError("Edit outside source")
     stream.seek(offset)
-    return stream.read(frames, always_2d=True)
 
 
 def check(path):
@@ -94,7 +93,21 @@ def check(path):
                 for j in range(a, b, 65536):
                     n = min(b - j, 65536)
 
-                    expected = _source(x, start + j - d, n)
+                    offset = start + j - d
+                    _position(x, offset, n)
+                    if (
+                        fade is None
+                        and not floating
+                        and isinstance(x, audio_io.WaveReader)
+                        and isinstance(y, audio_io.WaveReader)
+                    ):
+                        if x.read_pcm(n) == y.read_pcm(n):
+                            continue
+                        # Decode a mismatching block for the original per-frame
+                        # error count, first bad frame and maximum LSB delta.
+                        x.seek(offset)
+                        y.seek(j)
+                    expected = x.read(n, always_2d=True)
                     if fade is not None:
                         e, curve = fade
                         idx = np.arange(j - a, j - a + n)
@@ -111,7 +124,8 @@ def check(path):
                             "half": 0.25,
                             "power": 0.5,
                         }[curve]
-                        other = _source(x, start + j - e, n)
+                        _position(x, start + j - e, n)
+                        other = x.read(n, always_2d=True)
                         if floating:
                             expected = expected * ((1 - f) / norm) + other * (f / norm)
                         else:

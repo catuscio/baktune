@@ -1,7 +1,16 @@
 <div id="scope">
  <section id="tools">
-  <div class="segments viewModes"><button id="stack" class="on">{{Overlay}}</button>
-  <button id="wipe">{{Swipe}}</button></div><button id="pair"></button>
+  <div class="segments viewModes" role="group" aria-label="{{Waveform view}}">
+   <button id="stack" class="on" aria-label="{{Overlay}}" aria-pressed="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l2-7 4 14 3-11 2 4h6"/><path opacity=".62" d="M2 12h6l2 4 3-13 4 17 2-8h3"/></svg>
+   </button>
+   <button id="separate" aria-label="{{Separate}}" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h4l2-4 3 8 3-6 2 2h6M2 17h6l2-3 3 7 3-8 2 4h4"/></svg>
+   </button>
+   <button id="wipe" aria-label="{{Swipe}}" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h1l2-6 2 12 2-6M12 3v18m3-9 2-4 2 8 2-4h1"/></svg>
+   </button>
+  </div><button id="pair"></button>
   <div id="zoomTools">
    <button data-variant="ghost" id="resetView" title="{{Entire section}}">{{Fit}}</button>
    <button data-variant="ghost" id="minus" aria-label="{{Zoom out}}">−</button><span class="slider"><input id="scale" aria-label="{{Horizontal zoom}}" type="range" min="0" max="1000" value="0"></span><button data-variant="ghost" id="plus" aria-label="{{Zoom in}}">＋</button>

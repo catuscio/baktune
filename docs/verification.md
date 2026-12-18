@@ -2,6 +2,115 @@
 
 [Mac guide](free-preview.md) · [Architecture](architecture.md) · [Test commands](developer.md#development)
 
+## Local checks
+
+These results cover changes tested from source. See [Mac release checks](#preview-6-on-mac) for the download.
+
+### Player navigation on macOS
+
+December 18, 2026 · Development build from `103cca7` · Native Tauri probe, synthetic Paper Lanterns session.
+
+The probe selected C, opened Home and resumed twice in the same window. Both returns preserved the player document and the selected version. The player pauses on departure. The test does not measure sample-level playhead accuracy or cover a live agent session. Recheck child view sizing and keyboard focus when upgrading Tauri, since macOS uses its unstable child webview API.
+
+### Resource use
+
+December 18, 2026 · Source based on `103cca7` · Apple M4 Pro · macOS 27.2.1 · Python 3.12.12 · NumPy 2.5.5 · SciPy 1.18.1.
+
+This comparison starts from the development version that already had the throughput improvements below. The frozen source manifest hashes start with `90f9162aab65` and `420de72ad4c9`. The synthetic WAV manifest starts with `05d23989e640`. Each pair ran in fresh processes with the order alternating. The table gives medians over six pairs on a 440-second 48 kHz PCM24 recording with a 56-second lead-in, six mono microphones and two stereo microphones. The project run covered imports, tempo estimation, creation, opening, analysis, four listening sections, choices and verified export.
+
+| Measurement | Previous | Updated |
+| --- | ---: | ---: |
+| Peak Python process memory through tempo estimation | 441.9 MB | 155.0 MB |
+| Peak Python process memory through analysis | 458.8 MB | 175.9 MB |
+| Peak Python process memory through export | 526.1 MB | 274.1 MB |
+| CPU time for tempo estimation | 384 ms | 229 ms |
+| CPU time for export | 9.87 s | 8.39 s |
+| CPU time for all measured project steps | 14.42 s | 12.67 s |
+| Elapsed time for all measured project steps | 8.08 s | 7.36 s |
+| Elapsed time for preparing four comparisons | 524 ms | 527 ms |
+| CPU time to read all 81 event pages at 72 BPM | 168 ms | 30 ms |
+| CPU time to read all 81 event pages at 144 BPM | 170 ms | 30 ms |
+
+Memory is the running high-water mark from macOS `ru_maxrss` in decimal MB. CPU seconds include worker threads. Elapsed time excludes the test harness's separate file comparisons. Page reads ran separately through the registered tools with 1,928 events and a limit of 24 per page. The client and transport were outside the measurement. In four 48-second pairs, the project peak fell from 436.3 to 275.6 MB. In two single-microphone pairs the tool process peaked at 176.3 and 137.3 MB.
+
+- The WAV files, uncompressed ZIP members, section files, event reports, pages and guidance matched across the paired runs. Separate mixed PCM24 and float32 drum, guitar and bass cases matched in 25 checks. Both tempo candidates remained available.
+- With the same locked package versions on arm64 and on x86_64 under Rosetta, each build was compared with its local baseline. All 495 spectrum and onset-strength cases, 756 peak sequences, 729 unrounded polarity measurements, 162 polarity summaries, 216 WAV encodings and 2,592 decodes matched. Rosetta checks cover numerical parity only.
+- The standard Python JSON codec stayed in place. In a separate four-pair test of five 20-second stereo preview layers, peak allocations traced during reading fell from 102.4 to 51.2 MB and during writing from 107.5 to 66.6 MB. The generated section file matched byte for byte. The second ZIP check in one export rehashes the whole archive and every WAV before reusing the verified member hashes. A separate inspection always reads the members again.
+- The Mac player probe checked both monitor channels, pause, resume, version changes and the boosted click. Chromium matched 30 wipe positions at each of four display scales from 1× to 2×. WebKit matched the comparison and zoom images at those scales. Pausing suspended the audio clock. Seeking during playback kept it running.
+- WebKit and Chromium each matched 350 WebGL frames across five palettes and ten canvas sizes. At 512 × 512 the scissor rectangle covers 234,256 of 262,144 pixels. A separate Chromium Metal timing probe over 45 groups of 40 draws measured 15.0 and 14.6 microseconds per draw at the median. The ranges overlapped. These are draw timings and pixel counts, with no measurement of total GPU utilization or battery life.
+
+The runs used synthetic material and isolated test profiles. Machine load, storage, drivers and the source material can change the results. The source and local test build have not been published.
+
+### Audio engine throughput and exact output
+
+December 18, 2026 · Local development source based on `103cca7` · Apple M4 Pro · macOS 27.2.1 · CPython 3.12.12 · NumPy 2.5.5 · SciPy 1.18.1.
+
+The comparison used two frozen source snapshots from the same development branch. The source manifest SHA-256 prefixes were `74026467ce53` and `21ce796355a3`. The local timing plan prefix was `67931160eb4c`. Five pairs alternated execution order with fresh Python processes. Values below are medians. All input and source digests matched before and after the runs.
+
+The generated performance lasts 440 seconds with a 56-second lead-in, 48 kHz PCM24 audio, six mono microphones and two stereo microphones. The drum screen selected 1,928 events. The separate project test prepared four two-bar sections and exercised simulated choices on disposable files. ZIP creation and the two edit-map checks are included in the export time.
+
+| Operation | Previous | Updated | Speedup |
+| --- | ---: | ---: | ---: |
+| Estimate tempo from the folder | 422 ms | 281 ms | 1.50× |
+| First screen, eight microphones at 72 BPM | 2.926 s | 1.717 s | 1.70× |
+| Second screen, same connection and microphones at 144 BPM | 1.083 s | 19.5 ms | 55.46× |
+| First screen, one kick microphone | 372 ms | 183 ms | 2.03× |
+| Second screen, one kick microphone at 144 BPM | 3.96 ms | 3.98 ms | 1.00× |
+| First project analysis including process startup and source verification | 3.650 s | 2.390 s | 1.53× |
+| Prepare the four comparisons | 579 ms | 531 ms | 1.09× |
+| Create the ZIP | 17.730 s | 1.272 s | 13.94× |
+| Verify the shared edit map twice against the audio | 3.737 s | 190 ms | 19.62× |
+| Complete project export including verification and the final listening copy | 27.418 s | 4.187 s | 6.55× |
+
+The same-tempo cache already returned the eight-microphone report in under 1 ms. The second tempo reused unchanged polarity measurements only when both source revisions, the channel labels, sample rate, band and exact probe times matched. Every requested grid was evaluated separately. Both versions identified 72 and 144 BPM as ambiguous.
+
+- At each tempo, the event CSV, summary, event pages and listening suggestions matched. The four comparison layers, all eight WAVs and the uncompressed bytes of each ordered ZIP member matched across runs. The archive grew from 487,369,432 to 491,181,680 bytes (+0.78%). The compression ratio depends on the recording.
+- Exact comparisons across nine rates from 22.05 to 384 kHz covered 216 WAV writes, 2,592 decoded arrays, 756 event lists with unrounded strengths, 729 sets of individual polarity values before rounding and 162 polarity summaries. Additional mixed stereo float32 and mono PCM24 drum, guitar and bass cases matched through analysis, previews, choices and final WAVs.
+- The verifier compared unchanged integer PCM directly and decoded mismatches to report their locations and magnitudes. Tests covered low-bit changes on both sides of a block boundary and at the final frame, float32 bit differences, source replacement, changed probe times, ZIP64 headers, worker failures and serial fallback. The archive helper passed standard-library round trips under CPython 3.12, 3.13 and 3.14 and the macOS `unzip` integrity check.
+
+The screen timings cover the registered local tool handlers. They exclude model latency and the chat client. These measurements reflect one Mac, local storage and synthetic performances. They do not establish musical accuracy on unseen material or a speedup for the entire app.
+
+### Mac player, palette and project drafts
+
+December 18, 2026 · Apple silicon, macOS 27.2.1 · Tauri 2.13.1 · local source based on `103cca7`. The ad hoc signed Mac executable had SHA-256 prefix `c23c6f7cd88e`. The native probe had prefix `c20c9c764462`. These checks used synthetic audio and temporary client profiles.
+
+| Check | Observed result |
+| --- | --- |
+| Mac player | Four local MCP and WebKit sessions covered drums in Korean and English, guitar in English and bass in Korean. During playback, six palette presses produced five distinct waveform and overview images. Switching language, theme and palette and opening keyboard help kept the audio context, selection and approval count intact. |
+| Waveform comparison | On the same synthetic snare moved 26 ms earlier, the final desktop view matched the selected blended overlay in both themes for all five palettes. Separate and Swipe kept their layouts. Original timing markers use dashes and edit markers use solid lines. Both label colors in each pair exceeded 4.5 to 1 against the tested player surfaces. This checks labels, not every blended pixel. |
+| Appearance | Native setup covered both languages, the original monochrome header, the fixed GitHub destination, shortcut navigation, all five preferences and a WebGL fallback. AppKit icon readback confirmed a white tile for each color. A missing or invalid preference defaults to Yuja. The bundle carries the Yuja icon. The automated link test recorded the target without launching a browser. |
+| Animation | Headless Chromium checked 13 statuses across four window sizes at device pixel ratios 1, 2 and 3. All 156 layouts kept the orb centered. Its shader clock measured 1.02 at rest and 1.80 during work and loading. Reduced motion, a covered orb and a hidden page stopped drawing. An interruption returns to idle speed. |
+| Drafts and recovery | Native tests exercised the Save menu, shortcut, reopening a draft, cancellation, discard and pending numeric changes on close and quit. Saved approvals survived. Korean and English Preview 6 guitar and bass fixtures still exported. An altered project or player shell was refused. |
+| Packaged connection | The isolated, headless installation test checked offline failure, retry, three temporary profiles, update, removal, retention and bundle integrity. The chat server advertised 16 tools and returned all nine help topics in both languages before selection. A simulated picker exercised a 440-second four-track recording with 56 seconds of silence, a single guitar and silence. It returned 72/144, 97.5 and manual BPM respectively. The drum pass located attacks in 116 bars and suggested five different bars. |
+| Regression | 74 tool tests and 274 script tests passed. The default player run passed 21 with three codec-dependent skips. The format-enabled run passed all 24. Node passed 13 tests. Rust passed 17 in each configuration and Clippy passed with warnings denied. All 14 bounded models passed and 79 negative controls gave the expected counterexamples. |
+
+Earlier local rendering measurements used 20 seconds of synthetic 48 kHz audio. Median keyboard Swipe redraw time fell from 4.50 ms to 0.375 ms in WebKit at 1× and from 7.80 ms to 0.60 ms in Chromium at 2× across five rounds. These numbers describe that drawing operation on one machine. They do not measure analysis speed, end-to-end latency or GPU power on other hardware.
+
+The packaged test skipped player launches. The native probes ran separately. Live model turns in Claude Desktop, a musician’s real recordings, other Macs, signing for distribution and a public download remain unverified.
+
+### Orb animation and rendering
+
+December 18, 2026 · Apple silicon, macOS 27.2.1 · Tauri 2.13.1 · local probe based on `103cca7`, executable SHA-256 prefix `4c57a3f8ff7f`. These checks used synthetic stage markers and isolated preferences. They did not run a connected assistant or edit any recordings.
+
+- The native setup probe covered nine statuses across five steps in Korean and English, both themes, all five palettes, selection recovery in another process and a forced WebGL fallback. The visible setup probe accepts keys 1–5 for manual inspection. These shortcuts are compiled only into the probe.
+- WebKit compared the production fragment shader with the reference animation at 12 times per palette. All 60 pairs matched at 440 × 440 pixels. The alpha mask stayed fixed as the internal colour field moved.
+- A separate headless Chromium check exercised 36 combinations of window size and status. Drawing stopped on reduced motion, hidden visibility, interruption and unmount. A simulated WebGL context loss showed the still fallback. Restoring the context resumed drawing.
+
+### Song workflow
+
+December 18, 2026 · Apple silicon, macOS 27.2.1 · Tauri 2.13.1. The local build was based on `103cca7` with the [song workflow changes](local-mcp.md#song-progress). The Mac executable's SHA-256 starts with `82820c189846`. All recordings were generated. All client setup used temporary profiles.
+
+| Check | Result |
+| --- | --- |
+| Folder to analysis | The packaged MCP server received four drum WAVs lasting 7:20 through a simulated picker. The first 56 seconds were silent. It returned both 72 and 144 BPM and waited for a choice. At 72 BPM the whole-song scan found attacks in 116 bars and returned five distinct bars to hear. A single guitar returned 97.5 BPM. Silence required manual entry. |
+| Timing reference | On a separate 20-bar fixture, moving the grid origin 11 ms changed the reported grid offset by 11 ms. The same attack in bar 14 remained 40 ms later than its recent local median within 2 ms. That result depends on the event assignments staying the same. |
+| Sharing | A picker session returned only a status and guidance before sharing and after revocation. Proposal writes were refused. Confirmed sharing enabled passage inspection and proposals. Cancelling the picker retained the previous selection. Switching songs invalidated earlier IDs. |
+| Mac windows | The setup WebKit probes exercised simulated progress in Korean and English, both themes and return to the start screen. The local MCP and native player probes covered drums in Korean and English, guitar in English and bass in Korean. They exercised editable tempo, first-beat controls, sharing and comparisons. Approval remained manual. Playback checks used a 48 kHz test context. |
+| Packaging | The ad hoc signed bundle passed strict signature verification. A headless installation run checked offline failure and retry, the 16-tool chat schema, isolated profiles, runtime replacement, update and removal. It skipped window launches. The native probes above ran separately. |
+| Regression | 74 tool tests, 268 script tests and 20 default player tests passed. The isolated decoder run passed all 23 player tests. TypeScript passed six tests. Rust passed 16 tests in each of the release and probe configurations. Formatting, lint and type checks passed. All 13 bounded models passed and all 76 negative controls produced the expected counterexamples. |
+
+These checks used synthetic recordings and a simulated picker. They did not cover a live Claude Desktop model turn, manual folder selection or musical accuracy on other performances.
+
 ## Preview 6 on Mac
 
 December 18, 2026 · Apple silicon, macOS 27.2.1 · Tauri 2.13.1 · application through `4cccf27`. All client fixtures used temporary profiles and generated audio. [Mac instructions](free-preview.md) · [한국어 설치](free-preview.ko.md) · [Native captures](../screenshots/README.md)
@@ -469,7 +578,7 @@ minimum page sizes and rejects three invalid requests. `make check` passed
 23 player tests. `make check-tla` reproduced the five state counts and 20
 expected counterexamples below. TLC covers the modeled workflows only.
 
-## Local regression checks after Preview 4
+## Local regression checks at `80d5414`
 
 December 16, 2026. Apple silicon, source through `80d5414`. Run `make check`,
 `make check-formats` and `make check-tla`. The default run passed 195 tests and

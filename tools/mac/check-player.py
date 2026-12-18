@@ -70,6 +70,16 @@ with subprocess.Popen(
                 "tools/call", {"name": "connection_status", "arguments": {}}, 4
             )
             assert status["structuredContent"] == {"mode": "unselected"}
+            help_page = request(
+                "tools/call",
+                {
+                    "name": "connection_status",
+                    "arguments": {"guide": "shortcuts", "language": "ko"},
+                },
+                10,
+            )["structuredContent"]
+            assert help_page["mode"] == "unselected"
+            assert "⌘S" in help_page["guide"] and "단축키" in help_page["guide"]
             denied = request("tools/call", {"name": "inventory", "arguments": {}}, 5)
             assert denied.get("isError")
             choice = request(

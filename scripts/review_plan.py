@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from approvals import audit
+from approvals import audit, section_data
 from studio import audio_io
 
 
@@ -52,9 +52,10 @@ def ownership(claims):
 
 
 def decode(path, version):
-    m, a = path.read_text().rsplit(",audio=", 1)
-    meta = json.loads(m.removeprefix("const info="))
-    audio = json.loads(a)
+    return decode_audio(*section_data(path.read_text()), version)
+
+
+def decode_audio(meta, audio, version):
     tracks = meta["tracks"]
     keys = [t["key"] for t in tracks]
     if len(keys) != len(set(keys)) or len(audio) != len(keys):

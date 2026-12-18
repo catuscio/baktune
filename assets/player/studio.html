@@ -15,7 +15,6 @@
    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg><span></span>
   </button>
   <div class="identity">
-   <div class="eyebrow"><b id="song"></b><span id="bpm"></span></div>
    <h1><span id="bars"></span><span id="sectionName"></span></h1>
   </div>
   <div class="reviewState">
@@ -43,7 +42,7 @@
  </div>
 </header>
 <dialog id="sections" aria-labelledby="sectionTitle">
- <div class="drawerHead"><b id="sectionTitle"><svg width="32" height="32" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g fill="currentColor"><rect x="501" y="229" width="22" height="92" rx="11"/><rect x="319" y="362" width="352" height="74" rx="37"/><rect x="459" y="474" width="344" height="74" rx="37"/><rect x="224" y="586" width="420" height="74" rx="37"/><rect x="501" y="702" width="22" height="92" rx="11"/></g></svg>{{Sections}}</b><form method="dialog"><button data-variant="ghost" aria-label="{{Close sections}}">×</button></form></div>
+ <div class="drawerHead"><b id="sectionTitle">{{Sections}}</b><form method="dialog"><button data-variant="ghost" aria-label="{{Close sections}}">×</button></form></div>
  <nav aria-label="{{Sections}}"></nav>
 </dialog>
 <div id="loading" class="wrap" role="status">
@@ -71,14 +70,14 @@
  </div>
 </main>
 <dialog id="drawer" aria-labelledby="panelTitle">
- <div class="drawerHead"><div><b id="panelTitle"></b><small id="toolContext"></small></div><small id="toolVersion"></small><button id="toolPlay" class="playToggle" data-variant="default" title="{{Play}}" aria-label="{{Play}}"><svg aria-hidden="true" viewBox="0 0 24 24" class="playGlyph"><path d="M6 5.6a1.4 1.4 0 0 1 2.12-1.2l11 6.4a1.4 1.4 0 0 1 0 2.4l-11 6.4A1.4 1.4 0 0 1 6 18.4Z"/></svg></button><button id="closePanel" data-variant="ghost" aria-label="{{Close tools}}">×</button></div>
+ <div class="drawerHead"><b id="panelTitle"></b><button id="toolPlay" class="playToggle" data-variant="default" title="{{Play}}" aria-label="{{Play}}"><svg aria-hidden="true" viewBox="0 0 24 24" class="playGlyph"><path d="M6 5.6a1.4 1.4 0 0 1 2.12-1.2l11 6.4a1.4 1.4 0 0 1 0 2.4l-11 6.4A1.4 1.4 0 0 1 6 18.4Z"/></svg></button><button id="closePanel" data-variant="ghost" aria-label="{{Close tools}}">×</button></div>
  <div class="segments" id="mobileTabs"></div>
  <div id="mixer" class="panel" hidden>
   <section id="parts"><button id="solo">{{Drums only}}</button></section>
   <section id="clickStrip" aria-label="{{Metronome}}">
    <button id="clickToggle" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 21 9 3h6l5 18H4Zm8-5 8-12M8 16h8"/></svg>{{Metronome}}</button>
    <output id="clickRead" for="clickVolume"></output>
-   <span class="slider"><input id="clickVolume" aria-label="{{Metronome volume}}" type="range" min="-48" max="0" value="-6" step="1"></span>
+   <span class="slider"><input id="clickVolume" aria-label="{{Metronome volume}}" type="range" min="-48" max="12" value="-6" step="1"></span>
   </section>
   <div id="level"><label for="volume">{{Vocals}}</label><output id="read" for="volume"></output><span class="slider"><input id="volume" type="range" min="-12" max="6" step="1" value="0"></span><span id="voice"></span></div>
   <section id="focus"><button id="kit">{{Full kit}}</button></section>
@@ -95,7 +94,7 @@
  </div>
  <div id="notes" class="panel" hidden>
   <button id="mobileHelp">{{Help}}</button>
-  <p id="context"></p><p id="note"></p><section id="cues"></section><small id="source"></small>
+  <p id="songInfo"><b id="song"></b> · <span id="bpm"></span></p><p id="note"></p><section id="cues"></section><small id="source"></small>
   <div id="records" hidden><b>{{Decision history}}</b><ol id="history"></ol><button id="export">{{Export decisions}}</button></div>
  </div>
 </dialog></div>

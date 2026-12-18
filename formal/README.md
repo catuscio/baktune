@@ -54,6 +54,18 @@ When changing persistence, cancellation, cache ownership or delivery, update
 the model or add a smaller model for the new protocol. Keep a counterexample
 test and a corresponding implementation regression test for each new guard.
 
+## Comparison drafts
+
+[Draft.tla](Draft.tla) models two windows sharing one local comparison
+draft. The project lock serializes a save or discard with rendering. A
+writer checks both the project revision and the last observed draft token.
+A successful manual render may remove its own unchanged rows. Failed
+renders, fresh proposals and mismatches leave those rows intact.
+TLC explored 261 states with up to three writes and two project advances.
+Three negative controls exercise each check. The model assumes atomic file
+replacement and unique tokens. Python tests cover the stored bytes and
+approval isolation. Native tests cover number entry and normal window close.
+
 ## Project analysis
 
 Projects.tla models one cache key with two callers. The lock serializes the

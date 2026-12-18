@@ -1,6 +1,6 @@
 # BakTune agent plugin
 
-[Install Preview 6](free-preview.md) · [Compare and export](free-preview.md#source) · [한국어 편집 안내](advanced.ko.md)
+[Install on Mac](free-preview.md) · [Compare and export](free-preview.md#source) · [한국어 편집 안내](advanced.ko.md)
 
 Start in the musician’s local AI conversation. Check `connection_status`. Ask the Mac to open its picker through `choose_recordings()`. Never ask for a path or JSON. An app may reuse the same MCP process across chats. Use the connected folder only for a follow-up on the same song. Stop on cancellation. Ask only for the missing instrument, roles, take grouping, common start, tempo and reference.
 
@@ -26,6 +26,22 @@ The installed `--chat` connection advertises **16 tools** even when a client cac
 | `request_cancel` | Request cancellation of the current shared job. |
 
 The optional `workflow` prompt returns the shared rules and listening checks. Pass `instrument=drums`, `instrument=guitar` or `instrument=bass` to read only the relevant instrument section. Omit it or choose `band` to keep all three.
+
+<a id="song-progress"></a>
+
+## Working with a song
+
+Check the tools available in the connected app. If `choose_recordings` returns no `tempo`, use the musician’s BPM or ask for it. The [Mac installation guide](free-preview.md) covers the downloadable version.
+
+- For a question about the app, read the matching section of [Controls and shortcuts](../references/controls.md) or [조작과 단축키](../references/controls.ko.md) with `connection_status(guide="player", language="ko")`. The nine topics are `start`, `project`, `analysis`, `compare`, `player`, `mixer`, `export`, `sharing` and `shortcuts`. Choose `all` for the full guide. The response contains local instructions in `ko` or `en` alongside the current mode. Help requires no selection or sharing. A call without arguments still returns only the mode.
+
+- Choosing a folder checks up to six WAVs and up to three 16-second passages locally. One WAV is enough. Repeated close-mic attacks count once. A pulse check can miss a long rest or a tempo change. It does not choose a meter, downbeat, reference or edit group.
+- Use the musician’s BPM when provided. For `tempo.status="suggested"`, omit `bpm` from `suggest_setup` to load the editable estimate. For `ambiguous`, ask once between `tempo.candidates`, such as 72 and 144. For `unknown`, ask for BPM. A response with `requires_bpm=true` saves no setup. Pass an explicit BPM to measurement tools.
+- Choosing a folder and sharing a player snapshot are independent. A `current_project` response with `status="not_shared"` carries only a next step, with no token or acknowledgement. Continue folder-only measurements if appropriate. Wait for explicit sharing to request a project proposal.
+- `screen_performance` includes `bars_with_starts` and up to five distinct bars in `where_to_listen`. The whole-song ranking uses the absolute matched offset (`reference_ms`) where available and otherwise the grid offset (`ms`). See [local comparisons](../references/listening.md#reading-the-result) for `local_ms`. Report the bars actually checked. When the musician has already requested a next step, continue within that scope. Otherwise offer a closer look or a comparison with the original.
+- A received proposal (`proposed`) can wait before `preparing` and `comparison`. A stopped preparation reports `comparison_stopped`. A temporary listening link has its own `preview` stage. With **Follow assistant** enabled, the idle project can prepare an incoming comparison. Listening, editing, a local draft or another task can leave it pending. Explain how to pause and open the suggestion. Playback, approval and export remain with the musician.
+- MCP tools return information on request. The agent cannot watch the live screen. Changes to a local comparison draft stay private. Ask for a new snapshot when the version or decisions change. A chat client can require another message to invoke the next tool.
+- The setup window displays the most recent activity from a selected folder on the active installation. It uses the stage and time only. Return to the start screen without releasing the folder or use **View session progress** to resume. An idle marker expires from view after 15 minutes. A connection can still be active after the display expires.
 
 ## Small, precise requests
 

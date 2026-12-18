@@ -60,6 +60,17 @@ run_probe(){
     # Interrupt only our disposable first-run process after the save was acknowledged.
     if [[ "$1" == first ]]; then
         kill -KILL "$pid"
+    elif [[ "$1" == song || "$1" == menu ]]; then
+        for _ in {1..100}; do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.1
+        done
+        if kill -0 "$pid" 2>/dev/null; then echo "Player did not close"; exit 1; fi
+        wait "$pid"
+        pid=
+        "$py" -c 'import json, sys; assert json.load(open(sys.argv[1]))["sections"][0]["ms"] == int(sys.argv[2])' "$h/Band.baktune/draft.json" "$3"
+        echo "Draft committed before exit ($1)"
+        return
     else
         kill -TERM "$pid"
     fi
@@ -112,7 +123,8 @@ PYFIXTURE
 support="$h/Library/Application Support/BakTune"
 printf '%s' "$h/paper-v1/raw" > "$support/folder.txt"
 export BAKTUNE_SONG_PROBE=1
-run_probe song 5
+run_probe song 5 -17
+if [[ "$(uname -s)" == Darwin ]]; then BAKTUNE_MENU_PROBE=1 run_probe menu 5 -21; fi
 grep -q "PROBE Song notes confirmed, restored and forgotten" "$h/song.log"
 for instrument in Drums Guitar Bass; do
     grep -q "PROBE $instrument project and approved export OK" "$h/song.log"

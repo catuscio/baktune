@@ -4,11 +4,11 @@
   window.liveTest = true;
   // Model the visible player, even on unattended Macs where the OS hides windows.
   // This runs only in a disposable probe. Production observes the real document.
-  if (document.hidden)
-    Object.defineProperty(document, "hidden", {
-      configurable: true,
-      value: false,
-    });
+  Object.defineProperty(document, "hidden", {
+    configurable: true,
+    value: false,
+  });
+  window.dispatchEvent(new Event("focus"));
   const log = (message) => window.__TAURI__.core.invoke("report", { message });
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const find = (selector) => document.querySelector(selector);
@@ -46,6 +46,8 @@
       const hint = await until(() =>
         find(".session-form .group-heading button"),
       );
+      if (!/120 BPM \((자동 추정|estimated)\)/.test(document.body.innerText))
+        throw Error("Missing automatic estimate on setup card");
       await capture("suggestion");
       hint.click();
     }
@@ -58,6 +60,8 @@
       throw Error("No explicit group consent");
     if (/어떤 악기|Which instrument/.test(document.body.innerText))
       throw Error("Asked for the instrument twice");
+    if (!/추정 템포|Estimated tempo/.test(document.body.innerText))
+      throw Error("Missing automatic tempo label");
     const prefs = find(".actions button");
     prefs.click();
     const switcher = await until(() =>
@@ -74,6 +78,24 @@
     )
       throw Error("Language change reset the draft");
     await capture("group");
+    find(".sf-settings").scrollIntoView({ block: "center" });
+    await capture("timing");
+    const grid = find(".sf-settings + details");
+    grid.querySelector("summary").click();
+    const origin = await until(() => grid.querySelector("input"));
+    grid.scrollIntoView({ block: "center" });
+    origin.focus();
+    const step = (key) =>
+      origin.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+    step("ArrowUp");
+    await until(() => Number(origin.value) === 0.001);
+    step("ArrowDown");
+    await until(() => Number(origin.value) === 0);
+    origin.blur();
+    await capture("downbeat");
+    grid.querySelector("summary").click();
     const checks = document.querySelectorAll(".sf-confirm input");
     checks[0].click();
     checks[checks.length - 1].click();
@@ -87,11 +109,21 @@
     )
       throw Error("Sharing consent hidden by Save");
     await capture("consent");
+    const orb = () => find(".session-orb");
+    if (orb()?.dataset.pace !== "idle") throw Error("Idle before analysis");
+    let animatedWork = false;
+    const pace = new MutationObserver(() => {
+      if (orb()?.dataset.pace === "working") animatedWork = true;
+    });
+    pace.observe(orb(), { attributeFilter: ["data-pace"] });
     save.click();
     await until(
       () =>
         find(".hit-row") && find(".ai-line input") && !find("[aria-busy=true]"),
     );
+    await until(() => orb()?.dataset.pace === "idle");
+    pace.disconnect();
+    if (!animatedWork) throw Error("No working pace during analysis");
     window.scrollTo(0, 0);
     await capture("candidates");
     await log("INSPECT");
@@ -108,9 +140,11 @@
     held.click();
     const layer = () => find(".live iframe")?.contentDocument;
     await until(() => layer()?.querySelector("#joinReport b"));
+    await until(() => orb()?.dataset.pace === "idle");
     if (window.songHost.read(1)?.approved || window.songHost.isPlaying())
       throw Error("Unexpected decision or sound");
     await capture("review");
+    await log("COMPARISON");
     const pane = layer();
     if (pane.querySelector("#edges").getAttribute("aria-pressed") !== "true")
       throw Error("Missing fade focus");
@@ -138,6 +172,8 @@
           pane.querySelector("#hit").textContent,
       );
     await capture("half");
+    if (orb()?.dataset.pace !== "idle")
+      throw Error("Audition changed orb pace");
     const share = await until(() =>
       [...document.querySelectorAll(".live header button")].find((el) =>
         /Share comparison|AI와 비교본 공유/.test(el.innerText),
@@ -169,6 +205,124 @@
     const play = pane.querySelector("#play");
     play.click();
     await until(() => window.songHost.isPlaying() && clock?.currentTime > 0);
+    const beforeDisplay = clock;
+    const appearance = () => pane.documentElement.dataset.theme;
+    const previousTheme = appearance();
+    const snapshot = () => pane.querySelector("#mini").toDataURL();
+    const previousMini = snapshot();
+    const openMenu = find(".live .orb-control button");
+    openMenu.click();
+    const toggleTheme = await until(() =>
+      find(".live .display-options button"),
+    );
+    const toggleLanguage = find(".live .display-options button:last-child");
+    toggleTheme.click();
+    await until(() => appearance() !== previousTheme);
+    if (snapshot() === previousMini) throw Error("Stale waveform colors");
+    toggleLanguage.click();
+    await until(() => pane.documentElement.lang !== language);
+    const english = language === "ko";
+    if (
+      !pane
+        .querySelector("#joinReport b")
+        .textContent.includes(english ? "Join checks" : "연결부 검사") ||
+      play.title !== (english ? "Pause" : "일시정지") ||
+      pane.querySelector("#separate").getAttribute("aria-label") !==
+        (english ? "Separate" : "따로 보기") ||
+      pane.querySelector("#panelTitle").textContent !==
+        pane.querySelector('[data-panel="inspector"]').textContent
+    )
+      throw Error("Stale player labels");
+    find(".orb-menu")
+      .getAnimations()
+      .forEach((a) => a.finish());
+    await capture("display");
+    const colors = find(".live .cycle-color button");
+    const swatch = colors.querySelector(".cycle-swatch");
+    if (!swatch.offsetWidth || swatch.offsetWidth !== swatch.offsetHeight)
+      throw Error("Palette control shape");
+    const canvas = find(".live .session-orb canvas");
+    if (orb()?.dataset.palette !== "citrus") throw Error("Default is Yuja");
+    const wavePair = () => {
+      const style = player.getComputedStyle(pane.documentElement);
+      return ["--original", "--edit"]
+        .map((name) => style.getPropertyValue(name).trim())
+        .join(" ");
+    };
+    const expected = () => document.documentElement.dataset.waveColors;
+    const waveImages = new Set();
+    const overviewImages = new Set();
+    const initialPair = wavePair();
+    if (
+      !/^#[\da-f]{6} #[\da-f]{6}$/i.test(initialPair) ||
+      initialPair !== expected()
+    )
+      throw Error("Missing initial waveform colors");
+    for (const color of [
+      "ocean",
+      "lilac",
+      "sorbet",
+      "sunset",
+      "citrus",
+      "ocean",
+    ]) {
+      const oldPair = wavePair();
+      colors.click();
+      await until(
+        () =>
+          orb()?.dataset.palette === color &&
+          orb()?.dataset.pace === "idle" &&
+          find(".cycle-color").dataset.color === color &&
+          wavePair() !== oldPair &&
+          wavePair() === expected(),
+      );
+      if (color === "citrus" && wavePair() !== initialPair)
+        throw Error("Returning to Yuja changed its colors");
+      waveImages.add(pane.querySelector("#waves").toDataURL());
+      overviewImages.add(snapshot());
+      if (
+        find(".live .session-orb canvas") !== canvas ||
+        !window.songHost.isPlaying()
+      )
+        throw Error("Palette switch reloaded playback or WebGL");
+    }
+    if (waveImages.size !== 5 || overviewImages.size !== 5)
+      throw Error("Color changes must repaint both waveform views in place");
+    if ((await window.__TAURI__.core.invoke("orb_palette", {})) !== "ocean")
+      throw Error("Palette did not persist");
+    toggleLanguage.click();
+    toggleTheme.click();
+    await until(
+      () =>
+        pane.documentElement.lang === language &&
+        appearance() === previousTheme,
+    );
+    find(".live .preference-actions > button").click();
+    await until(() => openMenu.getAttribute("aria-expanded") === "false");
+    const shortcuts = await until(() => find(".shortcut-dialog:modal"));
+    if (
+      !shortcuts.innerText.includes(
+        language === "en" ? "Keyboard shortcuts" : "단축키",
+      )
+    )
+      throw Error("Player keyboard guide locale");
+    shortcuts.getAnimations().forEach((animation) => animation.finish());
+    await capture("keys");
+    if (getComputedStyle(shortcuts).opacity !== "1")
+      throw Error("Invisible shortcuts");
+    shortcuts.querySelector("button").click();
+    await until(() => !shortcuts.open);
+    if (
+      layer() !== pane ||
+      clock !== beforeDisplay ||
+      !window.songHost.isPlaying() ||
+      window.songHost.read(1)?.approved ||
+      pane.querySelector("#joinReport").dataset.version !== "C"
+    )
+      throw Error("Display switch changed playback or approval");
+    await log(
+      "In-place display switch OK, six color changes and shortcut dialog",
+    );
     const before = clock.currentTime;
     await log("PLAYING");
     const during = await until(() => find(".ai-line button"));
@@ -192,7 +346,7 @@
     if (find(".brandbar")?.getClientRects().length)
       throw Error("Covered settings still focusable");
     await capture("pending");
-    find(".live header button").click();
+    find(".live .player-back").click();
     await until(() => !find(".live") && find(".ai-line input"));
     await log("AUTO");
     await until(() => layer()?.querySelector("#joinReport b"));
@@ -203,6 +357,6 @@
     await capture("auto");
     await log("DONE live");
   } catch (e) {
-    await log("ERROR " + e.message + " " + e.stack);
+    await log(("ERROR " + e.message + " " + e.stack).replace(/\s+/g, " "));
   }
 })();

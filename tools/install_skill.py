@@ -17,6 +17,8 @@ def _guidance(dest):
         "assets/brand/app-dark.png",
         "references/session.md",
         "references/listening.md",
+        "references/controls.md",
+        "references/controls.ko.md",
     ):
         target = dest / name
         target.parent.mkdir(parents=True, exist_ok=True)

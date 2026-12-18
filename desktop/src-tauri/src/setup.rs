@@ -1,6 +1,6 @@
 //! Direct launches manage the plugin. Only a paired agent opens the listening UI.
 use crate::{
-    handoff::{Client, invitation},
+    handoff::{Client, REPOSITORY, invitation, open_page},
     setup_job as job, setup_menu as menu,
 };
 use job::{Job, Song};
@@ -12,7 +12,7 @@ use std::{
     process::{Command, Stdio},
     sync::{Arc, Mutex},
 };
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Webview, WebviewUrl, WebviewWindowBuilder};
 
 #[derive(Debug, PartialEq)]
 pub enum Launch {
@@ -138,11 +138,11 @@ pub fn launch() -> Result<Launch, &'static str> {
 }
 
 #[derive(Default)]
-struct Session {
+pub(crate) struct Session {
     job: Option<Arc<Job>>,
     activated: Option<String>,
 }
-type Shared = Mutex<Session>;
+pub(crate) type Shared = Mutex<Session>;
 
 pub fn busy(app: &AppHandle) -> bool {
     app.state::<Shared>()
@@ -324,8 +324,35 @@ fn execute(
 }
 
 #[tauri::command]
-async fn setup_request(
-    window: WebviewWindow,
+pub(crate) async fn open_home(window: Webview, en: bool, dark: bool) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("Invalid player");
+    }
+    let host = window.window();
+    if let Some(home) = host.get_webview("setup") {
+        return home.set_focus().map_err(|_| "Cannot focus home");
+    }
+    let lang = if en { "en" } else { "ko" };
+    let mode = if dark { "dark" } else { "light" };
+    let view = tauri::webview::WebviewBuilder::new("setup", WebviewUrl::App("connect.html".into()))
+        .incognito(true)
+        .auto_resize()
+        .initialization_script(format!(
+            "window.bakReturn=true;window.bakLanguage='{lang}';window.bakTheme='{mode}';"
+        ))
+        .on_navigation(local_setup)
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+    let size = window.size().map_err(|_| "Cannot size home")?;
+    let child = host
+        .add_child(view, tauri::PhysicalPosition::new(0, 0), size)
+        .map_err(|_| "Cannot open home")?;
+    let _ = child.set_focus();
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn setup_request(
+    window: Webview,
     action: String,
     clients: Vec<String>,
     en: bool,
@@ -341,13 +368,32 @@ async fn setup_request(
     let home = std::env::home_dir().ok_or("Missing home directory")?;
     let state = app.state::<Shared>();
     let session = || state.lock().map_err(|_| "Setup unavailable");
+    if window.window().label() == "main" && matches!(action.as_str(), "language" | "dark" | "light")
+    {
+        let value = if action == "language" {
+            if en { "en" } else { "ko" }
+        } else {
+            &action
+        };
+        if let Some(player) = app.get_webview("main") {
+            let _ = player.eval(format!("window.bakDisplayChange?.('{value}')"));
+        }
+    }
     match action.as_str() {
+        "resume" if window.window().label() == "main" && !busy(app) => {
+            let player = app.get_webview("main").ok_or("Missing player")?;
+            window.close().map_err(|_| "Could not return to player")?;
+            let _ = player.show();
+            let _ = player.set_focus();
+            let _ = player.eval("window.bakResume?.()");
+            return Ok(json!({"opened": true}));
+        }
         "dark" | "light" => {
             let dark = action == "dark";
             if !cfg!(feature = "probe") {
                 menu::set_theme(dark);
             }
-            let _ = window.set_theme(Some(if dark {
+            let _ = window.window().set_theme(Some(if dark {
                 tauri::Theme::Dark
             } else {
                 tauri::Theme::Light
@@ -361,6 +407,12 @@ async fn setup_request(
             return Ok(json!({}));
         }
         "detect" => {
+            // Hide only after the new view has mounted. Keep its editor intact.
+            if window.window().label() == "main"
+                && let Some(player) = app.get_webview("main")
+            {
+                let _ = player.hide();
+            }
             let detected = if cfg!(feature = "probe") {
                 if home.join(".client").is_file() {
                     vec!["codex".to_owned(), "desktop".to_owned()]
@@ -376,6 +428,12 @@ async fn setup_request(
             };
             return Ok(json!({"detected":detected,"prompt":invitation(en)}));
         }
+        "repository" if clients.is_empty() && prompt.is_empty() => {
+            #[cfg(feature = "probe")]
+            std::fs::write(home.join(".repository"), REPOSITORY)
+                .map_err(|_| "missing test home")?;
+            return Ok(json!({"opened":open_page(REPOSITORY)}));
+        }
         "download" if clients.len() == 1 => {
             let target = Client::from_key(&clients[0]).ok_or("Unknown desktop app")?;
             #[cfg(feature = "probe")]
@@ -385,9 +443,10 @@ async fn setup_request(
         "copy" => return Ok(json!({"copied":copy_prompt(&prompt)})),
         "status" => {
             let active = session()?.activated.clone();
-            return Ok(
-                json!({"verified": active.is_some() && active == job::marker(&home,"active") && active == job::marker(&home,"player-ready")}),
-            );
+            let verified = active.is_some()
+                && active == job::marker(&home, "active")
+                && active == job::marker(&home, "player-ready");
+            return Ok(json!({"verified":verified, "progress":job::latest_progress(&home)}));
         }
         "stop" => {
             if let Some(task) = &session()?.job {
@@ -398,6 +457,9 @@ async fn setup_request(
         _ if !job::valid(&action, &clients) => return Err("Invalid setup request"),
         _ => {}
     }
+    #[cfg(feature = "probe")]
+    let resources = home.clone();
+    #[cfg(not(feature = "probe"))]
     let resources = app
         .path()
         .resource_dir()
@@ -433,24 +495,50 @@ async fn setup_request(
     Ok(reply)
 }
 
-fn local_setup(url: &tauri::Url) -> bool {
+pub(crate) fn local_setup(url: &tauri::Url) -> bool {
     url.as_str() == "tauri://localhost/connect.html"
 }
 
 #[cfg(feature = "probe")]
 #[tauri::command]
 fn setup_report(message: String) {
+    // Reproduce the chat marker in this probe's private home. The real status
+    // reader and the WebView polling path must agree before the next step.
+    if let Some(stage) = message.strip_prefix("STAGE ") {
+        let root = crate::probe_home().join("Library/Application Support/BakTune");
+        let runtime = root.join("runtime.probe");
+        let session = root.join("Connections").join("a".repeat(32));
+        if stage == "disconnect" {
+            std::fs::remove_file(session.join("folder.txt")).unwrap();
+        } else if stage == "finish" {
+            std::fs::remove_file(root.join("active")).unwrap();
+        } else {
+            std::fs::create_dir_all(&runtime).unwrap();
+            std::fs::create_dir_all(&session).unwrap();
+            std::fs::write(root.join("active"), runtime.as_os_str().as_encoded_bytes()).unwrap();
+            std::fs::write(session.join("folder.txt"), "private song").unwrap();
+            std::fs::write(session.join("progress"), format!("runtime.probe\n{stage}")).unwrap();
+        }
+        return;
+    }
     println!("{message}");
     std::process::exit(if message.starts_with("PASS ") { 0 } else { 2 });
 }
 
 pub fn run(mut context: tauri::Context<tauri::Wry>) {
+    let player = &context.config().app.windows[0];
+    let size = (player.width, player.height);
     context.config_mut().app.windows.clear();
     let probe = cfg!(feature = "probe");
     #[cfg(feature = "probe")]
     let show_probe = crate::probe_home().join(".preview").is_file();
     #[cfg(not(feature = "probe"))]
     let show_probe = false;
+    let (width, height) = if probe && !show_probe {
+        (820., 620.)
+    } else {
+        size
+    };
     let en = if probe {
         std::env::args_os().any(|a| a == "--english")
     } else {
@@ -460,11 +548,13 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
     #[cfg(feature = "probe")]
     let builder = builder.invoke_handler(tauri::generate_handler![
         setup_request,
+        crate::orb_palette,
         setup_report,
         crate::snapshot::snapshot
     ]);
     #[cfg(not(feature = "probe"))]
-    let builder = builder.invoke_handler(tauri::generate_handler![setup_request]);
+    let builder =
+        builder.invoke_handler(tauri::generate_handler![setup_request, crate::orb_palette]);
     let app = builder
         .setup(move |app| {
             if !probe {
@@ -472,6 +562,8 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
             }
             let lang = if en { "en" } else { "ko" };
             let mode = if probe { "system" } else { menu::theme() };
+            let palette = menu::orb_palette();
+            menu::apply_icon(palette);
             let window =
                 WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("connect.html".into()))
                     .title("BakTune")
@@ -484,13 +576,10 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
                     .incognito(true)
                     .visible(!probe || show_probe)
                     .center()
-                    .inner_size(
-                        if probe { 820. } else { 920. },
-                        if probe { 620. } else { 650. },
-                    )
+                    .inner_size(width, height)
                     .min_inner_size(820., 620.)
                     .initialization_script(format!(
-                        "window.bakLanguage='{lang}';window.bakTheme='{mode}';"
+                        "window.bakLanguage='{lang}';window.bakTheme='{mode}';window.bakOrbPalette='{palette}';"
                     ))
                     .on_navigation(local_setup)
                     .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
@@ -498,11 +587,13 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
             let window = window
                 .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
                 .on_page_load(move |web, payload| {
-                    if !show_probe
-                        && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished)
-                    {
-                        web.eval(include_str!("../../connect-probe.js"))
-                            .expect("Setup probe injection");
+                    if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                        let script = if show_probe {
+                            include_str!("../../connect-preview.js")
+                        } else {
+                            include_str!("../../connect-probe.js")
+                        };
+                        web.eval(script).expect("Setup probe injection");
                     }
                 });
             window.build()?;

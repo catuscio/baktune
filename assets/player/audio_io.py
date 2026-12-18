@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 import numpy as np
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Sequence
     from typing import BinaryIO
 
 type AudioSource = str | Path | io.BytesIO
@@ -119,7 +119,29 @@ def _layout(stream: BinaryIO) -> tuple[AudioInfo, int]:
     raise OSError("Missing WAV data")
 
 
-class _WaveReader:
+@dataclass(frozen=True)
+class PCMBlock:
+    """Whole, interleaved integer WAV frames in their original byte order."""
+
+    data: bytes
+    channels: int
+    subtype: str
+
+
+def _pcm24(raw: bytes) -> np.ndarray:
+    """Read each signed 24-bit code into the high bits of a native int32."""
+    n = len(raw) // 3
+    codes = np.empty(n, dtype=np.int32)
+    if n:
+        codes[0] = int.from_bytes(raw[:3], "little", signed=True) << 8
+        # Start one byte before each subsequent sample and mask off that
+        # byte. The last four-byte view ends exactly at the end of the block.
+        words = np.ndarray(n - 1, dtype="<i4", buffer=raw, offset=2, strides=(3,))
+        np.bitwise_and(words, -256, out=codes[1:])
+    return codes
+
+
+class WaveReader:
     def __init__(self, stream: BinaryIO):
         self.stream = stream
         self.info, self.stride = _layout(stream)
@@ -142,6 +164,17 @@ class _WaveReader:
         self.stream.seek(self.offset + frame * self.stride)
         return frame
 
+    def read_pcm(self, frames: int) -> PCMBlock:
+        """Read an exact interval for lossless copying or comparison."""
+        if (
+            self.subtype not in ("PCM_16", "PCM_24")
+            or not 0 <= frames <= self.frames - self.tell()
+        ):
+            raise ValueError("Expected a complete integer PCM interval")
+        return PCMBlock(
+            _read_exact(self.stream, frames * self.stride), self.channels, self.subtype
+        )
+
     def read(
         self,
         frames: int = -1,
@@ -163,12 +196,12 @@ class _WaveReader:
                 codes = (
                     np.frombuffer(raw, dtype=np.uint8).astype(np.int32) - 128
                 ) << 24
+            elif width == 3:
+                codes = _pcm24(raw)
             else:
-                packed = np.zeros((count * self.channels, 4), dtype=np.uint8)
-                packed[:, 4 - width :] = np.frombuffer(raw, dtype=np.uint8).reshape(
-                    -1, width
-                )
-                codes = packed.view("<i4").reshape(-1)
+                codes = np.frombuffer(raw, dtype=f"<i{width}").astype(np.int32)
+                if width == 2:
+                    codes <<= 16
             samples = codes.astype(dtype, copy=False)
             if dtype != "int32":
                 samples *= 2.0**-31
@@ -180,7 +213,7 @@ class _WaveReader:
 @contextmanager
 def reader(source: AudioSource) -> Generator[AudioReader]:
     if isinstance(source, io.BytesIO):
-        yield _WaveReader(source)
+        yield WaveReader(source)
         return
     path = Path(source)
     if path.suffix.lower() in _EXTRA_FORMATS:
@@ -194,7 +227,7 @@ def reader(source: AudioSource) -> Generator[AudioReader]:
             yield audio
         return
     with path.open("rb") as stream:
-        yield _WaveReader(stream)
+        yield WaveReader(stream)
 
 
 def info(source: AudioSource) -> AudioInfo:
@@ -222,6 +255,32 @@ def read(
         return audio.read(frames, dtype=dtype, always_2d=always_2d), audio.samplerate
 
 
+def read_group(
+    sources: Sequence[AudioSource], *, start: int, stop: int, channels: int
+) -> np.ndarray:
+    """Fill one frame-major mix input without retaining a copy of each stem."""
+    if not sources or channels < len(sources) or not 0 <= start < stop:
+        raise ValueError("Invalid linked audio range or channel count")
+    samples = np.empty((stop - start, channels), dtype=np.float64)
+    column = 0
+    for source in sources:
+        with reader(source) as audio:
+            end = column + audio.channels
+            if end > channels or stop > audio.frames:
+                raise ValueError("Unaligned linked audio")
+            audio.seek(start)
+            for offset in range(0, len(samples), 65536):
+                target = samples[offset : offset + 65536, column:end]
+                block = audio.read(len(target), always_2d=True)
+                if block.shape != target.shape:
+                    raise ValueError("Incomplete linked audio")
+                target[:] = block
+            column = end
+    if column != channels:
+        raise ValueError("Incorrect linked audio channel count")
+    return samples
+
+
 @contextmanager
 def writer(
     target: AudioSource,
@@ -230,7 +289,7 @@ def writer(
     subtype: str,
     *,
     exclusive: bool = True,
-) -> Generator[Callable[[np.ndarray], None]]:
+) -> Generator[Callable[[np.ndarray | PCMBlock], None]]:
     """Stream integer PCM or IEEE float WAVs, padding odd data chunks."""
     floating = subtype == "FLOAT"
     header = _FLOAT_HEADER if floating else _HEADER
@@ -246,15 +305,29 @@ def writer(
         stream.seek(0)
         stream.write(bytes(header.size))
 
-        def append(block: np.ndarray) -> None:
+        def check_size(size: int) -> None:
+            if stream.tell() + size - 8 >= 2**32 - 1:
+                raise ValueError("Output exceeds the RIFF WAV size limit")
+
+        def append(block: np.ndarray | PCMBlock) -> None:
+            if isinstance(block, PCMBlock):
+                if (
+                    floating
+                    or block.subtype != subtype
+                    or block.channels != channels
+                    or len(block.data) % stride
+                ):
+                    raise ValueError("Incompatible integer PCM block")
+                check_size(len(block.data))
+                stream.write(block.data)
+                return
             data = np.asarray(block)
             if (
                 data.ndim not in (1, 2)
                 or (data.shape[1] if data.ndim == 2 else 1) != channels
             ):
                 raise ValueError("Unexpected output channels")
-            if stream.tell() + len(data) * stride - 8 >= 2**32 - 1:
-                raise ValueError("Output exceeds the RIFF WAV size limit")
+            check_size(len(data) * stride)
             if floating:
                 if data.dtype.kind != "f":
                     raise ValueError("Expected IEEE float samples")
@@ -274,7 +347,11 @@ def writer(
             packed = (
                 np.ascontiguousarray(data, dtype="<i4").view(np.uint8).reshape(-1, 4)
             )
-            stream.write(packed[:, 4 - width :].tobytes())
+            # Copy entire byte lanes instead of packing a tiny slice per sample.
+            encoded = np.empty((len(packed), width), dtype=np.uint8)
+            for i in range(width):
+                encoded[:, i] = packed[:, 4 - width + i]
+            stream.write(encoded)
 
         yield append
         size = stream.tell() - header.size

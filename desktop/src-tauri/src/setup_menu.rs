@@ -14,6 +14,8 @@ use tauri::{
 
 const DOMAIN: &str = "com.catuscio.baktune";
 const LANGUAGE: &str = "BakTuneConnectLanguage";
+#[cfg(not(feature = "probe"))]
+const ORB_PALETTE: &str = "BakTuneOrbPalette";
 const WEEKLY: &str = "BakTuneWeeklyChecks";
 const LAST: &str = "BakTuneLastCheck";
 const API: &str = "https://api.github.com/repos/catuscio/baktune/releases/latest";
@@ -71,6 +73,76 @@ pub fn set_theme(dark: bool) {
         "-string",
         if dark { "dark" } else { "light" },
     );
+}
+
+const ICONS: [(&str, &[u8]); 5] = [
+    ("lilac", include_bytes!("../icons/orbs/lilac.png")),
+    ("sorbet", include_bytes!("../icons/orbs/sorbet.png")),
+    ("sunset", include_bytes!("../icons/orbs/sunset.png")),
+    ("citrus", include_bytes!("../icons/icon.png")),
+    ("ocean", include_bytes!("../icons/orbs/ocean.png")),
+];
+
+fn known_palette(value: &str) -> Option<&'static str> {
+    ICONS
+        .iter()
+        .find(|(key, _)| *key == value)
+        .map(|(key, _)| *key)
+}
+
+// Change the running app's Dock tile without writing to the signed bundle.
+pub fn apply_icon(palette: &'static str) {
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::{MainThreadMarker, NSData};
+    use std::cell::Cell;
+    thread_local! {
+        static CURRENT: Cell<&'static str> = const { Cell::new("") };
+    }
+    let Some(main) = MainThreadMarker::new() else {
+        return;
+    };
+    if CURRENT.get() == palette {
+        return;
+    }
+    let Some((_, bytes)) = ICONS.iter().find(|(key, _)| *key == palette) else {
+        return;
+    };
+    let Some(image) = NSImage::initWithData(main.alloc(), &NSData::with_bytes(bytes)) else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(main);
+    // SAFETY: This is a non-null, retained NSImage on AppKit's main thread.
+    unsafe { app.setApplicationIconImage(Some(&image)) };
+    CURRENT.set(palette);
+    #[cfg(feature = "probe")]
+    if crate::probe_home().join(".screens").is_file()
+        && let Some(snapshot) = app
+            .applicationIconImage()
+            .and_then(|icon| icon.TIFFRepresentation())
+    {
+        std::fs::write(
+            crate::probe_home().join(format!("dock-{palette}.tiff")),
+            snapshot.to_vec(),
+        )
+        .unwrap();
+    }
+}
+
+pub fn orb_palette() -> &'static str {
+    #[cfg(feature = "probe")]
+    let saved = std::fs::read_to_string(crate::probe_home().join(".orb")).ok();
+    #[cfg(not(feature = "probe"))]
+    let saved = read(DOMAIN, ORB_PALETTE);
+    saved.as_deref().and_then(known_palette).unwrap_or("citrus")
+}
+
+pub fn set_orb_palette(value: &str) -> Result<&'static str, &'static str> {
+    let palette = known_palette(value).ok_or("Unknown orb palette")?;
+    #[cfg(feature = "probe")]
+    let saved = std::fs::write(crate::probe_home().join(".orb"), palette).is_ok();
+    #[cfg(not(feature = "probe"))]
+    let saved = write(ORB_PALETTE, "-string", palette);
+    saved.then_some(palette).ok_or("Cannot save orb palette")
 }
 
 fn last_check() -> Option<u64> {
@@ -231,7 +303,7 @@ fn notify(status: Option<Status>, en: bool, manual: bool) {
                 ))
                 .show();
             if result == MessageDialogResult::Custom(open.into()) {
-                let _ = Command::new("/usr/bin/open").arg(RELEASES).status();
+                crate::handoff::open_page(RELEASES);
             }
             return;
         }
@@ -364,6 +436,17 @@ pub fn attach(app: &AppHandle, en: bool) -> tauri::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn palette_preferences_only_accept_known_keys() {
+        for key in ["lilac", "sorbet", "sunset", "citrus", "ocean"] {
+            assert_eq!(known_palette(key), Some(key));
+        }
+        for bad in ["", "#fff", "blue", "sunset\n", "';quit()"] {
+            assert_eq!(known_palette(bad), None);
+            assert!(set_orb_palette(bad).is_err());
+        }
+    }
 
     #[test]
     fn language_override_then_first_locale() {

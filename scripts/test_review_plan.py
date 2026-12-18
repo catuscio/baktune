@@ -5,11 +5,27 @@ from pathlib import Path
 
 import numpy as np
 
-from approvals import check_studio
+from approvals import check_studio, section_data
 from review_plan import boundaries, compare_shared, coverage, inventory, ownership
 
 
 class TestPlan(unittest.TestCase):
+    def test_section_json_offsets_and_trailing_data(self):
+        label = '수정 ,audio= ["B"]'
+        text = 'const info= {"title":"수정 ,audio= [\\"B\\"]"} ,audio= ["AQID", "BAUG"]\r\n'
+        self.assertEqual(section_data(text), ({"title": label}, ["AQID", "BAUG"]))
+        self.assertEqual(section_data("{},audio=[]"), ({}, []))
+        for invalid in (
+            text + "alert(1)",
+            text + "{}",
+            "const info={}[]",
+            "const info=[],audio=[]",
+            "const info={},audio={}",
+            "const info={},audio=[",
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                section_data(invalid)
+
     def test_ranges(self):
         m = {"lo": 3, "hi": 4, "first": 2, "last": 5}
         self.assertEqual(

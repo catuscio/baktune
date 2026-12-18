@@ -37,6 +37,85 @@ def fixture(
 
 
 class WaveIO(unittest.TestCase):
+    def test_read_group_preserves_channel_order_and_rejects_short_sources(self):
+        rng = np.random.default_rng(518)
+        mono, stereo = io.BytesIO(), io.BytesIO()
+        audio_io.write(mono, rng.uniform(-0.9, 0.9, 65548), 48000, subtype="PCM_24")
+        audio_io.write(stereo, rng.normal(size=(65546, 2)), 48000, subtype="FLOAT")
+        sources = [mono, stereo]
+        expected = np.column_stack(
+            [audio_io.read(source, start=8, stop=65546)[0] for source in sources]
+        )
+        actual = audio_io.read_group(sources, start=8, stop=65546, channels=3)
+        self.assertEqual(actual.dtype, expected.dtype)
+        self.assertTrue(actual.flags.c_contiguous)
+        self.assertEqual(actual.tobytes(), expected.tobytes())
+        for stop, channels in [(65547, 3), (65546, 2), (65546, 4)]:
+            with (
+                self.subTest(stop=stop, channels=channels),
+                self.assertRaises(ValueError),
+            ):
+                audio_io.read_group(sources, start=8, stop=stop, channels=channels)
+
+    def test_pcm24_all_bytes_and_split_reads_are_exact(self):
+        # Hit the sign boundary and every value of every byte in each channel.
+        ramp = np.arange(256, dtype=np.int32)
+        codes = np.concatenate(
+            [ramp - 128, ramp << 8, (ramp - 128) << 16, [8388607, -8388608]]
+        ).astype(np.int32)
+        samples = np.column_stack([codes, codes[::-1]]) << 8
+        buf = io.BytesIO()
+        audio_io.write(buf, samples[::-1], 48000, subtype="PCM_24")
+        raw = b"".join(
+            int(code >> 8).to_bytes(3, "little", signed=True)
+            for code in samples[::-1].flat
+        )
+        self.assertEqual(buf.getvalue()[44:], raw)
+        for dtype in ("int32", "float32", "float64"):
+            with self.subTest(dtype=dtype), audio_io.reader(buf) as source:
+                expected = samples[::-1].astype(dtype)
+                if dtype != "int32":
+                    expected *= 2.0**-31
+                for start, size in [
+                    (0, 0),
+                    (0, 1),
+                    (7, 255),
+                    (1, 1024),
+                    (len(samples), 1),
+                ]:
+                    source.seek(start)
+                    actual = source.read(size, dtype=dtype)
+                    self.assertEqual(actual.dtype, expected.dtype)
+                    self.assertEqual(
+                        actual.tobytes(), expected[start : start + size].tobytes()
+                    )
+        self.assertEqual(
+            audio_io.read(fixture(b"\0\0\x80"), dtype="int32")[0].tolist(), [-(2**31)]
+        )
+
+    def test_pcm_block_requires_matching_format_and_whole_frames(self):
+        data = fixture(bytes.fromhex("ffff7f 000080 000000"), extended=True)
+        dst = io.BytesIO()
+        with audio_io.reader(data) as reader:
+            assert isinstance(reader, audio_io.WaveReader)
+            with self.assertRaises(ValueError):
+                reader.read_pcm(4)
+            block = reader.read_pcm(3)
+            self.assertEqual(reader.tell(), 3)
+            with self.assertRaises(ValueError):
+                reader.read_pcm(1)
+        with audio_io.writer(dst, 48000, 1, "PCM_24") as append:
+            append(block)
+            with self.assertRaises(ValueError):
+                append(audio_io.PCMBlock(b"\0", 1, "PCM_24"))
+        self.assertEqual(dst.getvalue()[44:], block.data + b"\0")
+        for width, subtype in [(1, "FLOAT"), (2, "PCM_24"), (1, "PCM_16")]:
+            with (
+                audio_io.writer(io.BytesIO(), 48000, width, subtype) as append,
+                self.assertRaises(ValueError),
+            ):
+                append(block)
+
     def test_signed_rails_and_odd_padding(self):
         samples = np.array([-8388608, -1, 0, 1, 8388607], dtype=np.int32) << 8
         raw = bytes.fromhex("000080 ffffff 000000 010000 ffff7f")

@@ -34,15 +34,17 @@ def check(root: Path, channel: int):
         for key, track in zip("ABC", [a, b, c], strict=True)
     }
     # The probe leaves C selected, then isolates drums, folds to mono and
-    # enables the 120 BPM click at -18 dB. Compare the actual mix bus.
+    # enables the 120 BPM click at -18 and +6 dB. Compare the actual mix bus.
     tracks["solo"] = c[:, channel]
     tracks["mono"] = c.mean(axis=1)
     tracks["click"] = tracks["mono"].copy()
+    tracks["boost"] = tracks["mono"].copy()
     seconds = np.arange(round(rate * 0.035)) / rate
     for beat, offset in enumerate(range(0, len(c), rate // 2)):
         hz = 1560 if beat % 4 == 0 else 1040
         tone = np.sin(2 * np.pi * hz * seconds) * np.exp(-180 * seconds)
-        tracks["click"][offset : offset + len(tone)] += tone * 0.105 * 10 ** (-18 / 20)
+        for name, db in (("click", -18), ("boost", 6)):
+            tracks[name][offset : offset + len(tone)] += tone * 0.105 * 10 ** (db / 20)
     tracks["restored"] = tracks["C"]
     times = [(0.02, "A")] + [
         (float(s.split()[3]), s.split()[2])
@@ -59,6 +61,7 @@ def check(root: Path, channel: int):
         "solo",
         "mono",
         "click",
+        "boost",
         "restored",
     ]:
         raise ValueError("Incomplete playback trace")

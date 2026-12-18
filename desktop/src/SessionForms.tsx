@@ -50,6 +50,7 @@ export type SetupHint = {
   roles: Record<string, string>;
   reference: string;
   bpm: number;
+  estimated?: boolean;
   style: string;
 };
 type ImportProps = Common & {
@@ -122,7 +123,8 @@ export function ImportTracks({
       action={btn(t("구성 확인하기", "Review setup"), () => apply(hint), true)}
     >
       <p>
-        {instrumentLabel(hint.instrument, t)} · {hint.bpm} BPM ·{" "}
+        {instrumentLabel(hint.instrument, t)} · {hint.bpm} BPM
+        {hint.estimated && t(" (자동 추정)", " (estimated)")} ·{" "}
         {t("기준", "Reference")}{" "}
         {tracks.find((x) => x.id === hint.reference)?.name ??
           t("박자 눈금", "Beat grid")}
@@ -402,7 +404,14 @@ export function ImportTracks({
       )}
       <div className="sf-settings">
         <NumberInput
-          label={t("템포 (BPM)", "Tempo (BPM)")}
+          label={
+            hint?.estimated &&
+            hint.id === applied &&
+            hint.bpm === bpm &&
+            !changes.length
+              ? t("추정 템포 (BPM)", "Estimated tempo (BPM)")
+              : t("템포 (BPM)", "Tempo (BPM)")
+          }
           value={bpm}
           min={changes.length ? 20 : 30}
           max={changes.length ? 400 : 300}
@@ -445,11 +454,17 @@ export function ImportTracks({
           width="100%"
           label={t("첫 마디 시작 (초)", "Bar one starts at (seconds)")}
           min={0}
-          step={0.01}
+          step={0.001}
           value={downbeat}
           isWheelEnabled={false}
           onChange={setDownbeat}
         />
+        <p>
+          {t(
+            "곡의 첫 마디가 시작되는 시간을 입력하세요. 악기가 나중에 들어와도 첫 마디는 같아요. 카운트인이 2초라면 2를 입력하세요.",
+            "Enter the start of bar one, even if this part comes in later. For a two-second count-in, enter 2.",
+          )}
+        </p>
         {changes.map((item, i) => {
           const [bar, speed, meter] = item.split(":");
           function update(field: number, value: string) {
@@ -673,6 +688,7 @@ type CompareProps = Existing & {
   setReview: (v: Obj) => void;
   openTake: (review: Obj, n: number) => unknown;
   chart: string;
+  draftControls: ReactNode;
   rows: Section[];
   setRows: (v: Section[]) => void;
   defaults: Section;
@@ -688,11 +704,13 @@ export function ComparePanel({
   api,
   openTake,
   chart,
+  draftControls,
   rows,
   setRows,
   defaults,
   compare,
 }: CompareProps) {
+  const [typing, setTyping] = useState(false);
   const saved = Object.entries<Obj | null>(review?.saved ?? {});
   const done = saved.filter(([, r]) => r?.approved && !r.flag).length;
   const track = mainTrack({
@@ -825,9 +843,12 @@ export function ComparePanel({
           })}
         </div>
       )}
-      <Heading level={4} accessibilityLevel={3}>
-        {t("새 비교안", "New comparison")}
-      </Heading>
+      <div className="sf-title">
+        <Heading level={4} accessibilityLevel={3}>
+          {t("새 비교안", "New comparison")}
+        </Heading>
+        {typing ? <span>{t("입력 중", "Editing")}</span> : draftControls}
+      </div>
       <p>
         {t(
           "구간마다 한 음을 골라 원본과 전체·절반 이동을 비교해요. 음수는 앞당기고 양수는 늦춰요.",
@@ -850,6 +871,11 @@ export function ComparePanel({
       {rows.map((row, i) => (
         <div
           className="sf-range"
+          onInputCapture={() => setTyping(true)}
+          onBlur={() => setTyping(false)}
+          onKeyDownCapture={(e) => {
+            if (e.key === "Enter" || e.key === "Escape") setTyping(false);
+          }}
           key={i}
           role="group"
           aria-label={t(`구간 ${i + 1}`, `Range ${i + 1}`)}

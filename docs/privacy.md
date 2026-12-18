@@ -2,9 +2,12 @@
 
 [한국어](#ko) · [Disconnect](free-preview.md#manage)
 
-- **Choose one song.** A new Preview 6 chat connection starts without recording access. Choosing a folder gives that running connection access to the WAVs in it and its subfolders. An app may reuse the connection across chats. Cancelling the picker keeps the previous selection. Switching to the example, choosing another folder or disconnecting releases it.
+- **Choose one song.** A new connection with the folder picker starts without recording access. Choosing a folder gives that running connection access to the WAVs in it and its subfolders. An app may reuse the connection across chats. Cancelling the picker keeps the previous selection. Switching to the example, choosing another folder or disconnecting releases it.
 - **Older connections** can still share a fixed folder. Reconnect each client from the [start screen](free-preview.md#clients) to use the picker.
-- **What leaves your Mac?** The local plugin processes WAVs on your computer. Filenames, roles, measurements, proposals, choices and conversation text can reach your AI provider. Its retention policy applies. Other permissions granted to an agent are separate.
+- **Tempo detection** samples short passages on your Mac when available. Your assistant can receive the tempo candidates when you choose a folder. The setup window reads a local activity stage and timestamp. It displays no song names, recordings or chat text.
+- The orb responds to the current stage. It uses no microphone, recording samples or chat content. Your choice of colour stays on this Mac. The GitHub mark opens a fixed repository URL in your browser without including song details.
+- The [controls guide](../references/controls.md#sharing) is available through `connection_status` before choosing recordings. The assistant gets instructions and connection mode. Playhead movement, auditions, monitoring levels and unsent comparison drafts stay local. Saving a draft in a `.baktune` project does not share or approve it.
+- **What your AI service receives.** Your provider may process the conversation and the results of tool calls. Choosing a folder makes relative filenames, track IDs, audio formats, durations, suggested roles and timing measurements available. Sharing a project also lets your assistant request the song name, version, track setup, analysis summary, decisions and song notes. It can read saved choices in the example song. BakTune processes WAVs locally and sends no audio files by default. Review your provider’s retention settings and any separate file access you grant to other tools.
 - **What stays sensitive?** A generated player can contain recoverable audio. Other local users with port access may hear a preview. Keep local links, reports, projects, logs and backups private. Configuration backups may contain credentials. Share only the requested deliverables.
 - Song notes persist on this Mac in BakTune’s DesktopLink directory. Sharing the same project and folder again makes pending and confirmed notes available to the connected client. Forgetting a note removes the local copy. Earlier chat messages remain with the provider.
 - Changing the connected folder, opening another project or changing the source, version or decision invalidates the shared snapshot. Share again to request a new proposal.
@@ -14,9 +17,12 @@
 
 ## 녹음과 개인정보
 
-- **한 곡만 고르세요.** Preview 6에서 새로 시작한 연결은 폴더를 선택해야 해당 폴더와 하위 폴더의 WAV에 접근할 수 있어요. AI 앱이 여러 대화에서 같은 연결을 쓸 수 있어요. 폴더 선택을 취소하면 이전 선택이 유지돼요. 예제나 다른 폴더를 고르거나 연결을 해제하면 이전 폴더 접근이 종료돼요.
+- **한 곡만 고르세요.** 폴더 선택 창을 사용하는 새 연결에서는 한 곡의 폴더를 골라야 해당 폴더와 하위 폴더의 WAV에 접근할 수 있어요. AI 앱이 여러 대화에서 같은 연결을 쓸 수 있어요. 폴더 선택을 취소하면 이전 선택이 유지돼요. 예제나 다른 폴더를 고르거나 연결을 해제하면 이전 폴더 접근이 종료돼요.
 - **구버전 연결**은 여러 앱이 같은 폴더를 계속 사용할 수 있어요. [시작 화면](free-preview.ko.md#clients)에서 각 앱을 다시 연결하면 대화 중에 폴더를 고를 수 있어요.
-- **어떤 정보가 전달되나요?** 로컬 플러그인은 Mac에서 WAV를 처리해요. 파일 이름, 악기 역할, 측정값, 편집 제안, 선택 결과와 대화 내용은 AI 서비스에 전달될 수 있어요. 서비스별 보관 정책과 AI에 따로 허용한 권한도 확인하세요.
+- **템포 자동 추정**을 지원하는 앱은 폴더를 고르면 Mac에서 짧은 구간을 분석해요. 템포 후보는 AI에 전달될 수 있어요. 시작 화면은 로컬에 기록된 작업 단계와 시각을 사용해요. 곡 이름이나 녹음, 대화 내용은 이 화면에 표시하지 않아요.
+- 오브는 작업 단계에 따라 움직여요. 마이크나 녹음 데이터, 대화 내용을 사용하지 않아요. 선택한 색상은 이 Mac에만 저장해요. GitHub 로고는 브라우저에서 정해진 저장소 주소를 열어요. 곡 정보는 주소에 포함되지 않아요.
+- 녹음을 고르기 전에도 AI는 `connection_status`로 [조작 안내](../references/controls.ko.md#sharing)와 연결 상태를 읽을 수 있어요. 재생 위치, 바꿔 듣기, 믹서 음량과 작성 중인 초안은 이 Mac에만 남아요. `.baktune` 프로젝트에 초안을 저장해도 공유되거나 승인되지 않아요.
+- **구독 중인 AI에게 전송되는 정보**에는 대화 내용과 도구 호출 결과가 포함될 수 있어요. 폴더를 고르면 AI가 파일명과 상대 경로, 트랙 ID, 오디오 형식, 길이, 악기 역할 추정과 타이밍 측정값을 확인할 수 있어요. 프로젝트를 별도로 공유하면 곡 이름, 버전, 트랙 구성, 분석 요약, 선택 내역과 곡 메모도 읽을 수 있어요. 예제 곡에서는 저장한 선택을 확인할 수 있어요. 박튠은 Mac에서 WAV를 처리하고 기본 설정에서는 녹음 파일을 보내지 않아요. 서비스별 보관 설정과 다른 도구에 따로 허용한 파일 접근 권한도 확인하세요.
 - **어떤 파일을 보관해야 하나요?** 비교 플레이어에는 오디오가 포함될 수 있고 같은 컴퓨터에서 해당 포트에 접근하면 미리 듣기를 재생할 수 있어요. 로컬 링크, 분석 보고서, 프로젝트, 로그와 백업은 비공개로 관리하세요. 설정 백업에는 인증 정보가 포함될 수 있어요. 엔지니어에게는 요청한 결과물만 보내세요.
 - 곡 메모는 Mac의 박튠 DesktopLink 폴더에 남아요. 같은 프로젝트와 녹음 폴더를 다시 공유하면 연결된 AI가 확인 전 메모와 확인한 메모를 읽을 수 있어요. 메모를 삭제해도 이전 AI 대화는 남아요.
 - 폴더나 프로젝트를 바꾸거나 원본, 버전, 선택 내역이 달라지면 이전 공유를 해제해요. 새 제안을 받으려면 현재 상태를 다시 공유하세요.

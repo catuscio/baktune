@@ -15,22 +15,22 @@ main {
   min-height: 100dvh;
   grid-template-rows: minmax(64px, 1fr) auto minmax(64px, 1fr);
   align-items: start;
-  max-width: 960px;
+  width: var(--content-width);
   margin: auto;
-  padding: 20px 32px;
+  padding-block: var(--header-top);
 }
 header,
 .terminal,
-.preferences,
+.display-options,
 .feedback,
 .manage-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-header > img {
+header > .home-symbol,
+.setup .home-mark {
   margin-right: auto;
-  margin-inline-start: -8px;
   object-fit: contain;
 }
 .launch,
@@ -40,6 +40,121 @@ header > img {
 }
 .start h1 {
   text-align: center;
+}
+.conversation,
+.start:has(> button) {
+  text-align: center;
+}
+/* Reserve identical space above and below the orb as the instructions change. */
+main:has(.conversation) {
+  grid-template-rows: 40px 1fr;
+}
+.start-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
+}
+.repository {
+  margin-top: auto;
+  text-align: center;
+}
+.repository button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.repository .client-mark {
+  width: 22px;
+  height: 22px;
+  color: var(--color-text-secondary);
+}
+.repository button:is(:hover, :focus-visible) .client-mark {
+  color: var(--color-text-primary);
+}
+.repository p {
+  font-size: 13px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.launch:has(.conversation) {
+  align-self: stretch;
+  width: min(100%, 640px);
+}
+.conversation {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 1fr 40px;
+  justify-items: center;
+  align-items: center;
+}
+.session-status {
+  grid-area: 1 / 1;
+  display: grid;
+  width: 100%;
+  align-self: stretch;
+  grid-template-rows: minmax(112px, 1fr) auto minmax(112px, 1fr);
+  justify-items: center;
+}
+.conversation .session-status h1 {
+  align-self: end;
+  padding-bottom: clamp(24px, 6dvh, 48px);
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+.orb-space {
+  width: var(--orb-size);
+  aspect-ratio: 1;
+}
+.conversation .session-hint {
+  align-self: start;
+  text-wrap: balance;
+  padding: clamp(20px, 4.5dvh, 44px) 8px 0;
+}
+.conversation ol {
+  grid-area: 1 / 1;
+  align-self: end;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 16px;
+  list-style: none;
+  padding: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+.conversation li {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.conversation li + li::before {
+  content: "";
+  height: 1px;
+  width: 24px;
+  background: var(--color-border);
+}
+.conversation li[aria-current] {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.conversation:is([data-stage="interrupted"], [data-stage="comparison_stopped"])
+  li[aria-current] {
+  color: var(--color-text-error);
+}
+@media (max-width: 680px) {
+  .conversation ol,
+  .conversation li {
+    gap: 8px;
+  }
+  .conversation li + li::before {
+    width: 8px;
+  }
+}
+.start > button {
+  margin-top: 12px;
 }
 .launch h1 {
   font-size: 32px;
@@ -67,6 +182,7 @@ main .feedback {
   gap: 16px;
 }
 .request blockquote {
+  text-align: left;
   width: 100%;
   margin: 0;
   min-height: 2lh;
@@ -115,6 +231,37 @@ main .feedback {
 .manage-row p {
   margin-top: 4px;
 }
+.orb-choices {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.orb-choices button {
+  width: 68px;
+  height: 68px;
+  padding: 0;
+}
+.orb-choice {
+  display: grid;
+  justify-items: center;
+  padding: 6px 6px 0;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+.orb-choice > span {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.orb-choices [aria-pressed="true"] .orb-choice {
+  font-weight: 600;
+}
+.orb-choices [aria-pressed="true"] .orb-choice > span {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
 main .feedback {
   margin-top: 12px;
   justify-content: center;
@@ -132,15 +279,9 @@ main [role="alert"] {
   color: var(--color-text-error);
 }
 @media (max-width: 540px) {
-  main {
-    padding: 16px;
-  }
   header,
   .manage-row {
     flex-wrap: wrap;
-  }
-  header > img {
-    width: 44px;
   }
   .launch h1 {
     font-size: 24px;
@@ -152,5 +293,49 @@ main [role="alert"] {
 @media (max-height: 640px) {
   .start h1 {
     font-size: 28px;
+  }
+}
+
+.setup > .launch[inert],
+.setup > .start-footer[inert],
+.orb-control[data-badge="false"]:has(.orb-menu:not([inert])) .session-orb {
+  opacity: 0.24;
+}
+.setup > .launch,
+.setup > .start-footer {
+  transition: opacity 160ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup > .launch,
+  .setup > .start-footer {
+    transition: none;
+  }
+}
+.launch.settings-panel {
+  box-sizing: border-box;
+  width: min(608px, calc(100vw - 56px));
+  max-height: calc(100dvh - var(--header-top) - 72px);
+  padding: 20px 24px 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.settings-panel h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+.settings-panel .manage-row:last-of-type,
+.settings-panel .manage-row:has(+ .feedback) {
+  border-bottom: 0;
+}
+.settings-panel .feedback:empty {
+  display: none;
+}
+.settings-panel .feedback {
+  width: auto;
+}
+@media (max-height: 660px) {
+  .manage-row {
+    padding-block: 12px;
   }
 }

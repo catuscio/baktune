@@ -4,11 +4,29 @@ use objc2_foundation::NSString;
 use serde_json::{Value, json};
 use std::{path::PathBuf, process::Command};
 
+pub const REPOSITORY: &str = "https://github.com/catuscio/baktune";
+
+pub fn open_page(url: &'static str) -> bool {
+    // Automated probes must never open a browser. The interactive preview
+    // allows only the fixed repository link, never client downloads.
+    #[cfg(feature = "probe")]
+    if url != REPOSITORY
+        || std::env::var_os("BAKTUNE_HEADLESS_PROBE").is_some()
+        || !crate::probe_home().join(".preview").is_file()
+    {
+        return true;
+    }
+    Command::new("/usr/bin/open")
+        .arg(url)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 pub fn invitation(en: bool) -> &'static str {
     if en {
-        "Check my timing in BakTune. Open the recording folder picker. If BakTune is unavailable, just help me connect it."
+        "Open BakTune’s folder picker. Check timing and suggest next steps. If BakTune is unavailable, just help me connect it."
     } else {
-        "박튠(BakTune)으로 타이밍을 봐 줘. 녹음 폴더 선택 창을 열어 줘. 연결이 안 되면 다른 도구를 쓰지 말고 연결 방법을 알려 줘."
+        "박튠(BakTune) 폴더 선택 창을 열고 타이밍 분석 후 다음 작업을 제안해 줘. 연결이 안 되면 다른 도구를 쓰지 말고 연결 방법을 알려 줘."
     }
 }
 
@@ -63,11 +81,7 @@ impl Client {
         }
     }
     pub fn download(self) -> bool {
-        cfg!(feature = "probe")
-            || Command::new("/usr/bin/open")
-                .arg(self.download_url())
-                .status()
-                .is_ok_and(|s| s.success())
+        open_page(self.download_url())
     }
     pub fn start(self, reply: &mut Value, en: bool) {
         if reply["status"] != "done" {

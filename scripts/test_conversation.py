@@ -4,20 +4,24 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import get_args
 from unittest.mock import patch
 
 import numpy as np
 from mcp.server.fastmcp.exceptions import ToolError
 
 import agent_session
+import desktop_worker
 import projects
 from agent_session import Conversation
 from connection import active, installation
 from live_review import envelope, validate_reply
 from mcp_server import bridge
 from project_link import exchange
+from session_guidance import GuideTopic
 from session_setup import fingerprint, proposal
 from studio import audio_io
+from tempo_estimate import Estimate
 
 
 class ConversationTests(unittest.IsolatedAsyncioTestCase):
@@ -62,6 +66,266 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
             page["suggested_roles"], ["bass", "guitar", "kick", "kick", "other"]
         )
         return [row[0] for row in page["tracks"]]
+
+    async def test_localized_ui_help_needs_no_folder_or_project(self):
+        tools = {item.name: item for item in await self.server.list_tools()}
+        schema = tools["connection_status"].inputSchema["properties"]
+        topics = get_args(GuideTopic)
+        self.assertEqual(set(schema["guide"]["anyOf"][0]["enum"]), set(topics))
+        self.assertEqual(schema["language"]["enum"], ["ko", "en"])
+        for language, labels in [
+            (
+                "ko",
+                [
+                    "GitHub",
+                    "녹음",
+                    "새 제안 듣기",
+                    "초안",
+                    "따로 보기",
+                    "+12 dB",
+                    "승인",
+                    "공유 중단",
+                    "⌘S",
+                ],
+            ),
+            (
+                "en",
+                [
+                    "GitHub",
+                    "WAV",
+                    "Review proposal",
+                    "Draft",
+                    "Separate",
+                    "+12 dB",
+                    "Approve",
+                    "Stop sharing",
+                    "⌘S",
+                ],
+            ),
+        ]:
+            all_help = await self.call(
+                "connection_status", guide="all", language=language
+            )
+            self.assertEqual(all_help["mode"], "unselected")
+            self.assertEqual(all_help["guide"].count('<a id="'), len(labels))
+            for topic, label in zip(topics[:-1], labels, strict=True):
+                help_page = await self.call(
+                    "connection_status", guide=topic, language=language
+                )
+                self.assertEqual(set(help_page), {"mode", "guide"})
+                text = help_page["guide"]
+                self.assertIn(label, text)
+                self.assertIn(text, all_help["guide"])
+                self.assertNotIn('<a id="', text)
+                self.assertNotIn(str(self.root), text)
+        for args in ({"guide": "../../song"}, {"language": "fr"}, {"guide": ""}):
+            with self.assertRaises(ToolError):
+                await self.call("connection_status", **args)
+        with self.assertRaises(ValueError):
+            await self.call("connection_status", path=str(self.song))
+        self.dialog.assert_not_called()
+        self.assertIsNone(self.server.session)
+        self.assertEqual(await self.call("connection_status"), {"mode": "unselected"})
+        await self.pick()
+        home = self.server.session
+        assert home is not None
+        before = (home / "progress").stat().st_mtime_ns
+        help_page = await self.call("connection_status", guide="player")
+        self.assertEqual(help_page["mode"], "folder")
+        self.assertIn("Swipe", help_page["guide"])
+        self.assertNotIn("KickIn.wav", help_page["guide"])
+        self.assertEqual((home / "progress").stat().st_mtime_ns, before)
+        self.assertFalse((home / "DesktopLink/reply.json").exists())
+        await self.call("choose_recordings", source="example")
+        self.assertEqual(
+            (await self.call("connection_status", guide="player"))["mode"], "example"
+        )
+        self.dialog.assert_called_once()
+
+    async def test_comparison_progress_waits_for_worker_success(self):
+        await self.pick()
+        home = self.server.session
+        assert home is not None
+        marker = home / "progress"
+
+        def prepare(req):
+            self.assertEqual(marker.read_text(), "runtime.test\npreparing")
+            if req.get("cancel"):
+                raise ValueError("cancelled")
+            return {}
+
+        with (
+            patch.object(desktop_worker, "HOME", home),
+            patch.object(desktop_worker, "RUNTIME", agent_session.RUNTIME),
+            patch.object(desktop_worker, "select_project"),
+            patch.object(projects, "dispatch", side_effect=prepare),
+        ):
+            with self.assertRaisesRegex(ValueError, "cancelled"):
+                desktop_worker.execute({"action": "song_prepare", "cancel": True})
+            self.assertEqual(marker.read_text(), "runtime.test\ncomparison_stopped")
+            desktop_worker.execute({"action": "song_prepare"})
+            self.assertEqual(marker.read_text(), "runtime.test\ncomparison")
+
+    async def test_tempo_is_an_editable_draft_bound_to_this_choice(self):
+        page = await self.call("choose_recordings")
+        self.assertEqual(
+            page["tempo"], {"status": "suggested", "bpm": 120, "candidates": [120]}
+        )
+        args = {"instrument": "bass", "recordings": [page["tracks"][0][0]]}
+        home = self.server.session
+        assert home is not None
+        status = home / "progress"
+        self.assertEqual(status.read_text(), "runtime.test\nrecordings")
+        self.dialog.return_value = None
+        self.assertEqual(await self.call("choose_recordings"), {"cancelled": True})
+        result = await self.call("suggest_setup", **args)
+        self.assertTrue(result["estimated"])
+        self.assertEqual(result["bpm"], 120)
+        self.assertTrue(result["requires_confirmation"])
+        self.assertTrue(proposal(home, projects.scan(self.song))["estimated"])
+        self.assertEqual(status.read_text(), "runtime.test\nsetup")
+        # A different track helped estimate the tempo. It has now changed.
+        (self.song / "KickIn.wav").write_bytes((self.song / "Track.wav").read_bytes())
+        with self.assertRaisesRegex(ToolError, "recordings changed"):
+            await self.call("suggest_setup", **args)
+        override = await self.call("suggest_setup", bpm=119, **args)
+        self.assertFalse(override["estimated"])
+        self.assertEqual(proposal(home, projects.scan(self.song))["bpm"], 119)
+        await self.call("choose_recordings", source="disconnect")
+        self.assertFalse(status.exists())
+        self.assertIsNone(self.server.tempo.bpm)
+
+    async def test_unclear_tempo_or_failed_detector_keeps_manual_setup(self):
+        await self.pick()
+        self.assertEqual(self.server.tempo.bpm, 120)
+        for check, status in [
+            (Estimate((72, 144)), "ambiguous"),
+            (OSError(), "unknown"),
+        ]:
+            with patch.object(agent_session, "estimate", side_effect=[check]):
+                page = await self.call("choose_recordings")
+            self.assertEqual(page["tempo"]["status"], status)
+            self.assertIsNone(page["tempo"]["bpm"])
+            args = {"instrument": "bass", "recordings": [page["tracks"][0][0]]}
+            result = await self.call("suggest_setup", **args)
+            self.assertEqual(result, {"requires_bpm": True, "tempo": page["tempo"]})
+            home = self.server.session
+            assert home is not None
+            self.assertFalse((home / "DesktopLink/setup.json").exists())
+            manual = await self.call("suggest_setup", bpm=72, **args)
+            self.assertEqual(manual["bpm"], 72)
+            self.assertFalse(manual["estimated"])
+
+    async def test_unshared_chat_gets_only_a_next_step_and_no_project_actions(self):
+        await self.pick()
+        home = self.server.session
+        assert home is not None
+        link = home / "DesktopLink"
+        for bound in (False, True):
+            if bound:
+                # A legacy snapshot lacking the player project binding cannot
+                # substitute for a verified share in a picker session.
+                exchange(
+                    {"action": "share", "summary": {"token": "old", "name": "private"}},
+                    home,
+                )
+            response = await self.call("current_project")
+            self.assertEqual(set(response), {"status", "next_step"})
+            self.assertEqual(response["status"], "not_shared")
+            self.assertIn("screen_performance", response["next_step"])
+            self.assertNotIn("private", json.dumps(response))
+            with self.assertRaises(ToolError):
+                await self.call("suggest_song_note", token="old", text="test note")
+            with self.assertRaises(ToolError):
+                await self.call(
+                    "propose_sections",
+                    token="old",
+                    sections=[{"first": 1, "last": 1, "bar": 1, "beat": 2, "ms": -5}],
+                )
+            self.assertFalse((link / "reply.json").exists())
+
+    async def test_folder_analysis_points_to_distinct_bars_using_matched_reference(
+        self,
+    ):
+        bass, guitar, kick, *_ = await self.pick()
+        home = self.server.session
+        assert home is not None
+        for part, key, ref in [
+            ("drums", kick, guitar),
+            ("guitar", guitar, kick),
+            ("bass", bass, kick),
+        ]:
+            result = await self.call(
+                "screen_performance",
+                instrument=part,
+                recordings=[key],
+                bpm=120,
+                reference=ref,
+            )
+            self.assertEqual(result["bars_with_starts"], 3)
+            cues = result["where_to_listen"]
+            self.assertCountEqual([x["bar"] for x in cues], [1, 2, 3])
+            self.assertIn("compare the original", result["next_step"])
+            self.assertNotIn(str(self.root), json.dumps(result))
+            self.assertTrue(all(isinstance(x["reference_ms"], float) for x in cues))
+            self.assertTrue(any(x.get("local_ms") == 0 for x in cues))
+            page = await self.call(
+                "performance_events", id=result["id"], first=1, last=3
+            )
+            measured = {row[0]: row[5:7] for row in page["rows"]}
+            for cue in cues:
+                self.assertEqual(
+                    measured[cue["sample"]], [cue["ms"], cue["reference_ms"]]
+                )
+            self.assertEqual((home / "progress").read_text(), "runtime.test\nmeasured")
+            self.assertEqual(
+                (await self.call("current_project"))["status"], "not_shared"
+            )
+        self.assertFalse((home / "DesktopLink/reply.json").exists())
+
+    async def test_silence_does_not_offer_an_edit(self):
+        audio_io.write(
+            self.song / "KickIn.wav", np.zeros(24000 * 6), 24000, subtype="PCM_24"
+        )
+        _, _, kick, *_ = await self.pick()
+        result = await self.call(
+            "screen_performance", instrument="drums", recordings=[kick], bpm=120
+        )
+        self.assertEqual(result["where_to_listen"], [])
+        self.assertIn("No clear attacks", result["next_step"])
+
+    async def test_whole_song_cue_and_local_difference_survive_small_grid_shift(self):
+        rate = 24000
+        samples = np.zeros(40 * rate)
+        t = np.arange(rate // 8) / rate
+        hit = 0.3 * np.sin(2 * np.pi * 97 * t) * np.exp(-24 * t)
+        for at in np.arange(0.5, 40, 0.5):
+            # A single late beat in bar 14, beyond the first page of events.
+            i = round(rate * (at + (0.04 if at == 26.5 else 0)))
+            samples[i : i + len(hit)] = hit
+        audio_io.write(self.song / "KickIn.wav", samples, rate, subtype="PCM_24")
+        _, _, kick, *_ = await self.pick()
+        peaks = []
+        for origin in [0, round(rate * 0.011)]:
+            result = await self.call(
+                "screen_performance",
+                instrument="drums",
+                recordings=[kick],
+                roles=["kick"],
+                bpm=120,
+                downbeat_frame=origin,
+            )
+            cues = result["where_to_listen"]
+            self.assertEqual(result["bars_with_starts"], 20)
+            self.assertEqual(len({x["bar"] for x in cues}), 5)
+            self.assertEqual(cues[0]["bar"], 14)
+            self.assertIsNone(cues[0]["reference_ms"])
+            peaks.append(cues[0])
+        before, after = peaks
+        self.assertEqual(before["sample"], after["sample"])
+        self.assertAlmostEqual(before["ms"] - after["ms"], 11)
+        self.assertEqual(before["local_ms"], after["local_ms"])
+        self.assertAlmostEqual(before["local_ms"], 40, delta=2)
 
     async def test_closed_until_real_choice_and_independent_sessions(self):
         (self.home / "folder.txt").write_text(str(self.song))
@@ -177,6 +441,7 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
             reference=guitar,
         )
         home = self.server.session
+        assert home is not None
         hint = proposal(home, projects.scan(self.song))
         p = projects.dispatch(
             {
@@ -198,10 +463,14 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
             tracks=[{"name": t["name"], "role": t["role"]} for t in p["tracks"]],
         )
         exchange({"action": "share", "project": p["project"], "summary": summary}, home)
+        self.assertEqual((await self.call("current_project"))["token"], "token")
         with self.assertRaises(ToolError):
             await self.call("inspect_passage", token="wrong", first=1, last=2)
+        self.assertEqual((home / "progress").read_text(), "runtime.test\ninterrupted")
         page = await self.call("inspect_passage", token="token", first=1, last=2)
         self.assertTrue(page["rows"])
+        self.assertIn("next_step", page)
+        self.assertEqual((home / "progress").read_text(), "runtime.test\nmeasured")
         inbox = exchange({"action": "inbox", **opts}, home)
         cue = inbox["activity"]
         self.assertEqual(cue["stage"], "measured")
@@ -212,6 +481,7 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(wave["source"], "KickIn.wav")
         rows = [{"first": 1, "last": 2, "bar": 1, "beat": 2, "ms": -5}]
         await self.call("propose_sections", token="token", sections=rows)
+        self.assertEqual((home / "progress").read_text(), "runtime.test\nproposed")
         inbox = exchange({"action": "inbox", **opts}, home)
         request = {
             **opts,
@@ -226,6 +496,11 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             validate_reply(request, home)
         exchange({"action": "unshare", **opts}, home)
+        closed = await self.call("current_project")
+        self.assertEqual(closed["status"], "not_shared")
+        self.assertNotIn("token", closed)
+        with self.assertRaises(ToolError):
+            await self.call("propose_sections", token="token", sections=rows)
         with self.assertRaises(ValueError):
             envelope({**opts, "id": cue["id"]}, home)
         self.assertFalse(projects.open_project(p["project"])["versions"])

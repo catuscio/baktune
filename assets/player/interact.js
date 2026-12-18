@@ -17,14 +17,21 @@ function handleRatio(value) {
   blade.style.left = left + split * (right - left) + "px";
   if (wiping) draw();
 }
-function wipeMode(on) {
-  wiping = on;
+function selectView(id) {
+  // Keep the existing second-click shortcuts while exposing all three views.
+  if (id === "stack" && !wiping && overlay) id = "separate";
+  if (id === "wipe" && wiping) id = overlay ? "stack" : "separate";
+  wiping = id === "wipe";
+  if (!wiping) overlay = id === "stack";
+  drag = false;
   clearHover();
-  $("#wipe").classList.toggle("on", on);
-  blade.hidden = !on;
-  plot.classList.toggle("wiping", on);
-  $("#stack").classList.toggle("on", !on && overlay);
-  if (on) handleRatio(0.5);
+  for (const button of document.querySelectorAll(".viewModes button")) {
+    button.classList.toggle("on", button.id === id);
+    button.setAttribute("aria-pressed", button.id === id);
+  }
+  blade.hidden = !wiping;
+  plot.classList.toggle("wiping", wiping);
+  if (wiping) handleRatio(0.5);
   else draw();
 }
 function drawCompare(av, bv, y, height, off, peak, label) {
@@ -44,7 +51,12 @@ function drawCompare(av, bv, y, height, off, peak, label) {
     c.clip();
     c.fillStyle = clr + "0b";
     c.fillRect(a, y, b - a, height);
-    drawWave(k, middle, height, clr, peak, 1, off);
+    // On fractional display scales a neighbouring column can contribute
+    // to the same antialiased device pixel on either side of the clip.
+    const guard = Math.ceil(1 / (window.devicePixelRatio || 1));
+    const start = Math.max(left, Math.floor(a) - guard);
+    const end = Math.min(right, Math.ceil(b) + guard);
+    drawWave(k, middle, height, clr, peak, 1, off, start, end);
     c.restore();
   }
 }
@@ -175,7 +187,8 @@ function navigate(dir) {
     }
 }
 function setupInteractive() {
-  $("#wipe").onclick = () => wipeMode(!wiping);
+  for (const button of document.querySelectorAll(".viewModes button"))
+    button.onclick = () => selectView(button.id);
   blade.onkeydown = (event) => {
     const step = event.shiftKey ? 0.1 : 0.01;
     const values = { ArrowLeft: split - step, ArrowRight: split + step, Home: 0, End: 1 };

@@ -1,11 +1,19 @@
 import { locale, setLocale } from "./locale";
+import {
+  DisplayOptions,
+  type DisplayPreference,
+  type SettingsState,
+  OrbSettings,
+} from "./OrbSettings";
+import { useOrbPalette } from "./useOrbPalette";
+import { useShortcuts } from "./Shortcuts";
 import { Wordmark } from "./Wordmark";
+import { waveColors } from "./orbPalettes";
 import { ListenButton } from "./ListenButton";
 import { Completion, Status } from "./Workspace";
-import { Sun, Moon, Languages, Settings, X } from "lucide-react";
 import { Songs } from "./Songs";
 import { createRoot } from "react-dom/client";
-import { useState, useRef, useLayoutEffect } from "react";
+import { useState, useLayoutEffect } from "react";
 import { create } from "zustand";
 import { Button } from "@astryxdesign/core/Button";
 import { Theme } from "@astryxdesign/core/theme";
@@ -29,6 +37,7 @@ type Review = {
   revision: number;
 };
 type Host = {
+  loading: (value: boolean) => void;
   read: (i: number) => Entry | null;
   save: (section: number, row: Entry) => Promise<void>;
   digest: typeof sha256;
@@ -37,15 +46,22 @@ type Host = {
 declare global {
   interface Window {
     bakHost: Host;
+    bakHome?: boolean;
+    bakResume?: () => void;
+    bakDisplayChange?: (value: DisplayPreference) => void;
     __TAURI__: {
       core: { invoke: <T>(name: string, args?: object) => Promise<T> };
     };
   }
 }
 const invoke = window.__TAURI__.core.invoke;
-const useScreen = create<{ review?: Review; busy: boolean; error: boolean }>(
-  () => ({ busy: false, error: false }),
-);
+const useScreen = create<{
+  review?: Review;
+  busy: boolean;
+  loading: boolean;
+  error: boolean;
+}>(() => ({ busy: false, loading: false, error: false }));
+const loading = (value: boolean) => useScreen.setState({ loading: value });
 
 const t = (ko: string, en: string) => (locale === "ko" ? ko : en);
 
@@ -79,6 +95,7 @@ async function load() {
   }
 }
 window.bakHost = {
+  loading,
   read: (i) => useScreen.getState().review!.saved[i],
   digest: sha256,
   label,
@@ -106,22 +123,31 @@ function App() {
   const review = useScreen((s) => s.review);
   const error = useScreen((s) => s.error);
   const busy = useScreen((s) => s.busy);
+  const audioLoading = useScreen((s) => s.loading);
+  const [sessionBusy, setSessionBusy] = useState(false);
   const [selected, open] = useState<number>();
   const section = selected ?? initialSection;
+  const [listening, listen] = useState("");
+  const colors = useOrbPalette();
   const [dark, setDark] = useState(() =>
     window.bakTheme === "system"
       ? matchMedia("(prefers-color-scheme: dark)").matches
       : (window.bakTheme ?? localStorage.getItem("bak.mode")) !== "light",
   );
   const [workspace, show] = useState(false);
-  const [preferences, settings] = useState(false);
+  const [homeError, failHome] = useState(false);
+  const [openingHome, setOpeningHome] = useState(false);
+  const [preferences, settings] = useState<SettingsState>(false);
   const [uiLanguage, retranslate] = useState(locale);
-  const toolbar = useRef<HTMLDivElement>(null);
+  const shortcuts = useShortcuts(uiLanguage === "en", settings);
   useLayoutEffect(() => {
     document.documentElement.lang = uiLanguage;
   }, [uiLanguage]);
-  function change(value: "ko" | "en" | "dark" | "light") {
-    if (window.bakLanguage) void invoke("player_preference", { value });
+  useLayoutEffect(() => {
+    const pair = waveColors[colors.palette][dark ? "dark" : "light"];
+    document.documentElement.dataset.waveColors = pair.join(" ");
+  }, [colors.palette, dark]);
+  function applyDisplay(value: DisplayPreference) {
     if (value === "ko" || value === "en") {
       setLocale(value);
       retranslate(value);
@@ -130,6 +156,67 @@ function App() {
       setDark(value === "dark");
     }
   }
+  function changeDisplay(value: DisplayPreference) {
+    if (window.bakLanguage) void invoke("player_preference", { value });
+    applyDisplay(value);
+  }
+  useLayoutEffect(() => {
+    window.bakDisplayChange = applyDisplay;
+    window.bakResume = () => {
+      setOpeningHome(false);
+      window.dispatchEvent(new Event("focus"));
+      document.querySelector<HTMLButtonElement>(".home-mark")?.focus({ preventScroll: true });
+    };
+    return () => {
+      delete window.bakDisplayChange;
+      delete window.bakResume;
+    };
+  }, []);
+  async function home() {
+    if (openingHome) return;
+    setOpeningHome(true);
+    settings(false);
+    failHome(false);
+    try {
+      document.querySelector("iframe")?.contentWindow?.dispatchEvent(new Event("baktune-pause"));
+      await invoke("open_home", { en: uiLanguage === "en", dark });
+    } catch {
+      failHome(true);
+      setOpeningHome(false);
+    }
+  }
+  const mark = (
+    <>
+      <Wordmark
+        dark={dark}
+        en={uiLanguage === "en"}
+        palette={colors.palette}
+        onHome={window.bakHome ? home : undefined}
+      />
+      {homeError && <span role="alert">{t("홈을 열지 못했어요. 다시 시도해 주세요.", "Couldn’t open home. Try again.")}</span>}
+    </>
+  );
+  const actions = (
+    <div className="actions">
+      <OrbSettings
+        working={busy || sessionBusy || audioLoading || colors.saving}
+        covered={shortcuts.open || openingHome}
+        state={preferences}
+        palette={colors.palette}
+        label={t("설정", "Settings")}
+        closeLabel={t("닫기", "Close")}
+        onChange={settings}
+      >
+        <DisplayOptions
+          dark={dark}
+          en={uiLanguage === "en"}
+          onChange={changeDisplay}
+          onShortcuts={shortcuts.show}
+          colors={colors}
+        />
+      </OrbSettings>
+    </div>
+  );
   const rows = [1, 2];
   const pending = rows.filter(
     (i) => !review?.saved[i]?.approved || review.saved[i]?.flag,
@@ -156,21 +243,27 @@ function App() {
       ) : !review ? null : section ? (
         <div className="player">
           <header>
-            <Button
-              label={t("‹ 구간 목록", "‹ Sections")}
-              isDisabled={busy}
-              clickAction={() => open(0)}
-            />
-            <span role="status">
-              {busy
-                ? t("저장 중…", "Saving…")
-                : review.revision
-                  ? t("✓ 이 Mac에 저장됨", "✓ Saved on this Mac")
-                  : t("원본도 선택할 수 있어요", "You can choose the original")}
-            </span>
+            {mark}
+            <div className="player-options">
+              <span role="status">
+                {busy
+                  ? t("저장 중…", "Saving…")
+                  : review.revision
+                    ? t("✓ 이 Mac에 저장됨", "✓ Saved on this Mac")
+                    : null}
+              </span>
+              <Button
+                className="player-back"
+                variant="ghost"
+                label={t("곡 개요", "Song overview")}
+                isDisabled={busy}
+                onClick={() => open(0)}
+              />
+              {actions}
+            </div>
           </header>
           <iframe
-            title="Paper Lanterns"
+            aria-label="Paper Lanterns"
             onLoad={() => {
               if (scope === "demo" && selected == null) {
                 void invoke("player_ready").catch(() =>
@@ -178,53 +271,26 @@ function App() {
                 );
               }
             }}
-            src={"/demo/" + locale + ".html?" + section}
+            src={`/demo/example.html?${section}`}
           />
         </div>
       ) : (
         <main className="shell">
-          <header className="brandbar">
-            <Wordmark dark={dark} />
-            <div
-              className="actions"
-              ref={toolbar}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && preferences) {
-                  settings(false);
-                  toolbar.current?.querySelector("button")?.focus();
-                }
-              }}
-            >
-              <Button
-                isIconOnly
-                icon={preferences ? <X /> : <Settings />}
-                label={preferences ? t("닫기", "Close") : t("설정", "Settings")}
-                variant="ghost"
-                clickAction={() => settings(!preferences)}
-              />
-              {preferences && (
-                <div className="display-options">
-                  <Button
-                    variant="ghost"
-                    icon={dark ? <Sun /> : <Moon />}
-                    label={dark ? t("밝게", "Light") : t("어둡게", "Dark")}
-                    clickAction={() => change(dark ? "light" : "dark")}
-                  />
-                  <Button
-                    variant="ghost"
-                    icon={<Languages />}
-                    label={t("English", "한국어")}
-                    clickAction={() =>
-                      change(uiLanguage === "ko" ? "en" : "ko")
-                    }
-                  />
-                </div>
-              )}
-            </div>
-          </header>
+          {!listening && (
+            <header className="brandbar">
+              {mark}
+              {actions}
+            </header>
+          )}
           {scope !== "demo" && (
             <Songs
+              loading={loading}
+              onBusy={setSessionBusy}
               initialFolder={scope}
+              listening={listening}
+              listen={listen}
+              actions={actions}
+              mark={mark}
               active={workspace}
               show={show}
               locale={uiLanguage}
@@ -236,10 +302,6 @@ function App() {
               <article className="example">
                 <div className="song">
                   <div>
-                    <div className="cluster">
-                      <Status label={t("예제곡", "Demo")} />
-                      120 BPM · 4/4
-                    </div>
                     <h2>Paper Lanterns</h2>
                   </div>
                   <Completion pending={pending.length} total={2} t={t} />
@@ -286,6 +348,7 @@ function App() {
           )}
         </main>
       )}
+      {shortcuts.dialog}
     </Theme>
   );
 }

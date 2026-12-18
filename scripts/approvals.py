@@ -5,6 +5,31 @@ import sys
 from pathlib import Path
 
 
+def section_data(text):
+    """Read the two JSON values by offset without copying the encoded WAVs."""
+    decoder = json.JSONDecoder()
+
+    def skip_space(pos):
+        while pos < len(text) and text[pos] in " \t\r\n":
+            pos += 1
+        return pos
+
+    prefix, marker = "const info=", ",audio="
+    start = len(prefix) if text.startswith(prefix) else 0
+    info, end = decoder.raw_decode(text, skip_space(start))
+    end = skip_space(end)
+    if not text.startswith(marker, end):
+        raise ValueError("Missing section audio")
+    audio, end = decoder.raw_decode(text, skip_space(end + len(marker)))
+    if (
+        skip_space(end) != len(text)
+        or not isinstance(info, dict)
+        or not isinstance(audio, list)
+    ):
+        raise ValueError("Invalid section data")
+    return info, audio
+
+
 def audit(choices, available, saved, confirmed=None):
     confirmed = confirmed or {}
     issues = []
@@ -44,9 +69,8 @@ def check_studio(root, paths, state):
     for p in root.glob("*/data.js"):
         if not p.parent.name.isdecimal():
             continue
-        m, a = p.read_text().rsplit(",audio=", 1)
-        tracks = json.loads(m.removeprefix("const info="))["tracks"]
-        audio = json.loads(a)
+        meta, audio = section_data(p.read_text())
+        tracks = meta["tracks"]
         if len(tracks) != len(audio):
             raise ValueError(
                 f"Track count differs from audio in section {p.parent.name}"

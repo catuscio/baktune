@@ -1,5 +1,6 @@
 """Experimental isolated performance export using only generated PCM."""
 
+import hashlib
 import json
 import tempfile
 import unittest
@@ -100,6 +101,25 @@ class IsolatedTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "reproduce"):
                 self.export()
             self.assertFalse(self.dest.exists())
+
+    def test_trusted_player_still_requires_exact_project(self):
+        self.prepare()
+        index = self.studio / "index.html"
+        marker = "const project="
+        tail = index.read_text().split(marker, 1)[1]
+        _, end = json.JSONDecoder().raw_decode(tail)
+        shell = "<script>" + marker + ";</script>"
+        digest = hashlib.sha256(shell.encode()).hexdigest()
+        with patch.dict("strings_export._PREVIOUS", {("guitar", "en"): (digest,)}):
+            # Even an allowed shell cannot change one byte of the project.
+            player = shell.replace(marker, marker + tail[:end])
+            index.write_text(player.replace('"song":', '"song": ', 1))
+            with self.assertRaisesRegex(ValueError, "reproduce"):
+                self.export()
+            self.assertFalse(self.dest.exists())
+            index.write_text(player)
+            self.export()
+            self.assertTrue((self.dest / "guitar-01.wav").is_file())
 
     def test_staged_mutation(self):
         self.prepare()

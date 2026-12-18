@@ -12,6 +12,7 @@ import numpy as np
 import projects
 from core.tracks import STYLES, channel_groups
 from desktop_errors import message
+from desktop_worker import execute
 from project_link import current_share, exchange, select_project
 from studio import audio_io
 
@@ -53,6 +54,80 @@ class Instruments(unittest.TestCase):
             "reference": self.ids[3],
             **options,
         }
+
+    def test_draft_is_private_portable_and_never_overwrites_another_editor(self):
+        song = projects.dispatch(self.request("bass", embed=True))
+        root = Path(song["project"])
+        req = {"action": "comparison_draft", "project": str(root), "id": song["id"]}
+        self.assertEqual(execute(req), {"draftToken": None, "sections": []})
+        row = {"first": 2, "last": 1, "bar": 1, "beat": 1.25, "ms": 0, "sample": 77}
+        edit = {**req, "revision": 1, "sections": [row], "draftToken": None}
+        manifest = (root / "project.json").read_bytes()
+        with patch.object(projects, "_sha", side_effect=AssertionError("read audio")):
+            first = execute(edit)
+            self.assertTrue(execute(edit)["conflict"])
+            second = execute({**edit, **first})
+            self.assertNotEqual(first, second)
+            self.assertTrue(execute({**edit, **first, "sections": []})["conflict"])
+            self.assertTrue(execute({**edit, **second, "revision": 2})["conflict"])
+            self.assertEqual(execute(req), {**second, "sections": [row]})
+        self.assertEqual((root / "project.json").read_bytes(), manifest)
+        self.assertEqual(projects.open_project(root)["revision"], 1)
+        copied = self.root / "Copy.baktune"
+        shutil.copytree(root, copied)
+        self.assertEqual(execute({**req, "project": str(copied)}), execute(req))
+        with (
+            patch.object(projects, "_write", side_effect=OSError("full")),
+            self.assertRaises(OSError),
+        ):
+            execute({**edit, **second})
+        self.assertEqual(execute(req), {**second, "sections": [row]})
+        execute({**edit, **second, "sections": []})
+        self.assertFalse((root / "draft.json").exists())
+
+    def test_draft_rejects_untrusted_files_and_non_numeric_content(self):
+        song = projects.dispatch(self.request("guitar"))
+        root = Path(song["project"])
+        req = {
+            "action": "comparison_draft",
+            "project": str(root),
+            "id": song["id"],
+            "revision": 1,
+            "draftToken": None,
+        }
+        row = {"first": 1, "last": 2, "bar": 1, "beat": 1, "ms": -10}
+        for change in (
+            {"ms": True},
+            {"sample": -1},
+            {"bar": 2**53},
+            {"beat": float("inf")},
+            {"ms": float("nan")},
+            {"approved": "A"},
+            {"view": "<html>"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                execute({**req, "sections": [{**row, **change}]})
+        for change in (
+            {"sections": [row] * 101},
+            {"id": "other"},
+            {"sections": [None]},
+        ):
+            with self.assertRaises(ValueError):
+                execute({**req, **change})
+        file = root / "draft.json"
+        self.assertFalse(file.exists())
+        execute({**req, "sections": [row]})
+        file.write_bytes(file.read_bytes().replace(b"-10", b"-51"))
+        with self.assertRaises(ValueError):
+            execute(req)
+        self.assertTrue(projects.open_project(root)["ready"])
+        file.unlink()
+        outside = self.root / "outside"
+        file.symlink_to(outside)
+        with self.assertRaises(ValueError):
+            execute({**req, "sections": [row]})
+        self.assertFalse(outside.exists())
+        self.assertTrue(file.is_symlink())
 
     def test_targets_must_be_explicit_and_compatible(self):
         for inst in ("drums", "guitar", "bass"):
@@ -133,6 +208,20 @@ class Instruments(unittest.TestCase):
             self.assertEqual(payload["targets"], targets)
             self.assertNotIn(str(self.root), json.dumps(payload))
             self.assertNotIn("folderKey", payload)
+            execute(
+                {
+                    "action": "comparison_draft",
+                    "project": state["project"],
+                    "id": state["id"],
+                    "revision": 1,
+                    "draftToken": None,
+                    "sections": [
+                        {"first": 1, "last": 1, "bar": 1, "beat": 2, "ms": -9}
+                    ],
+                }
+            )
+            self.assertTrue(current_share(home))
+            self.assertEqual(snapshot.read_bytes(), saved)
             for mismatch in (
                 {"id": "another-project"},
                 {"revision": 2},

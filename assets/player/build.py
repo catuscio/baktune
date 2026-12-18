@@ -3,7 +3,7 @@
 import html
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TypedDict
 
@@ -42,29 +42,10 @@ def encode(obj: object) -> str:
     ).replace("<", r"\u003c")
 
 
-def render(
-    project: Mapping[str, object], timing: Mapping[str, object] | None = None
-) -> str:
-    project = {"mode": "review", "locale": "en", **project}
-    bpm = project["bpm"]
-    if (
-        not project["ranges"]
-        or not isinstance(bpm, int | float)
-        or isinstance(bpm, bool)
-        or not bpm > 0
-        or project["beats"] != 4
-    ):
-        raise ValueError("Expected nonempty ranges, fixed BPM and 4/4")
-    locale = project["locale"]
-    if (
-        project["mode"] not in ("review", "final")
-        or not isinstance(locale, str)
-        or locale not in ("en", "ko")
-    ):
-        raise ValueError("Unknown mode or locale")
-    translations = json.loads(read("ko.json")) if locale == "ko" else {}
+def translations_for(instrument: object, locale: str) -> dict[str, str]:
+    translations: dict[str, str] = json.loads(read("ko.json")) if locale == "ko" else {}
 
-    if project.get("instrument") == "guitar":
+    if instrument == "guitar":
         translations.update(
             {
                 "Hits": "피킹 분석" if locale == "ko" else "Picks",
@@ -85,7 +66,7 @@ def render(
             }
         )
 
-    if project.get("instrument") == "bass":
+    if instrument == "bass":
         translations.update(
             {
                 "Hits": "발음 분석" if locale == "ko" else "Attacks",
@@ -102,18 +83,36 @@ def render(
                 "Attack": "발음" if locale == "ko" else "Attack",
             }
         )
+    return translations
+
+
+def render(
+    project: Mapping[str, object], timing: Mapping[str, object] | None = None
+) -> str:
+    project = {"mode": "review", "locale": "en", **project}
+    bpm = project["bpm"]
+    if (
+        not project["ranges"]
+        or not isinstance(bpm, int | float)
+        or isinstance(bpm, bool)
+        or not bpm > 0
+        or project["beats"] != 4
+    ):
+        raise ValueError("Expected nonempty ranges, fixed BPM and 4/4")
+    locale = project["locale"]
+    if (
+        project["mode"] not in ("review", "final")
+        or not isinstance(locale, str)
+        or locale not in ("en", "ko")
+    ):
+        raise ValueError("Unknown mode or locale")
+    translations = translations_for(project.get("instrument"), locale)
 
     def localize(m: re.Match[str]) -> str:
         key = m[1]
         return html.escape(locale if key == "locale" else translations.get(key, key))
 
     signals = {"rows": [], "cuts": [], "demo": [], **(timing or {})}
-    waves = (
-        read("waves.js")
-        .replace("/* PERFORMANCE */", read("performance.js"))
-        .replace("/* INTERACTIVE */", read("interact.js"))
-    )
-    engine = read("engine.js").replace("/* WAVES */", waves)
     config = (
         "const project="
         + encode(project)
@@ -123,8 +122,23 @@ def render(
         + encode(translations)
         + ";\n"
     )
+    return assemble(config, localize)
+
+
+def assemble(
+    config: str, localize: Callable[[re.Match[str]], str] | None = None
+) -> str:
+    """Compile the trusted player. Desktop binds template labels at runtime."""
+    waves = (
+        read("waves.js")
+        .replace("/* PEAKS */", read("peaks.js"))
+        .replace("/* PERFORMANCE */", read("performance.js"))
+        .replace("/* INTERACTIVE */", read("interact.js"))
+    )
+    engine = read("engine.js").replace("/* WAVES */", waves)
     shell = read("studio.html").replace("<!-- SCOPE -->", read("waves.html"))
-    shell = re.sub(r"\{\{([^}]+)\}\}", localize, shell)
+    if localize:
+        shell = re.sub(r"\{\{([^}]+)\}\}", localize, shell)
     css = "\n".join(read(name) for name in ("theme.css", "studio.css", "waves.css"))
     return shell.replace("/* CSS */", css).replace("/* ENGINE */", config + engine)
 

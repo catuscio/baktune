@@ -56,6 +56,104 @@ class InterfaceTests(unittest.TestCase):
             self.assertIn(f"{name}.style.transform", waves)
             self.assertNotIn(f"{name}.style.left", waves)
 
+    @unittest.skipUnless(shutil.which("node"), "Node required for JS regression")
+    def test_shared_audio_bytes_and_idle_clock(self):
+        engine = (ROOT / "engine.js").read_text()
+        decode = engine[
+            engine.index("  const decoded = []") : engine.index(
+                "  if (!isFinal && (globalThis.crypto"
+            )
+        ]
+        stop = engine[
+            engine.index("  function suspendIfIdle()") : engine.index(
+                "  function run()"
+            )
+        ]
+        subprocess.run(
+            [
+                "node",
+                "-e",
+                """
+            const assert = require("node:assert/strict");
+            const audio = ["AQID", "BAUG"];
+            const window = {}, now = () => 0.4, playIcon = () => {}, requestPaint = () => {};
+            let pos, playing = true, src = [], suspensions = 0;
+            const ctx = { state: "running", suspend() { suspensions++; this.state = "suspended"; } };
+            """
+                + decode
+                + stop
+                + """
+            (async () => {
+              const wav = trackBytes(0);
+              assert.deepEqual(Array.from(wav), [1, 2, 3]);
+              assert.deepEqual(audio, [null, "BAUG"]);
+              assert.equal(trackBytes(0), wav);
+              stop();
+              playing = true; // synchronous restart on a seek
+              await Promise.resolve();
+              assert.equal(suspensions, 0);
+              stop();
+              await Promise.resolve();
+              assert.equal(pos, 0.4);
+              assert.equal(suspensions, 1);
+              stop();
+              await Promise.resolve();
+              assert.equal(suspensions, 1);
+            })().catch(e => { console.error(e); process.exitCode = 1; });
+            """,
+            ],
+            check=True,
+        )
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for JS regression")
+    def test_waveform_extrema_match_pcm_at_arbitrary_zoom(self):
+        subprocess.run(
+            [
+                "node",
+                "-e",
+                (ROOT / "peaks.js").read_text()
+                + """
+            const assert = require("node:assert/strict");
+            for (const rate of [44100, 48000, 192000]) {
+              for (const ch of [1, 2]) {
+                const frames = rate + 37;
+                const samples = Int16Array.from({length:frames*ch}, (_,i) =>
+                  Math.round(13000 * Math.sin(i * .067) + 3000 * Math.cos(i * .011)));
+                samples[127] = -32768;
+                samples[128] = 32767;
+                samples[samples.length-1] = 31500;
+                const peaks = waveformPeaks(samples, rate, ch);
+                assert.equal(peaks.peak, 32768);
+                function compare(bins, width, index) {
+                  assert.equal(bins.length, width * 2);
+                  for (let x=0; x<width; ++x) {
+                    let low=0, high=0;
+                    for(let i=Math.max(0,index(x)); i<Math.min(samples.length,index(x+1)); i++) {
+                      low = Math.min(low, samples[i]);
+                      high = Math.max(high, samples[i]);
+                    }
+                    assert.equal(bins[2*x], low);
+                    assert.equal(bins[2*x+1], high);
+                  }
+                }
+                const overview = x => Math.floor(x * frames / 697) * ch;
+                compare(peaks.columns(697, overview), 697, overview);
+                for (const [start, span, width] of [
+                  [0,frames/rate,1], [0,frames/rate,1031], [-.15,1.4,530],
+                  [0, .003, 651], [0,128/rate,128], [.123,.18,327], [.997,.21,1079],
+                ]) {
+                  const bins = peaks.forView(start,span,width);
+                  assert.equal(peaks.forView(start,span,width), bins);
+                  compare(bins,width,x=>Math.floor((start+x*span/width)*rate)*ch);
+                }
+              }
+            }
+            assert.equal(waveformPeaks(new Int16Array(551),44100,1).peak, 1);
+            """,
+            ],
+            check=True,
+        )
+
     def test_astryx_token_parity(self):
         theme = (ROOT / "theme.css").read_text()
         light = theme.split(':root[data-theme="light"] {')[1].split("}")[0]

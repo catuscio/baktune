@@ -1,5 +1,6 @@
 """Exercise the installed stdio contract with synthetic recordings and a private HOME."""
 
+import csv
 import json
 import shutil
 import sys
@@ -18,6 +19,7 @@ from mcp.client.stdio import stdio_client
 from analyze import analyze as drum_analysis
 from analyze import revision
 from performance_analysis import analyze as note_analysis
+from performance_bridge import Report
 from studio import audio_io
 
 RECORDING_TOOLS = {
@@ -36,6 +38,59 @@ RECORDING_TOOLS = {
 
 
 class WindowReads(unittest.TestCase):
+    def test_event_cursor_resumes_verified_csv_and_handles_changed_queries(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        path = root / "hits.csv"
+        with path.open("w", encoding="utf-8-sig", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(
+                [
+                    "sample",
+                    "bar",
+                    "beat",
+                    "sub",
+                    "source",
+                    "vs_grid_ms",
+                    "vs_backing_ms",
+                    "flags",
+                ]
+            )
+            for i in range(45):
+                writer.writerow(
+                    [i, i // 5 + 1, 2, "1e", "스네어", -i / 4, "", "fill,\n겹침"]
+                )
+        report = Report(path, {path: revision(path)}, "drums", 48000, None)
+        pages = []
+        visited = []
+        original = csv.DictReader
+
+        class Observed(original):
+            def __next__(self):
+                row = super().__next__()
+                visited.append(int(row["sample"]))
+                return row
+
+        with patch("performance_bridge.csv.DictReader", Observed):
+            first = report.page(2, 7, 0, 4)
+            self.assertEqual(first["total"], 30)
+            self.assertEqual(first["next"], 4)
+            pages.extend(first["rows"])
+            visited.clear()
+            second = report.page(2, 7, 4, 7)
+            self.assertEqual(visited, list(range(9, 16)))
+            pages.extend(second["rows"])
+            last = report.page(2, 7, second["next"], 32)
+            self.assertIsNone(last["next"])
+            pages.extend(last["rows"])
+        self.assertEqual([r[0] for r in pages], list(range(5, 35)))
+        self.assertEqual(pages[4][4:], ["스네어", -2.25, None, "fill,\n겹침"])
+        self.assertEqual(report.page(2, 7, 0, 4), first)
+        self.assertEqual(report.page(1, 3, 4, 1)["rows"][0][0], 4)
+        self.assertEqual(report.page(1, 3, 2, 2)["next"], 4)
+        path.write_bytes(path.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            report.page(1, 3, 4, 1)
+
     def test_late_passage_seeks_instead_of_scanning_the_song(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         path, config = root / "one.wav", root / "request.json"

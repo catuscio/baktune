@@ -4,7 +4,15 @@ function paintSlider(input) {
   const ratio = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min));
   input.parentElement.style.setProperty("--fill", ratio * 100 + "%");
 }
-const ko = project.locale === "ko";
+let ko = document.documentElement.lang === "ko";
+// Bind labels once while mounting. Reword the existing controls in place so
+// switching languages never reopens audio or rewrites a musician's decisions.
+const labelUpdates = [];
+function onLanguage(update) {
+  update();
+  if (window.bakDisplay) labelUpdates.push(update);
+}
+let repaintDisplay = () => {};
 const barText = (v) => (ko ? v + "마디" : "Bar " + v);
 const barRange = (v) => (/^-?\d+$/.test(v) ? barText(v) : ko ? v + "마디" : "Bars " + v);
 const beatText = (v) => (ko ? v + "박" : "beat " + v);
@@ -18,23 +26,27 @@ const storage = project.storage || "drum-review:" + project.song;
 const reviewKey = (i) => storage + ":version:" + i;
 const validVersion = (v) => typeof v === "string" && /^[A-Z]$/.test(v);
 const approvalText = (v) => (ko ? v + " 승인" : "Approved " + v);
-const titleFor = (i) => project.titles?.[i] || "";
+const titleFor = (i) => window.bakDisplay?.section(i)?.title ?? project.titles?.[i] ?? "";
 const ranges = (i) => barRange(project.ranges[i - 1]);
 const menu = $("#menu");
-document.title = project.song + " · " + ranges(n) + " · BakTune";
-const instrumentName = { drums: tr("Drums"), guitar: ko ? "기타" : "Guitar", bass: ko ? "베이스" : "Bass" };
-$("#song").textContent = [project.song, instrumentName[project.instrument]].filter(Boolean).join(" · ");
-$("#song").title = $("#song").textContent;
+onLanguage(() => {
+  document.title = project.song + " · " + ranges(n) + " · BakTune";
+  const instrumentName = { drums: tr("Drums"), guitar: ko ? "기타" : "Guitar", bass: ko ? "베이스" : "Bass" };
+  $("#song").textContent = [project.song, instrumentName[project.instrument]].filter(Boolean).join(" · ");
+  $("#song").title = $("#song").textContent;
+  $("#bars").textContent = ranges(n);
+  $("#sectionName").textContent = titleFor(n);
+  menu.setAttribute("aria-label", tr("Sections") + " " + pad(n) + " / " + pad(count));
+});
 $("#bpm").textContent = project.bpm + " BPM";
-$("#bars").textContent = ranges(n);
-$("#sectionName").textContent = titleFor(n);
 menu.querySelector("span").textContent = pad(n) + " / " + pad(count);
-menu.setAttribute("aria-label", tr("Sections") + " " + pad(n) + " / " + pad(count));
 $("#arrows").hidden = count === 1;
 $("#next").href = "?" + ((n % count) + 1);
 $("#prev").href = "?" + (n === 1 ? count : n - 1);
 $("#source").textContent = project.source || "";
-$("#help").onclick = () => $("#guide").showModal();
+$("#help").onclick = () => window.bakDisplay?.shortcuts
+  ? window.bakDisplay.shortcuts()
+  : $("#guide").showModal();
 $("#mobileHelp").onclick = $("#help").onclick;
 $("#retry").onclick = () => location.reload();
 $("#reviewHelp").hidden = isFinal;
@@ -158,12 +170,22 @@ window.addEventListener("storage", (e) => {
   }
 });
 statuses();
+window.bakDisplay?.observe((changedLanguage) => {
+  if (changedLanguage) {
+    ko = document.documentElement.lang === "ko";
+    for (const update of labelUpdates) update();
+    statuses();
+  }
+  repaintDisplay(changedLanguage);
+});
 const script = document.createElement("script");
 script.src = pad(n) + "/data.js";
 script.onerror = () => {
   $("#loading").hidden = false;
   $("#retry").hidden = false;
-  $("#loading span").textContent = tr("Cannot load this section. Check the audio files.");
+  onLanguage(() => {
+    $("#loading span").textContent = tr("Cannot load this section. Check the audio files.");
+  });
 };
 script.onload = () =>
   init().catch((err) => {
@@ -174,7 +196,7 @@ if (window.bakHost?.data) {
   window.bakHost.data(n).then((part) => {
     // Project files contain JSON values only. Never run a saved project's JS.
     window.info = part.info;
-    window.audio = part.audio;
+    window.audio = part.audio.slice();
     return init();
   }).catch((err) => { script.onerror(); console.error(err); });
 } else document.head.append(script);
@@ -236,8 +258,9 @@ async function init() {
   }
   function joinReport(id) {
     const report = $("#joinReport");
-    if (report.dataset.version === id) return;
+    if (report.dataset.version === id && report.lang === document.documentElement.lang) return;
     report.dataset.version = id;
+    report.lang = document.documentElement.lang;
     report.replaceChildren();
     const facts = info.quality?.[id];
     report.hidden = !facts || isFinal;
@@ -278,19 +301,29 @@ async function init() {
     }
   }
   const variants = playable.filter((k) => !["A", "B", "C"].includes(k));
-  const bytes = (v) => {
-    const binary = atob(v),
-      out = new Uint8Array(binary.length);
-    for (let i = 0; i < out.length; i++) out[i] = binary.charCodeAt(i);
-    return out;
-  };
+  // Hash, display and play the same decoded WAV bytes for this section.
+  const decoded = [];
+  function trackBytes(index) {
+    if (decoded[index]) return decoded[index];
+    if (Uint8Array.fromBase64) decoded[index] = Uint8Array.fromBase64(audio[index]);
+    else {
+      const binary = atob(audio[index]);
+      const out = new Uint8Array(binary.length);
+      for (let i = 0; i < out.length; i++) out[i] = binary.charCodeAt(i);
+      decoded[index] = out;
+    }
+    // Keep the bytes shared by verification, drawing and playback. The
+    // encoded copy belongs to this section and is no longer needed.
+    audio[index] = null;
+    return decoded[index];
+  }
   if (!isFinal && (globalThis.crypto?.subtle || window.bakHost)) {
     currentDigests = {};
     for (const id of playable) {
       const index = tracks.findIndex((t) => t.key === id);
       const digest = globalThis.crypto?.subtle
-        ? await crypto.subtle.digest("SHA-256", bytes(audio[index]))
-        : window.bakHost.digest(bytes(audio[index]));
+        ? await crypto.subtle.digest("SHA-256", trackBytes(index))
+        : window.bakHost.digest(trackBytes(index));
       currentDigests[id] = Array.from(new Uint8Array(digest), (b) =>
         b.toString(16).padStart(2, "0"),
       ).join("");
@@ -372,30 +405,27 @@ async function init() {
   try {
     vol.value = localStorage.getItem(key) ?? 0;
   } catch {}
-  const sectionTitle =
-    titleFor(n) || (title && title !== tr("Final") && title !== tr("Approved master") ? title : "");
-  $("#sectionName").textContent = sectionTitle;
-  $("#toolContext").textContent = [ranges(n), sectionTitle].filter(Boolean).join(" · ");
+  onLanguage(() => {
+    const sectionTitle = titleFor(n) || (title && title !== tr("Final") && title !== tr("Approved master") ? title : "");
+    const description = window.bakDisplay?.section(n)?.description ?? desc;
+    $("#sectionName").textContent = sectionTitle;
+    $("#bars").title = [project.song, ranges(n), sectionTitle].filter(Boolean).join(" · ");
+    $("#note").textContent = [description, project.notes?.[n]].filter(Boolean).join(" ");
+  });
   $("#compactPlay").onclick = $("#toolPlay").onclick = () => $("#play").click();
-  $("#context").textContent = [ranges(n), sectionTitle].filter(Boolean).join(" · ");
-  $("#bars").title = $("#context").textContent;
   $("#note").hidden = !project.notes?.[n] && desc === project.source;
   $("#review").hidden =
     $("#records").hidden =
     $("#ab").hidden =
-    $("#stack").hidden =
-    $("#wipe").hidden =
+    $(".viewModes").hidden =
       isFinal;
-  $("#note").textContent = [desc, project.notes?.[n]].filter(Boolean).join(" ");
   $("#stepList").hidden = !steps.length;
   for (const [b, q, d] of steps) {
     const row = document.createElement("div");
-    row.textContent =
-      barText(b) +
-      " " +
-      beatText(1 + q / 4) +
-      "  " +
-      (d ? (d > 0 ? "+" : "") + d + " ms" : tr("Unchanged"));
+    onLanguage(() => {
+      row.textContent = barText(b) + " " + beatText(1 + q / 4) + "  " +
+        (d ? (d > 0 ? "+" : "") + d + " ms" : tr("Unchanged"));
+    });
     $("#steps").append(row);
   }
   const drawer = $("#drawer"),
@@ -404,7 +434,10 @@ async function init() {
   const triggers = [...document.querySelectorAll("[data-panel]")];
   for (const btn of triggers) {
     const tab = document.createElement("button");
-    tab.textContent = btn.textContent;
+    onLanguage(() => {
+      tab.textContent = btn.textContent;
+      if (current === btn.dataset.panel) $("#panelTitle").textContent = btn.textContent;
+    });
     tab.onclick = () => panel(btn.dataset.panel);
     $("#mobileTabs").append(tab);
   }
@@ -461,7 +494,6 @@ async function init() {
   const playGlyph = $("#play svg").cloneNode(true);
   const playPath = playGlyph.querySelector("path").getAttribute("d");
   function playIcon(on) {
-    if (!on) window.bakHost?.paused?.();
     const label = on ? tr("Pause") : tr("Play");
     for (const btn of document.querySelectorAll(".playToggle")) {
       btn.title = label;
@@ -511,11 +543,14 @@ async function init() {
   for (const [i, p] of pairs.entries()) {
     const id = ["oh", "tom"].includes(p.id) && !groups.has(p.id) ? p.id : "mic-" + i;
     groups.set(id, p);
-    button("#focus", id, p.label, () => {
+    const option = button("#focus", id, p.label, () => {
       mode = mode === id ? "kit" : id;
       if (!["A", "B"].includes(version)) version = "B";
       mix();
     });
+    if (legacyPairs.includes(p)) {
+      onLanguage(() => { option.textContent = tr(p.id === "oh" ? "Overheads" : "Toms"); });
+    }
   }
   if (versions.has("invB"))
     button("#focus", "inv", tr("Flip snare bottom"), () => {
@@ -578,9 +613,9 @@ async function init() {
     badge.classList.toggle("ready", isFinal || (!!approved && !stale));
     badge.classList.toggle("warn", !!stale || !!r.unknown);
     const listening = tr("Listening") + " " + version;
-    $("#toolVersion").textContent = isFinal ? tr("Final") : listening + " · " + badge.textContent;
+    $("#audition").setAttribute("aria-label", listening);
     $("#audition").hidden = isFinal;
-    $("#audition span").textContent = listening;
+    $("#audition span").textContent = version;
     $("#audition").classList.toggle("amber", version === "A");
     if (isFinal) return;
     for (const el of $("#ab").children) {
@@ -616,7 +651,7 @@ async function init() {
     for (const item of [...(r.history || [])].reverse()) {
       const row = document.createElement("li");
       row.textContent =
-        new Date(item.at).toLocaleString(project.locale) +
+        new Date(item.at).toLocaleString(document.documentElement.lang) +
         " · " +
         (item.before || "–") +
         " → " +
@@ -652,28 +687,28 @@ async function init() {
   if (!isFinal)
     for (const id of playable) {
       const t = tracks.find((t) => t.version && t.key === id);
-      const label =
-        t.label && t.label !== id
-          ? t.label
-          : { A: tr("Original"), B: tr("Edit"), C: tr("Previous") }[id] || "";
       t.el = button("#ab", id, id, () => {
         if (version === id) revealVersion();
         version = id;
         if (mode === "inv" || !["A", "B"].includes(id)) mode = "kit";
         mix();
       });
-      if (label) {
-        const span = document.createElement("span");
-        span.textContent = window.bakHost ? window.bakHost.label(n, id) : label;
-        t.el.append(span);
-      }
+      const span = document.createElement("span");
+      onLanguage(() => {
+        const label = window.bakHost
+          ? window.bakHost.label(n, id)
+          : t.label && t.label !== id
+            ? t.label
+            : { A: tr("Original"), B: tr("Edit"), C: tr("Previous") }[id] || "";
+        span.textContent = label;
+        t.el.title = [id + " " + label, joinWarning(id)].filter(Boolean).join(" · ");
+      });
+      if (span.textContent) t.el.append(span);
       if (alternatives[id]?.review) {
         const tag = document.createElement("span");
         tag.textContent = "⚠";
         t.el.append(tag);
       }
-      t.el.title = [id + " " + label, joinWarning(id)].filter(Boolean).join(" · ");
-      if (alternatives[id]?.review) t.el.setAttribute("aria-label", t.el.title);
     }
   for (const [i, t] of parts.entries()) {
     t.on = t.defaultOn;
@@ -728,19 +763,8 @@ async function init() {
     window.addEventListener("resize", revealVersion);
   }
 
-  function mix() {
-    refreshReview();
-    const db = Number(vol.value),
-      focus = viewPair();
-    if (version !== "A") lastComparison = version;
-    const selected = focus
-      ? version === "A"
-        ? focus.a
-        : focus.b
-      : mode === "inv"
-        ? "invB"
-        : version;
-    for (const el of $("#focus").children) el.classList.toggle("on", mode === el.id);
+  function mixLabels() {
+    const focus = viewPair();
     joinReport(version);
     const warning = joinWarning(version);
     $("#joinWarning").textContent = warning;
@@ -763,16 +787,6 @@ async function init() {
       : mode === "inv"
         ? tr("Snare bottom inverted")
         : "";
-    $("#solo").disabled = vol.disabled = !!focus;
-    parts.forEach((t) => (t.el.disabled = !!focus));
-    $("#read").textContent = (db > 0 ? "+" : "") + db + " dB";
-    vol.setAttribute("aria-valuetext", $("#read").textContent);
-    $("#solo").classList.toggle(
-      "on",
-      parts.every((t) => !t.on),
-    );
-    for (const el of document.querySelectorAll("#focus button,#mono,#solo"))
-      el.setAttribute("aria-pressed", el.classList.contains("on"));
     if (vox)
       $("#voice").textContent = focus
         ? ""
@@ -781,16 +795,43 @@ async function init() {
           : vocals.length > 1
             ? tr("Vocals") + " " + vocals.filter((t) => t.on).length + " / " + vocals.length
             : active.length
-              ? tr("Orange marks vocal bars")
+              ? tr("Underlines mark vocal bars")
               : "";
-    paintSlider(vol);
-    paintSlider(clickVolume);
-    const clickDb = Number(clickVolume.value);
-    const clickGain = clickOn ? 10 ** (clickDb / 20) : 0;
+  }
+
+  function sliderGain(slider, readout) {
+    const db = Number(slider.value);
+    readout.textContent = (db > 0 ? "+" : "") + db + " dB";
+    slider.setAttribute("aria-valuetext", readout.textContent);
+    paintSlider(slider);
+    return 10 ** (db / 20);
+  }
+  function mix() {
+    refreshReview();
+    const vocalGain = sliderGain(vol, $("#read"));
+    const metronome = sliderGain(clickVolume, $("#clickRead"));
+    const clickGain = clickOn ? metronome : 0;
+    const focus = viewPair();
+    if (version !== "A") lastComparison = version;
+    const selected = focus
+      ? version === "A"
+        ? focus.a
+        : focus.b
+      : mode === "inv"
+        ? "invB"
+        : version;
+    for (const el of $("#focus").children) el.classList.toggle("on", mode === el.id);
+    mixLabels();
+    $("#solo").disabled = vol.disabled = !!focus;
+    parts.forEach((t) => (t.el.disabled = !!focus));
+    $("#solo").classList.toggle(
+      "on",
+      parts.every((t) => !t.on),
+    );
+    for (const el of document.querySelectorAll("#focus button,#mono,#solo"))
+      el.setAttribute("aria-pressed", el.classList.contains("on"));
     clickToggle.classList.toggle("on", clickOn);
     clickToggle.setAttribute("aria-pressed", clickOn);
-    $("#clickRead").textContent = clickDb + " dB";
-    clickVolume.setAttribute("aria-valuetext", clickDb + " dB");
     if (ctx && !clicks.length)
       gain[tracks.length].gain.setTargetAtTime(clickGain, ctx.currentTime, 0.004);
     if (ctx) {
@@ -808,7 +849,7 @@ async function init() {
       }
       if (ctx)
         gain[i].gain.setTargetAtTime(
-          t.role === "click" ? clickGain : on ? (t.role === "vocal" ? 10 ** (db / 20) : 1) : 0,
+          t.role === "click" ? clickGain : on ? (t.role === "vocal" ? vocalGain : 1) : 0,
           ctx.currentTime,
           0.004,
         );
@@ -829,11 +870,17 @@ async function init() {
     const t = Math.max(begin, ctx.currentTime - start);
     return t < finish ? t : begin + ((t - begin) % (finish - begin));
   }
+  function suspendIfIdle() {
+    if (!playing && ctx?.state === "running") void ctx.suspend();
+  }
   function stop() {
     pos = now();
     playing = false;
     src.forEach((s) => s.stop());
     src = [];
+    // A seek or loop change restarts synchronously on the same audio clock.
+    queueMicrotask(suspendIfIdle);
+    window.bakHost?.paused?.();
     playIcon(false);
     requestPaint();
   }
@@ -841,6 +888,7 @@ async function init() {
     if (window.bakHost?.switching?.()) return;
     if (!ctx) {
       ctx = new AudioContext();
+      ctx.onstatechange = suspendIfIdle;
       master = ctx.createGain();
       master.channelCountMode = "explicit";
       master.connect(ctx.destination);
@@ -861,8 +909,8 @@ async function init() {
       split.connect(monoBus, 0);
       split.connect(monoBus, 1);
       monoBus.connect(master);
-      buf = audio.map((v) => {
-        const pcm = scope.pcm(v),
+      buf = audio.map((_, index) => {
+        const pcm = scope.pcm(index),
           channels = pcm.length / frames;
         const x = ctx.createBuffer(channels, frames, rate);
         for (let c = 0; c < channels; c++) {
@@ -926,6 +974,9 @@ async function init() {
     scope.follow(pos);
     if (live) run();
   }
+  window.addEventListener("baktune-pause", () => {
+    if (playing) stop();
+  });
   $("#play").onclick = () => (playing ? stop() : run());
   $("#reset").onclick = () => jump(0);
   $("#loop").onclick = (e) => {
@@ -1027,6 +1078,18 @@ async function init() {
   $("#loading").hidden = true;
   $("main").hidden = $("#deck").hidden = false;
   scope.mount();
+  repaintDisplay = (changedLanguage) => {
+    if (changedLanguage) {
+      mono.textContent = tr("Mono");
+      if ($("#inv")) $("#inv").textContent = tr("Flip snare bottom");
+      playIcon(playing);
+      mixLabels();
+      revealVersion();
+      last = "";
+    }
+    scope.redraw(changedLanguage);
+    paintClock();
+  };
   paintClock();
   if (location.hash === "#pair" && !$("#pair").hidden) $("#pair").click();
   requestPaint();

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import delivery
 from demo import make_demo
-from projects import dispatch
+from projects import comparison_draft, dispatch
 
 
 class SongOperations:
@@ -79,6 +79,30 @@ class SongReview(SongOperations, unittest.TestCase):
         return self.call(
             "song_prepare", revision=self.state["revision"], sections=self.sections
         )
+
+    def test_only_successful_manual_preparation_consumes_its_exact_draft(self):
+        req = {"project": self.project, "id": self.state["id"], "revision": 1}
+        edit = {**req, "sections": self.sections, "draftToken": None}
+        first = comparison_draft(edit)
+        next_edit = comparison_draft({**edit, **first})
+        with self.assertRaises(ValueError):
+            self.call("song_prepare", revision=1, sections=[], **next_edit)
+        self.assertEqual(comparison_draft(req)["sections"], self.sections)
+        unrelated = self.prepare()
+        self.assertNotIn("draftConsumed", unrelated)
+        self.assertEqual(comparison_draft(req)["draftToken"], next_edit["draftToken"])
+        view = self.save(unrelated, 1, "A")
+        args = {"revision": unrelated["projectRevision"], "sections": self.sections}
+        stale = self.call("song_prepare", **args, **first)
+        self.assertFalse(stale["draftConsumed"])
+        self.assertEqual(stale["saved"], view["saved"])
+        with patch("projects.consume_draft", side_effect=OSError("read only")):
+            retry = self.call("song_prepare", **args, **next_edit)
+        self.assertFalse(retry["draftConsumed"])
+        result = self.call("song_prepare", **args, **next_edit)
+        self.assertTrue(result["draftConsumed"])
+        self.assertEqual(result["saved"], view["saved"])
+        self.assertFalse((Path(self.project) / "draft.json").exists())
 
     def test_preview_reuses_only_unchanged_sources(self):
         import prepare
