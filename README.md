@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/brand/yuja.png" width="112" height="112" alt="">
+</p>
+
 <h1 align="center">BakTune</h1>
 
 <p align="center">
