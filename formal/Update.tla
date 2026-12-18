@@ -5,7 +5,7 @@ VARIABLES phase, consent, signed, newer, backup, app, ready, plugin
 vars == <<phase, consent, signed, newer, backup, app, ready, plugin>>
 Init == /\ phase = "offer" /\ app = "old" /\ plugin = "old"
         /\ consent \in BOOLEAN /\ signed \in BOOLEAN /\ newer \in BOOLEAN
-        /\ ~backup /\ ~ready
+        /\ backup = FALSE /\ ready = FALSE
 Terminal == phase \in {"done","aborted","recover","interrupted"}
 Step(p) == /\ phase' = p /\ UNCHANGED <<backup, app, ready, plugin>>
 Allow(flag, guard) == flag \/ Omit = guard
@@ -23,14 +23,14 @@ Next == /\ UNCHANGED <<consent, signed, newer>>
               /\ ready' = TRUE /\ UNCHANGED <<backup, app, plugin>>
            \/ /\ phase \in {"boot","setup"} /\ Step("rollback")
            \/ /\ phase = "rollback"
-              /\ \/ /\ phase' = "aborted" /\ app' = "old" /\ ~backup'
+              /\ \/ /\ phase' = "aborted" /\ app' = "old" /\ backup' = FALSE
                     /\ UNCHANGED <<ready, plugin>>
                  \/ /\ phase' = "recover" /\ backup' = (Omit # "Backup")
                     /\ UNCHANGED <<ready, app, plugin>>
            \/ /\ phase = "setup" \/ (phase = "boot" /\ Omit = "Ready")
               /\ phase' = "committed" /\ plugin' = "new"
               /\ UNCHANGED <<ready, app, backup>>
-           \/ /\ phase = "committed" /\ phase' = "done" /\ ~backup'
+           \/ /\ phase = "committed" /\ phase' = "done" /\ backup' = FALSE
               /\ UNCHANGED <<ready, app, plugin>>
            \/ /\ ~Terminal /\ Step("interrupted")
            \/ /\ Terminal /\ UNCHANGED vars

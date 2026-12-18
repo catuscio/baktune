@@ -249,6 +249,14 @@ fn run() -> Result<()> {
     apply(app, &home, &args[1], target, download)?;
     Ok(())
 }
+fn lock_bundle(app: &Path) -> Result<File> {
+    let lock = File::open(app)?;
+    check(
+        unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0,
+        "busy",
+    )?;
+    Ok(lock)
+}
 fn apply(
     app: &Path,
     home: &Path,
@@ -261,12 +269,7 @@ fn apply(
         home.is_absolute() && parent.metadata()?.permissions().mode() & 0o002 == 0,
         "unsafe location",
     )?;
-    let lock = File::open(app)?;
-    // Held for the lifetime of this process; no elevated privileges.
-    check(
-        unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0,
-        "busy",
-    )?;
+    let _current_lock = lock_bundle(app)?;
     let old = bundle(app)?;
     check(target > old, "downgrade")?;
     let tmp = tempfile::Builder::new()
@@ -281,6 +284,8 @@ fn apply(
     let bytes = fetch(&url, LIMIT)?;
     println!("verify");
     let next = unpack(tmp.path(), &bytes, &sig, target)?;
+    // Locks follow directory inodes across RENAME_SWAP. Hold both through activation.
+    let _next_lock = lock_bundle(&next)?;
     check(bundle(app)? == old, "app changed")?;
     println!("install");
     install(app, &next, tmp, home)
@@ -312,6 +317,31 @@ mod tests {
             "copy",
         )?;
         let prior = bundle(&app)?;
+        let root = home.join("Library/Application Support/BakTune");
+        let active = root.join("active");
+        let song = home.join("Test song");
+        let connected = env::var("BAKTUNE_TEST_CONNECTED").as_deref() == Ok("1");
+        let mut wave = b"RIFF\x24\x77\x01\x00WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0data\0\x77\x01\0".to_vec();
+        wave.resize(96044, 0);
+        if connected {
+            fs::create_dir(&song)?;
+            fs::write(song.join("Kick.wav"), &wave)?;
+            fs::write(song.join("Snare.wav"), &wave)?;
+            check(
+                Command::new("/bin/bash")
+                    .env_clear()
+                    .env("HOME", &home)
+                    .env("PATH", "/usr/bin:/bin")
+                    .env("LANG", "en_US.UTF-8")
+                    .arg(app.join("Contents/Resources/setup.sh"))
+                    .arg(&song)
+                    .args(["codex", "desktop", "claude"])
+                    .status()?
+                    .success(),
+                "fixture setup",
+            )?;
+        }
+        let original = fs::read_to_string(&active).ok();
         let target = bundle(&release.join("BakTune/BakTune.app"))?;
         let tag = format!("v0.1.0-preview.{target}");
         let attempt = |tamper: bool| {
@@ -332,7 +362,38 @@ mod tests {
         child.wait()?;
         assert!(alive);
         assert_eq!(bundle(&app)?, target);
+        if connected {
+            assert_ne!(original.unwrap(), fs::read_to_string(active)?);
+            assert_eq!(
+                fs::read_to_string(root.join("folder.txt"))?.trim(),
+                song.to_str().unwrap()
+            );
+            assert!(fs::read(song.join("Kick.wav"))? == wave);
+            for config in [
+                ".codex/config.toml",
+                ".claude.json",
+                "Library/Application Support/Claude/claude_desktop_config.json",
+            ] {
+                assert!(fs::read_to_string(home.join(config))?.contains("baktune"));
+            }
+        }
         assert!(apply(&app, &home, &tag, target, |_, _| panic!("replay")).is_err());
+        Ok(())
+    }
+    #[test]
+    fn concurrent_update_blocked_across_exchange() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let a = root.path().join("a");
+        let b = root.path().join("b");
+        fs::create_dir(&a)?;
+        fs::create_dir(&b)?;
+        let old = lock_bundle(&a)?;
+        let new = lock_bundle(&b)?;
+        assert!(lock_bundle(&a).is_err());
+        swap(&a, &b)?;
+        assert!(lock_bundle(&a).is_err());
+        drop((old, new));
+        lock_bundle(&a)?;
         Ok(())
     }
     #[test]
