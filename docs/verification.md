@@ -4,6 +4,29 @@
 
 ## Local checks
 
+### Lite Orb · Development after Preview 14 / Preview 14 이후 개발판
+
+The desktop source pins [Lite Orb v0.1.1](https://github.com/catuscio/lite-orb/releases/tag/v0.1.1)
+at the commit recorded in `desktop/src/lite-orb/REVISION`. Production builds
+use the local files. No network access or second checkout is needed to
+render the orb. BakTune retains its own palette preferences, waveform colors,
+transition animation and settings UI. Its balanced profile caps the backing
+texture at 512 px and the draw target at 30 fps. The controller observes
+browser frame delays, not direct GPU load. No energy savings measured.
+
+To update, check out a trusted Lite Orb revision beside this repository,
+run `npm ci && npm test` there, then run `desktop/update-lite-orb.sh` here.
+Use `--check` to compare without replacing files. The desktop build, 19 Node
+tests and Korean and English WebKit setup probes at 820 × 588 passed,
+including WebGL loss in a hidden window, recovery and palette switching.
+
+데스크톱 개발판은 Lite Orb v0.1.1을 로컬에 고정해 사용한다. 실행 중 별도
+다운로드는 없다. 박튠에서 팔레트 설정과 파형 색상, 전환 효과, 설정 화면을
+관리한다. 최대 512px, 목표 30fps 이내에서 브라우저 프레임 지연에 맞춰
+조절한다. GPU 사용량과 배터리 절감량은 측정하지 않았다. 빌드와 Node
+테스트 19건, 한영 WebKit 설정 시험을 통과했다. 숨겨진 창의 WebGL 손실과
+복구, 팔레트 변경도 확인했다. 공개 Preview 14에는 이 변경이 포함되지 않는다.
+
 ### Preview 14 · Settings probe / 설정 화면 검사
 
 The Preview 13 setup probe failed locally and on macOS CI when the licenses

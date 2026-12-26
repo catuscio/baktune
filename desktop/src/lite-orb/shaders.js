@@ -1,4 +1,4 @@
-#version 300 es
+export const fragment = `#version 300 es
 precision highp float;
 
 in vec2 vPosition;
@@ -71,3 +71,4 @@ void main() {
     colour += grain(gl_FragCoord.xy) * 0.102;
     fragColor = vec4(clamp(colour, 0.0, 1.0) * alpha, alpha);
 }
+`;

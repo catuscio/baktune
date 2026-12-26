@@ -1,0 +1,40 @@
+// Each palette uses the same four roles so the lighting and motion stay consistent.
+// The colours run from shadow to midtone to light, followed by a contrasting tint.
+export const orbPalettes = {
+    lilac: {
+        ko: "제비꽃",
+        en: "Jebikkot",
+        colors: ["#5644D8", "#8A7FFF", "#FFDCFF", "#AFC9FF"],
+    },
+    sorbet: {
+        ko: "봄빛",
+        en: "Bombit",
+        colors: ["#E65747", "#F5C46B", "#FAEB95", "#90DCCA"],
+    },
+    sunset: {
+        ko: "노을",
+        en: "Noeul",
+        colors: ["#E35252", "#EC5F4A", "#FC9E42", "#FB7B52"],
+    },
+    citrus: {
+        ko: "유자",
+        en: "Yuja",
+        colors: ["#FE8504", "#FED41A", "#F8EFE3", "#39AC00"],
+    },
+    ocean: {
+        ko: "바다",
+        en: "Bada",
+        colors: ["#304B8E", "#4688BD", "#F0EFE0", "#83D7EA"],
+    },
+};
+// Share a static rendering between the settings swatches and WebGL fallback.
+export function orbBackground(key) {
+    const [shadow, mid, light, tint] = orbPalettes[key].colors;
+    return [
+        "radial-gradient(circle at 42% 38%, transparent 44%, #10072d38 82%)",
+        `radial-gradient(ellipse at 25% 14%, ${light} 4%, transparent 38%)`,
+        `radial-gradient(ellipse at 48% 90%, ${shadow} 10%, transparent 55%)`,
+        `radial-gradient(ellipse at 75% 30%, ${tint} 12%, transparent 60%)`,
+        mid,
+    ].join(", ");
+}
