@@ -383,7 +383,7 @@ fn response(data: &[u8], installed: &str, preview: Option<u32>) -> Option<Status
     }
 }
 
-fn install(app: &AppHandle, tag: &str, size: u64, player: Option<bool>) -> bool {
+fn install(app: &AppHandle, tag: &str, size: u64, player: Option<&str>) -> bool {
     use std::io::BufRead;
     let state = app.state::<crate::setup::Shared>();
     {
@@ -417,8 +417,8 @@ fn install(app: &AppHandle, tag: &str, size: u64, player: Option<bool>) -> bool 
                 cmd.env(name, value);
             }
         }
-        if player == Some(true) {
-            cmd.env("BAKTUNE_RESUME_SAVED", "1");
+        if let Some(token) = player.filter(|t| *t != "idle") {
+            cmd.env("BAKTUNE_RESUME_SAVED", token);
         }
         let mut helper = cmd
             .arg(tag)
@@ -456,7 +456,7 @@ fn install(app: &AppHandle, tag: &str, size: u64, player: Option<bool>) -> bool 
     done
 }
 
-pub(crate) fn player_update(app: &AppHandle, en: bool, resume: bool) -> bool {
+pub(crate) fn player_update(app: &AppHandle, en: bool, resume: &str) -> bool {
     notify(app, fetch(en), en, true, Some(resume))
 }
 
@@ -465,7 +465,7 @@ fn notify(
     result: Option<(Status, Option<Offer>)>,
     en: bool,
     manual: bool,
-    player: Option<bool>,
+    player: Option<&str>,
 ) -> bool {
     let (status, package) = match result {
         Some((s, p)) => (Some(s), p),

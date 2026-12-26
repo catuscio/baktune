@@ -1,3 +1,4 @@
+import { projectToken, resumeEntry } from "./sessionResume";
 import { language, locale as uiLocale, choiceLabel } from "./locale";
 import { ListenButton } from "./ListenButton";
 import { ComparisonDraft, type DraftStatus } from "./comparisonDraft";
@@ -84,7 +85,7 @@ declare global {
   interface Window {
     acceptFolder?: (folder: string) => void;
     songHost?: Obj;
-    prepareBakTuneUpdate?: () => Promise<"recent" | "idle" | "blocked">;
+    prepareBakTuneUpdate?: () => Promise<string>;
     finishBakTune?: () => void;
     saveBakTuneDraft?: () => void;
   }
@@ -174,7 +175,7 @@ export function Songs({
   t,
   initialFolder,
   resumeLatest,
-}: Props & { initialFolder: string | null; resumeLatest?: boolean }) {
+}: Props & { initialFolder: string | null; resumeLatest?: string }) {
   const [archive, setArchive] = useState<Obj>();
   const [legacy, setLegacy] = useState<Obj[]>();
   const [items, remember] = useState(recent);
@@ -400,28 +401,28 @@ export function Songs({
     !archive &&
     !folder &&
     !project;
-  const prepareUpdate = useEffectEvent(
-    async (): Promise<"recent" | "idle" | "blocked"> => {
-      if (idle) return "idle";
-      if (
-        !editorOpen ||
-        !path ||
-        busy ||
-        inspecting ||
-        closing.current ||
-        confirmation ||
-        choiceStatus === "failed" ||
-        stopped ||
-        document.querySelector("dialog:modal")
-      )
-        return "blocked";
-      commitNumber();
-      if (savingChoice.current) await savingChoice.current;
-      if (draft.current && !(await draft.current.flush())) return "blocked";
-      // Only resume the exact saved project, never a different recent item.
-      return recent()[0]?.path === path ? "recent" : "blocked";
-    },
-  );
+  const prepareUpdate = useEffectEvent(async (): Promise<string> => {
+    if (idle) return "idle";
+    if (
+      !editorOpen ||
+      !path ||
+      busy ||
+      inspecting ||
+      closing.current ||
+      confirmation ||
+      choiceStatus === "failed" ||
+      stopped ||
+      document.querySelector("dialog:modal")
+    )
+      return "blocked";
+    commitNumber();
+    if (savingChoice.current) await savingChoice.current;
+    if (draft.current && !(await draft.current.flush())) return "blocked";
+    // Only resume the exact saved project, never a different recent item.
+    return recent().some((item) => item.path === path)
+      ? projectToken(path)
+      : "blocked";
+  });
   useEffect(() => {
     window.prepareBakTuneUpdate = () => prepareUpdate();
     return () => {
@@ -566,13 +567,13 @@ export function Songs({
   useEffect(() => {
     if (initialFolder) acceptFolder(initialFolder);
     else if (resumeLatest) {
-      const entry = recent()[0];
+      const entry = resumeEntry(recent(), resumeLatest);
       if (entry) acceptFolder(entry.path);
       else
         note(
           t(
-            "아직 최근 작업이 없어요. 기존 .baktune 프로젝트를 열어 주세요.",
-            "No recent sessions yet. Open a saved .baktune project.",
+            "작업을 찾지 못했어요. 기존 .baktune 프로젝트를 열어 주세요.",
+            "Session not found. Open a saved .baktune project.",
           ),
         );
     }

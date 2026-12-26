@@ -26,7 +26,7 @@ struct Pair {
     runtime: String,
     scope: String,
     connection: Option<String>,
-    view: Option<&'static str>,
+    view: Option<String>,
 }
 static PLAYER: Mutex<Option<Pair>> = Mutex::new(None);
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -91,7 +91,7 @@ pub fn connection() -> Option<String> {
 }
 pub fn scope() -> Option<String> {
     let p = PLAYER.lock().ok()?.clone()?;
-    Some(p.view.unwrap_or(&p.scope).to_owned())
+    Some(p.view.unwrap_or(p.scope))
 }
 pub fn ready() {
     READY.store(true, Ordering::Release);
@@ -358,7 +358,7 @@ pub fn library(
     app: &AppHandle,
     runtime: String,
     scope: String,
-    recent: bool,
+    view: String,
 ) -> Result<(), &'static str> {
     open(
         app,
@@ -366,7 +366,7 @@ pub fn library(
             runtime,
             scope,
             connection: None,
-            view: Some(if recent { "recent" } else { "sessions" }),
+            view: Some(view),
         },
     )
 }

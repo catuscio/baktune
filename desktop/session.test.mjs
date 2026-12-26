@@ -1,3 +1,4 @@
+import { projectToken, resumeEntry } from "./src/sessionResume.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -245,4 +246,14 @@ test("report only checks for the selected edit and distinguish missing checks", 
   assert.equal(selectedCheck(quality, "1", null), undefined);
   assert.equal(selectedCheck(quality, "2", "B")?.status, "UNKNOWN");
   assert.equal(selectedCheck(undefined, "1", "B")?.status, "UNKNOWN");
+});
+
+test("an update never falls back to another recent song", () => {
+  const a = { path: "/one/곡.baktune" };
+  const b = { path: "/two/곡.baktune" };
+  const mode = "restore:" + projectToken(a.path);
+  assert.equal(resumeEntry([b, a], mode), a);
+  assert.equal(resumeEntry([b], mode), undefined);
+  assert.equal(resumeEntry([b], "restore:1"), undefined);
+  assert.equal(resumeEntry([b, a], "recent"), b);
 });

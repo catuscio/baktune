@@ -330,9 +330,17 @@ function App() {
               loading={loading}
               onBusy={setSessionBusy}
               initialFolder={
-                scope === "sessions" || scope === "recent" ? null : scope
+                scope === "sessions" ||
+                scope === "recent" ||
+                scope?.startsWith("restore:")
+                  ? null
+                  : scope
               }
-              resumeLatest={scope === "recent"}
+              resumeLatest={
+                scope === "recent" || scope?.startsWith("restore:")
+                  ? scope
+                  : undefined
+              }
               listening={listening}
               listen={listen}
               actions={actions}

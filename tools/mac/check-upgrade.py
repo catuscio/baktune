@@ -183,6 +183,22 @@ def check(old_app, new_app):
         assert before != after and after.is_dir()
         setup("--repair")
         assert after == active()
+        # Live connection changes may reuse a matching runtime, never replace
+        # one underneath an open player. Simulate a stale receipt in this home.
+        live = {**env, "BAKTUNE_REUSE_ONLY": "1"}
+        connect = ["/bin/bash", resources / "setup.sh", "--connect", "codex"]
+        subprocess.run(connect, cwd=home, check=True, env=live, timeout=120)
+        assert active() == after
+        receipt = after / ".player.json"
+        previous = receipt.read_bytes()
+        try:
+            receipt.write_text("{}")
+            stale = subprocess.run(
+                connect, check=False, cwd=home, env=live, timeout=120
+            )
+            assert stale.returncode != 0 and active() == after
+        finally:
+            receipt.write_bytes(previous)
         assert [f.read_bytes() for f in protected] == configs
         assert all(files(p) == expected for p, expected in projects.items())
         skill = ".agents/skills/baktune/SKILL.md"

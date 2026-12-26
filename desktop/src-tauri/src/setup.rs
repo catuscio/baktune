@@ -156,7 +156,12 @@ fn library_pair(home: &Path) -> Option<(String, String)> {
 #[cfg(not(feature = "probe"))]
 fn open_library(app: &AppHandle, home: &Path, recent: bool) -> Result<(), &'static str> {
     let (active, scope) = library_pair(home).ok_or("Connect the plugin first")?;
-    crate::lifecycle::library(app, active, scope, recent)
+    crate::lifecycle::library(
+        app,
+        active,
+        scope,
+        if recent { "recent" } else { "sessions" }.into(),
+    )
 }
 
 pub fn launch() -> Result<Launch, &'static str> {
@@ -191,7 +196,7 @@ pub(crate) struct Session {
     pub opening: bool,
     repair_failed: bool,
     player: bool,
-    restore: Option<bool>,
+    restore: Option<String>,
     pub(crate) job: Option<Arc<Job>>,
     activated: Option<String>,
 }
@@ -395,6 +400,18 @@ fn execute(
     job::install(resources, home, action, clients, song.as_ref(), task)
 }
 
+fn valid_resume_token(token: &str) -> bool {
+    token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+#[test]
+fn update_requires_a_project_token() {
+    assert!(valid_resume_token(&"ab".repeat(32)));
+    for invalid in ["1", "recent", "idle", "../song.baktune", &"z".repeat(64)] {
+        assert!(!valid_resume_token(invalid));
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn open_home(
     window: Webview,
@@ -409,22 +426,18 @@ pub(crate) async fn open_home(
     if let Some(home) = host.get_webview("setup") {
         return home.set_focus().map_err(|_| "Cannot focus home");
     }
-    let restore = match restore.as_str() {
-        "recent" => Some(true),
-        "idle" => Some(false),
-        _ => None,
+    let label = match restore.as_str() {
+        "idle" => "idle",
+        token if valid_resume_token(token) => "recent",
+        _ => "blocked",
     };
     window
         .app_handle()
         .state::<Shared>()
         .lock()
         .map_err(|_| "Setup unavailable")?
-        .restore = restore;
-    let restore = match restore {
-        Some(true) => "recent",
-        Some(false) => "idle",
-        None => "blocked",
-    };
+        .restore = (label != "blocked").then_some(restore);
+    let restore = label;
     let lang = if en { "en" } else { "ko" };
     let mode = if dark { "dark" } else { "light" };
     let view = tauri::webview::WebviewBuilder::new("setup", WebviewUrl::App("connect.html".into()))
@@ -567,13 +580,13 @@ pub(crate) async fn setup_request(
                 if s.opening || s.updating || s.job.is_some() {
                     return Err("Setup busy");
                 }
-                let resume = s.restore.ok_or("Save this session first")?;
+                let resume = s.restore.clone().ok_or("Save this session first")?;
                 s.updating = true;
                 resume
             };
             let handle = app.clone();
             let result = tauri::async_runtime::spawn_blocking(move || {
-                menu::player_update(&handle, en, resume)
+                menu::player_update(&handle, en, &resume)
             })
             .await;
             if !result.as_ref().is_ok_and(|done| *done) {
@@ -656,12 +669,19 @@ pub(crate) async fn setup_request(
                             let _ = view.show();
                             let _ = view.set_focus();
                             #[cfg(not(feature = "probe"))]
-                            if std::env::var_os("BAKTUNE_RESUME_SAVED").as_deref()
-                                == Some(std::ffi::OsStr::new("1"))
+                            if let Ok(token) = std::env::var("BAKTUNE_RESUME_SAVED")
+                                && valid_resume_token(&token)
                                 && let Some(home) = std::env::home_dir()
                             {
                                 std::thread::spawn(move || {
-                                    let _ = open_library(&target, &home, true);
+                                    if let Some((active, scope)) = library_pair(&home) {
+                                        let _ = crate::lifecycle::library(
+                                            &target,
+                                            active,
+                                            scope,
+                                            format!("restore:{token}"),
+                                        );
+                                    }
                                 });
                             }
                         }

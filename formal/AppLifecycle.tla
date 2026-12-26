@@ -1,12 +1,12 @@
 ------------------------ MODULE AppLifecycle ------------------------
 EXTENDS Naturals
 CONSTANT Omit
-VARIABLES owners, state, scope, eligible, presented, reported, lost, pending, writer
+VARIABLES owners, state, scope, eligible, presented, reported, lost, pending, writer, resumed
 session == <<owners, state, scope, eligible, presented, reported, lost>>
-vars == <<session, pending, writer>>
+vars == <<session, pending, writer, resumed>>
 Init == /\ owners = 0 /\ state = "closed" /\ scope = "none"
         /\ eligible = FALSE /\ presented = FALSE /\ reported = FALSE /\ lost = FALSE
-        /\ pending = "none" /\ writer = "none"
+        /\ pending = "none" /\ writer = "none" /\ resumed = "none"
 
 Claim == /\ owners = 0
          /\ owners' = 1 /\ state' = "setup"
@@ -54,8 +54,17 @@ Quit == /\ state # "editing" /\ pending = "none"
         /\ owners' = 0 /\ state' = "closed" /\ scope' = "none"
         /\ eligible' = FALSE /\ presented' = FALSE /\ reported' = FALSE /\ lost' = FALSE
         /\ UNCHANGED <<pending,writer>>
-Next == Claim \/ Duplicate \/ Handoff \/ Mounted \/ Acknowledge \/ Toggle \/ Quit
-        \/ Stage \/ Settle \/ Configure \/ Park \/ Resume
+Normal == Claim \/ Duplicate \/ Handoff \/ Mounted \/ Acknowledge \/ Toggle \/ Quit
+          \/ Stage \/ Settle \/ Configure \/ Park \/ Resume
+\* Recent history may be reordered or missing after the update. A missing
+\* match can settle without reopening. Never substitute another project.
+Restore == /\ state = "saved" /\ pending = "same"
+           /\ resumed' \in {"A","B"}
+           /\ resumed' = scope \/ Omit = "SameProject"
+           /\ pending' = "none"
+           /\ state' = "editing"
+           /\ UNCHANGED <<owners,scope,eligible,presented,reported,lost,writer>>
+Next == (Normal /\ resumed' = "none") \/ Restore
 Spec == Init /\ [][Next]_vars
 Exclusive == owners <= 1
 Pairing == scope # "none" => eligible
@@ -64,4 +73,5 @@ Idle == ~lost
 SameInstallation == pending # "other"
 UpdateQuiescence == pending # "none" => state \in {"setup","saved"}
 DraftIsolation == writer # "draft"
+SameProject == resumed # "none" => resumed = scope
 =====================================================================
