@@ -488,6 +488,40 @@ def refine(
                 selected, audio, evidence = option, candidate, review
                 break
             del candidate
+    # A simultaneous change can leave one seam too quiet to measure.
+    # Repair the verified null alone, retaining the original gain law
+    # and opposite seam. Keep every risk gate and all weak-tail evidence.
+    if (
+        unmeasured
+        and selected == edits
+        and instrument == "drums"
+        and x.shape[1] > 1
+        and evidence["status"] == "REVIEW"
+        and set(evidence["warnings"]) == {"tail", "decay"}
+        and evidence["decay"]["flags"]
+        and evidence["decay"]["worst"]["change_db"] < -6
+    ):
+        seam = evidence["decay"]["worst"]["frame"]
+        side = 0 if seam == edits[0][0] else 1
+        seen = {tuple(edits[side][:3])}
+        for pair in [alternative, *backups]:
+            position = tuple(pair[side][:3])
+            if position in seen:
+                continue
+            seen.add(position)
+            option = list(edits)
+            option[side] = [*position, edits[side][3]]
+            candidate, review = inspect(option)
+            if (
+                _prefer(review, evidence)
+                and "tail" not in review["warnings"]
+                and review["decay"]["flags"] < evidence["decay"]["flags"]
+                and review["decay"]["weak"] <= evidence["decay"]["weak"]
+                and review["decay"]["incomplete"] <= evidence["decay"]["incomplete"]
+            ):
+                selected, audio, evidence = option, candidate, review
+                break
+            del candidate
     if with_audio:
         return selected, audio, evidence
     return selected

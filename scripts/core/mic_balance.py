@@ -34,13 +34,30 @@ def _energy(mics, samples, rate, shell=None):
             out[:, 1] = values.sum(axis=1)
         return values
 
-    for j, mic in enumerate(mics):
-        for start in range(0, len(samples), 64):
-            points = samples[start : start + 64]
-            x = np.empty((len(points), size * 2), dtype="f")
-            for row, frame in zip(x, points, strict=True):
-                mic.seek(int(frame) - size)
-                row[:] = mic.read(len(row), dtype="float32", always_2d=True)[:, 0]
+    # Reuse the same read plan across mics. Nearby attacks may overlap;
+    # never read a long silent gap just to save a seek.
+    for start in range(0, len(samples), 64):
+        points = samples[start : start + 64].tolist()
+        blocks = []
+        first = 0
+        for k in range(1, len(points) + 1):
+            if (
+                k == len(points)
+                or not 0 <= points[k] - points[k - 1] <= 4 * size
+                or points[k] - points[first] > 16 * size
+            ):
+                blocks.append((first, k))
+                first = k
+        x = np.empty((len(points), size * 2), dtype="f")
+        for j, mic in enumerate(mics):
+            for first, stop in blocks:
+                offset = points[first]
+                mic.seek(offset - size)
+                count = points[stop - 1] - offset + size * 2
+                chunk = mic.read(count, dtype="float32", always_2d=True)[:, 0]
+                for k in range(first, stop):
+                    pos = points[k] - offset
+                    x[k] = chunk[pos : pos + size * 2]
 
             attack = bands(x[:, size - lead : -lead])
             end = start + len(x)

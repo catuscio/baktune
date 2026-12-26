@@ -177,7 +177,7 @@ If a session record is damaged, BakTune checks the last saved record and source 
 
 **Development builds.** On first launch after replacement, BakTune refreshes existing managed connections and unmodified installed skills. It leaves custom or removed skills alone. Restart an already running AI client to load new tools. Choose **Resume latest** or **Open project** to continue a saved `.baktune` project with its drafts, comparisons and decisions. Reconnect external drives before opening linked recordings. An update preserves folder access and approval decisions. Check the project linking behavior above before reopening.
 
-In the development build, **BakTune home → Settings → Check for updates** from the player looks for a new app version. The saved recent session reopens after installation. **Refresh AI connections** on the start screen keeps the installed app version. Enabling a pack affects the next analysis.
+In the development build, **BakTune home → Settings → Check for updates** from the player looks for a new app version. After installation, BakTune looks for the saved project by path in recent sessions. If missing, open it manually. **Refresh AI connections** on the start screen keeps the installed app version. Enabling a pack affects the next analysis.
 
 On Preview 9 or earlier, install Preview 12 manually from the link above. From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates…**. When a newer signed preview is available, choose **Download and install**. BakTune verifies the archive, replaces the app, refreshes existing connections and reopens. Run the app from a writable Applications folder.
 

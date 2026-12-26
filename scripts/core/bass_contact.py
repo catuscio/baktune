@@ -104,7 +104,13 @@ def _later(y, rate, points, accepted):
     # The 2 ms spectral lattice starts at song zero. A streaming block can
     # start between hops. Require recurring phase, never one coincidence.
     phase = p % round(0.002 * rate)
-    spectral = phase == np.argmax(np.bincount(phase))
+    counts = np.bincount(phase)
+    # A tie has no preferred clock. Choosing the smallest residue would
+    # change which notes move after padding or shifting a streaming block.
+    modes = np.flatnonzero(counts == counts.max())
+    if len(modes) != 1:
+        return accepted
+    spectral = phase == modes[0]
     count = np.count_nonzero(spectral)
     if count < 3 or count * 3 < len(p):
         return accepted
@@ -170,7 +176,12 @@ def contacts(x, rate, points):
     count = sum(i != j for i, j in zip(points, proposed, strict=True))
     accepted = points
     if count >= 3 and count * 3 >= len(points):
-        accepted = [(p + q) // 2 for p, q in zip(points, proposed, strict=True)]
+        # The predictor works on a rounded decimation step. At 22.05 kHz,
+        # 32 steps span 8.71 ms. Enforce the limit in source samples.
+        limit = rate * 8 // 1000
+        accepted = [
+            max(p - limit, (p + q) // 2) for p, q in zip(points, proposed, strict=True)
+        ]
     early = _supplement(y, rate, points, accepted)
     return _later(y, rate, points, early)
 

@@ -173,7 +173,7 @@ def _grid_guard(levels, offsets, bars, bias, uncertain):
                 contrast = errors[i] - max(
                     direction * (offsets[k] - bias[k]) for k in adjacent
                 )
-                if jitter >= 4 and contrast <= 10:
+                if jitter >= 4 and (contrast <= 10 or errors[i] <= 21):
                     uncertain[i] = True
                     continue
                 if errors[i] > 3 * jitter and (counts[i] >= 4 or jitter <= 7):
@@ -192,7 +192,7 @@ def _grid_guard(levels, offsets, bars, bias, uncertain):
                 value = offsets[i] * direction
                 if (
                     value <= 14
-                    or value - max(offsets[k] * direction for k in adjacent) <= 14
+                    or value - max(offsets[k] * direction for k in adjacent) <= 7
                 ):
                     continue
                 sequence, pos = same[i]

@@ -1,7 +1,7 @@
 # Local paired preference and ABX / 로컬 쌍대 선호·ABX 청취
 
 **No human results.** The offline [CLI](listening.py) compares e955d16 and
-J22 on the same timing move. It never opens musician recordings or changes
+the December 26 candidate on the same timing move. It never opens musician recordings or changes
 approval. One run per consenting listener. The preparer holds the private
 key and stays out of the listening session. Neither the facilitator nor
 the listener sees version identities or the key. Use separate local
@@ -9,12 +9,22 @@ accounts or a supervised playback terminal with only the prompts visible.
 Do not inspect files, checksums or process output while listening. This is
 procedural blinding. A person with file access can recognize X by bytes.
 
-**사람의 청취 결과는 없다.** 같은 이동을 적용한 e955d16과 J22의 로컬
+**사람의 청취 결과는 없다.** 같은 이동을 적용한 e955d16과 12월 26일 개발본의 로컬
 연구용 비교다. 사용자 음원과 승인은 건드리지 않는다. 동의한 청취자당
 한 번만 진행한다. 준비자는 키를 보관하고 청취에 참여하지 않는다.
 진행자와 청취자 모두 버전과 정답을 모르게 계정을 분리하거나 안내문만
 보이는 감독하의 단말을 쓴다. 파일·해시·프로세스를 살펴보면 X의 답을
 알 수 있으므로 청취 중 접근을 금한다. 맹검은 운영 절차에 의존한다.
+
+The December 26 revision pins the current renderer and fixture after
+reproducing both earlier 24-case stimulus digests exactly. These mono
+cases do not test the new multichannel fallback. Use the original
+protocol from commit `5cc1dd7` to audit older manifests.
+
+12월 26일에는 양쪽 24건씩의 자극 해시가 이전과 정확히 일치한 것을
+확인한 뒤 렌더러와 생성기 버전을 고정했다. 단일 채널이라 다중 마이크
+복구 경로는 평가하지 않는다. 이전 실험 기록은 `5cc1dd7`에 있는
+기존 프로토콜로 검증한다.
 
 ## Prepare and verify / 준비와 검증
 

@@ -6,6 +6,58 @@
 
 [Preview 12 checklist](timing-todo.md) · [Preview 12 package checks](#preview-12-package-checks) · [Preview 11](#preview-11-package-checks)
 
+### December 26, 2026 · Local release candidate / 로컬 배포 후보
+
+Apple silicon, development source after `5cc1dd7`. The installed development
+baseline was `02d1165`. No publication or notarization. The release-profile
+frontend and native host were built offline. Python passed 580 engine tests
+(including an opt-in [pack transition](../research/pack_dec26.md) with local
+files), 86 tool tests and 33 player tests. Node passed 17 and Rust passed
+41 host and 4 updater tests. TLC passed all 24 models including the wrong
+project negative control. The [listening protocol](../research/listening.md)
+passed 7 tests and a byte audit of 22 synthetic triplets. No human votes.
+
+An isolated updater test used a temporary test key with a separate verifier,
+a disposable home and a test-only build number. It rejected a changed ZIP
+and replay, launched the replacement and retained the connection. No change
+to the shipped key. A Claude startup window was observed in that disposable
+profile and closed without signing in. A separate two-build synthetic check
+covered three projects and rejected replacing a stale live runtime. The
+restart path now matches the saved path digest even if the recent list is
+reordered. This is a path match, not proof of file identity. Reopening an
+actual recording after a public signed update remains untested.
+
+Apple Silicon 로컬 개발본이다. 기준 소스는 `5cc1dd7`, 기존 설치본은
+`02d1165`다. 공개 배포와 공증은 하지 않았다. Python 699건, Node 17건,
+Rust 45건과 TLC 모델 24개를 검증했다. 별도로 청취 연구 테스트 7건과 합성
+22쌍의 ABX 파일 구성을 확인했다. 사람의 선호도 자료는 없다. 임시 키와
+별도 검증기를 쓴 교체 시험에서 변조·재설치 거부, 앱 재시작과 연결 보존을
+확인했다. 임시 프로필에 나타난 Claude 시작 창은 로그인 없이 종료했다.
+합성 프로젝트 세 개의 보존과 실행 중 불일치 런타임 교체 거부도 검사했다.
+복원 시 최근 목록이 바뀌어도 저장한 경로의 해시를 대조한다. 같은 경로에서의
+파일 교체까지 식별하지는 않는다. 공개 서명판에서 실제 녹음 복원은 미검증이다.
+
+| Evidence / 실험 | Observation / 결과 |
+|---|---|
+| [Alignment / 타격 대응](../research/runtime_dec26.md) | Identical mappings, 3.81–9.57× component speedup / 대응 결과 동일, 함수 단위 가속 |
+| [Drums / 드럼](../research/drum_dec26.md) | ENST 146 takes, close-mic review CPU −14.1%, identical events / 검토 단계 CPU 감소, 검출 동일 |
+| [Groove / 그루브](../research/groove_dec26.md) | Improved injected slips 536→544, collateral 256→246, validation flat / 검증 구간 변화 없음 |
+| [Bass / 베이스](../research/bass_dec26.md) | Enforce 8 ms at source rate, withhold ambiguous phase / 이동 제한 및 동률 보호 |
+| [Joins / 접합](../research/joins_dec26.md) | 240-case maximum loss 10.841→10.675 dB, affected example still flagged / 개선 사례 검토 유지 |
+| [Confidence / 신뢰도](../research/confidence_dec26.md) | No calibration promoted / 일괄 보정 보류 |
+| [Player / 플레이어](../research/player_dec26.md) | 130 frames identical, system GPU ranges overlap / GPU 단독 개선 미확인 |
+
+With `research/runtime_cost.py --minutes 5 --channels 12 --repetitions 3`,
+alternating the installed app and an intermediate build under concurrent
+development load, median initial wall time was 3567→3522 ms, CPU 6230→6018 ms
+and peak RSS 157.25→154.88 MiB. Both reported 2576 events and identical
+quality counts. These small changes do not establish an end-to-end speedup.
+
+동시 개발 부하에서 설치본과 중간 빌드를 교대로 3회 측정했다. 합성 5분
+12마이크의 최초 처리 중앙값은 3567→3522ms, CPU 6230→6018ms, 최대
+상주 메모리는 157.25→154.88MiB였다. 양쪽 모두 2576건이며 품질 집계는
+같았다. 작은 차이로 전체 앱의 속도 개선을 확정할 수 없다.
+
 ### December 20, 2026 · Player home / 플레이어 홈
 
 Local Preview 12 development build. TypeScript, Vite and 40 native tests passed with one ignored. Tests cover the embedded home action allowlist and busy states. A signed cross-version restart with a live recording remains unverified.
