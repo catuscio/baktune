@@ -29,7 +29,14 @@ const scope = (() => {
   }
   function hitGrid(b, q) {
     if (!mapped) return (b - first) * bar + (q * beat) / 4;
-    const row = mapped.find((r) => r[2] === b && r[3] === Math.floor(q / 4) + 1);
+    const number = Math.floor(q / 4) + 1;
+    let lo = 0, hi = mapped.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1, r = mapped[mid];
+      if (r[2] < b || (r[2] === b && r[3] < number)) lo = mid + 1;
+      else hi = mid;
+    }
+    const row = mapped[lo]?.[2] === b && mapped[lo][3] === number ? mapped[lo] : null;
     if (row) return (row[0] + (row[1] - row[0]) * (q % 4) / 4) / rate;
     // An early attack may quantize to the downbeat immediately after this loop.
     const end = mapped.at(-1);
@@ -43,15 +50,32 @@ const scope = (() => {
       .filter((a) => a[0] >= 0 && a[0] < dur);
   let cuts = baselineCuts;
   const rolls = project.rollPeaks?.[n];
+  // Rendered edits are ordered. Keep the original last-match rule for
+  // legacy lists whose crossfade midpoints are out of order.
+  const midpoint = (cut) => cut[0] + cut[1] / 2;
+  const orderedCuts = info.localCuts?.every(
+    (cut, i, list) => !i || midpoint(list[i - 1]) <= midpoint(cut),
+  );
+  function shiftAt(time) {
+    const list = info.localCuts;
+    let lo = 0, hi = list.length;
+    if (!orderedCuts) {
+      while (hi && !(time >= midpoint(list[hi - 1]))) hi--;
+      lo = hi;
+    } else {
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (time >= midpoint(list[mid])) lo = mid + 1;
+        else hi = mid;
+      }
+    }
+    return lo ? list[lo - 1][2] : (info.initialShift ?? 0);
+  }
   const events = (info.localRows ?? timing.rows)
     .map(([b, q, k, d, shift, ...other]) => {
       const grid = hitGrid(b, q),
         a = grid + d / 1000;
-      if (info.localCuts)
-        shift = info.localCuts.reduce(
-          (v, [t, len, d]) => (a >= t + len / 2 ? d : v),
-          info.initialShift ?? 0,
-        );
+      if (info.localCuts) shift = shiftAt(a);
       return { b, q, k, d, shift, other, grid, a, bx: a + shift / 1000 };
     })
     .filter((h) => h.a >= 0 && h.bx >= 0 && h.bx < dur && h.a < dur);
@@ -366,8 +390,15 @@ const scope = (() => {
     if (mapped) {
       if (!strip) $("#axis").textContent = tr("Grid") + " · " + tr("1 beat");
       let nextLabel = left;
-      for (const [a, end, measure, number] of mapped) {
-        if (end / rate <= from || a / rate >= from + span) continue;
+      let lo = 0, hi = mapped.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (mapped[mid][1] / rate <= from) lo = mid + 1;
+        else hi = mid;
+      }
+      for (let i = lo; i < mapped.length; i++) {
+        const [a, end, measure, number] = mapped[i];
+        if (a / rate >= from + span) break;
         const t = a / rate;
         const width = (end - a) / rate / step;
         if (between(t)) {

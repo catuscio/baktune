@@ -189,6 +189,7 @@ def verify(folder):
                 "agents",
                 "skills",
                 "tools",
+                ":(exclude)assets/brand/yuja.icns",
             ).split("\0")[:-1]
         )
         files = {

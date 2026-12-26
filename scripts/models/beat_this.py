@@ -83,15 +83,14 @@ def _peaks(values):
     indices = np.flatnonzero((values > 0) & (values == high))
     if not len(indices):
         return np.array([], dtype=float)
-    return (
-        np.array(
-            [
-                np.mean(run)
-                for run in np.split(indices, np.flatnonzero(np.diff(indices) > 1) + 1)
-            ]
-        )
-        / 50
-    )
+    # Every run is consecutive. Its mean is exactly the midpoint, even
+    # for even-length plateaus between two 50 Hz frames.
+    cuts = np.flatnonzero(np.diff(indices) > 1)
+    if len(cuts) == len(indices) - 1:
+        return indices / 50
+    starts = np.r_[indices[0], indices[cuts + 1]]
+    ends = np.r_[indices[cuts], indices[-1]]
+    return (starts + ends) / 100
 
 
 def _tempo(beats):
@@ -189,7 +188,10 @@ def _clock_fit(times, strength, duration):
     weights = expit(strength - 2.5)
     freqs = np.arange(45, 241, 0.5)
     cycles = times[:, None] * freqs / 60
-    phase = (weights[:, None] * np.exp(2j * np.pi * cycles)).sum(axis=0) / weights.sum()
+    angles = cycles * (2 * np.pi)
+    real = (weights[:, None] * np.cos(angles)).sum(axis=0)
+    imag = (weights[:, None] * np.sin(angles)).sum(axis=0)
+    phase = (real + 1j * imag) / weights.sum()
     delta = cycles - np.angle(phase) / (2 * np.pi)
     ticks = np.rint(delta)
     residual = np.abs(delta - ticks)

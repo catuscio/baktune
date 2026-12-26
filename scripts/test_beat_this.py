@@ -13,6 +13,34 @@ class Echo:
 
 
 class BeatTests(unittest.TestCase):
+    def test_plateaus_preserve_exact_midpoint_and_frame_clock(self):
+        from models.beat_this import _peaks
+
+        # Left and right boundary runs, isolated frames and an interior plateau.
+        scores = np.full(35, -1.0)
+        scores[:2] = scores[8] = scores[16:20] = scores[-3:] = 2
+        np.testing.assert_array_equal(_peaks(scores), np.array([0.5, 8, 17.5, 33]) / 50)
+        np.testing.assert_array_equal(_peaks(np.ones(4)), [0.03])
+        np.testing.assert_array_equal(_peaks(np.zeros(4)), [])
+
+    def test_phase_fit_matches_complex_reference_on_irregular_peaks(self):
+        from unittest.mock import patch
+
+        from models.beat_this import _clock_fit
+
+        rng = np.random.default_rng(7193)
+        for n in (8, 32, 180):
+            times = np.arange(n) * 0.49 + rng.uniform(0, 0.061, n)
+            strength = rng.normal(2.4, 1.7, n)
+            actual = _clock_fit(times, strength, n * 0.49)
+            with (
+                patch.object(np, "cos", lambda x: np.exp(1j * x).real),
+                patch.object(np, "sin", lambda x: np.exp(1j * x).imag),
+            ):
+                expected = _clock_fit(times, strength, n * 0.49)
+            self.assertIsNotNone(expected)
+            np.testing.assert_array_equal(actual, expected)
+
     def test_discard_borders_preserve_frame_clock(self):
         for n in (1, 1400, 1488, 1489, 3250, 1488 * 4):
             spect = np.random.default_rng(n).random((n, 128), dtype="f")

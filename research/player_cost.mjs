@@ -20,7 +20,7 @@ function source(root) {
   ].join("\n");
 }
 
-function fixture(canvas, ratio, pair, width, laneCount) {
+function fixture(canvas, ratio, pair, width, laneCount, beats = 0) {
   const c = canvas.getContext("2d"),
     plot = { clientWidth: width };
   const window = { devicePixelRatio: ratio, bakDisplay: true };
@@ -53,7 +53,9 @@ function fixture(canvas, ratio, pair, width, laneCount) {
     span = 2,
     from = 0,
     mounted = true;
-  const mapped = false,
+  const mapped = beats ? Array.from({length: beats}, (_, i) => [
+    i * rate / 2, (i + 1) * rate / 2, Math.floor(i / 4) + 1, i % 4 + 1
+  ]) : false,
     first = 1,
     bar = 2,
     beat = 0.5,

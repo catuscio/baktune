@@ -30,25 +30,42 @@ def _path(samples, options, rate):
     links = []
     costs = {0: 0.0}
     for i, choices in enumerate(options):
+        # A forced predecessor needs no table. Keep only predecessor
+        # choices for traceback, never the accumulated costs of old rows.
+        prior = next(iter(costs)) if len(costs) == 1 else None
+        if prior is not None and len(choices) == 1:
+            d, cost = next(iter(choices.items()))
+            if math.isfinite(cost) and (
+                not i or samples[i] + d > samples[i - 1] + prior
+            ):
+                links.append(prior)
+                costs = {
+                    d: costs[prior] + cost + 0.035 * ((d - prior) * 1000 / rate) ** 2
+                }
+                continue
         layer = {}
+        parents = {}
         for d, cost in choices.items():
             if not math.isfinite(cost):
                 continue
-            transitions = [
-                (v + cost + 0.035 * ((d - prev) * 1000 / rate) ** 2, prev)
-                for prev, v in costs.items()
-                if not i or samples[i] + d > samples[i - 1] + prev
-            ]
-            if transitions:
-                layer[d] = min(transitions)
-        links.append(layer)
-        costs = {d: v for d, (v, _) in layer.items()}
+            best = None
+            for prev, value in costs.items():
+                if i and samples[i] + d <= samples[i - 1] + prev:
+                    continue
+                trial = value + cost + 0.035 * ((d - prev) * 1000 / rate) ** 2, prev
+                if best is None or trial < best:
+                    best = trial
+            if best is not None:
+                layer[d], parents[d] = best
+        links.append(prior if prior is not None else parents)
+        costs = layer
     d = min(costs, key=costs.__getitem__)
-    path = []
-    for layer in reversed(links):
-        path.append(d)
-        d = layer[d][1]
-    return path[::-1]
+    path = [0] * len(links)
+    for i in reversed(range(len(links))):
+        path[i] = d
+        link = links[i]
+        d = link[d] if isinstance(link, dict) else link
+    return path
 
 
 def _supported(rows, keys, relative, bias, clean, uncertain):

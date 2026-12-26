@@ -12,7 +12,7 @@ const generate = Function(
     'return root => fixture.toString().replace("// SOURCES", () => source(root))',
 )(readFileSync, join);
 
-function run(before, after) {
+function run(before, after, beats) {
   document.documentElement.style.margin = "0";
   const root = document.createElement("div");
   document.documentElement.appendChild(root);
@@ -22,7 +22,7 @@ function run(before, after) {
     canvas.style.cssText =
       "position:absolute;top:0;left:0;height:259px;width:735px";
     Object.defineProperty(canvas, "clientHeight", { value: 259 });
-    return { canvas, ...factory(canvas, 2, false, 735, 3) };
+    return { canvas, ...factory(canvas, 2, false, 735, 3, beats) };
   };
   const a = make(before),
     b = make(after);
@@ -44,7 +44,8 @@ const order = process.argv.includes("--smoke") ? "" : "IABIBAIBAIABI";
 const proc = spawn(process.argv[4], ["AB" + order], {
   stdio: ["pipe", "pipe", "inherit"],
 });
-proc.stdin.end(`(${run})(${a},${b})`);
+const beats = process.argv.includes("--mapped") ? 3600 : 0;
+proc.stdin.end(`(${run})(${a},${b},${beats})`);
 const gpu = ["Renderer", "Tiler", "Device"];
 let active,
   samples = [],

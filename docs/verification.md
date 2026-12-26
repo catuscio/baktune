@@ -6,6 +6,26 @@
 
 [Preview 12 checklist](timing-todo.md) · [Preview 12 package checks](#preview-12-package-checks) · [Preview 11](#preview-11-package-checks)
 
+### December 26, 2026 · Long sessions / 긴 세션
+
+Local development after `c8f7e17`. Passed 589 engine, 86 tool, 33 player,
+19 Node and 7 listening protocol tests. The native Mac probe passed live
+synthetic sessions in English and Korean for drums and Korean for bass.
+The listening audit verified 22 blinded synthetic trials, without human
+ratings. The default package omits the duplicate source icon, retains the
+Finder icon and excludes optional weights. No public release.
+
+`c8f7e17` 이후 로컬 개발 검증이다. 엔진 589개, 도구 86개, 플레이어 33개,
+Node 19개, 청취 절차 7개 검사를 통과했다. Mac 합성 세션은 드럼 한영과
+베이스 한국어에서 통과했다. 블라인드 22건은 자료 검증을 마쳤고 사람의
+평가는 없다. Finder 아이콘은 유지하고 중복 아이콘과 선택 팩 가중치는
+기본 패키지에서 제외한다. 공개 배포 전이다.
+
+- [Planner memory, mapped player, GPU and timing / 메모리·플레이어·GPU·타이밍](../research/round_results.md)
+- [Optional decoder / 선택 디코더](../research/beat_round.md) · [Tempo comparison / 템포 비교](../research/tempo_round_compare.md) · [Octave selection / 배속 선택](../research/tempo_pair_round.md)
+- [Bass onset / 베이스 검출](../research/bass_round.md) · [Optional pitch / 선택 음높이 분석](../research/bass_pack_round.md)
+- [Microphone spill / 마이크 블리드](../research/drum_round.md) · [Rapid strokes / 연타](../research/rapid_round.md) · [Crossfades / 크로스페이드](../research/join_round.md)
+
 ### December 26, 2026 · Marker evidence / 마커 판단 근거
 
 Local arm64 development build based on `f7ad1c5`. Extended CSV and tool

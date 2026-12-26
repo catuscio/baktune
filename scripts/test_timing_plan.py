@@ -143,6 +143,12 @@ class TimingPlan(unittest.TestCase):
                 0,
             )
 
+    def test_forced_runs_retain_both_branch_decisions(self):
+        options = [{0: 100, -1: 0, 1: 0}, *[{0: 0} for _ in range(100)], {0: 50, 1: 0}]
+        self.assertEqual(
+            optimize(range(0, 1020, 10), options, 1000), [-1, *([0] * 100), 1]
+        )
+
     def test_alignment_against_all_ordered_subsets(self):
         for samples in itertools.combinations(range(7), 3):
             refs = [1, 3, 4, 6]
