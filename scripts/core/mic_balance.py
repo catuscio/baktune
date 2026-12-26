@@ -238,6 +238,60 @@ def _off_axis(power, shell, which, eligible):
     return result
 
 
+def _linked_kick(power, prior, which, samples, rate, keep, eligible):
+    """Require weak kick evidence AND a nearby rising snare or hat witness.
+
+    Keep uses pre-model row indices. Only eligible survivors can be demoted.
+    Both clocks and levels come from the windows already read for mic review.
+    """
+    ids = keep[which[keep] == 0]
+    if len(ids) < 12 or not eligible[ids].any():
+        return ids[:0]
+    level = _db(power[ids, 0])
+    low = level[:, 0]
+    lo, hi = np.percentile(low, [25, 75])
+    direct = low >= hi
+    # Fit only two well-separated modes within this take. Neither a
+    # uniform kick nor a few isolated accents justify a spill decision.
+    for _ in range(16):
+        split = low >= (lo + hi) / 2
+        if split.sum() < 3 or (~split).sum() < 3:
+            return ids[:0]
+        centers = np.median(low[~split]), np.median(low[split])
+        if centers == (lo, hi):
+            break
+        lo, hi = centers
+    if hi - lo < 10:
+        return ids[:0]
+
+    colour = low - np.median(level[:, 1:], axis=1)
+    rise = low - _db(prior[ids, 0, 0])
+    candidates = ids[
+        eligible[ids]
+        & (low < (lo + hi) / 2)
+        & (colour < np.median(colour[direct]) - 6)
+        & (rise < 10)
+    ]
+    if not len(candidates):
+        return candidates
+
+    # Compare bass relative to each preamp. The very same donor must
+    # explain the low band and have its own broadband onset within 8 ms.
+    reference = np.percentile(_db(power[keep, :, 0]), 94, axis=0)
+    relative = _db(power[candidates, :, 0]) - reference
+    witness = np.zeros(len(candidates), dtype=bool)
+    for donor in (1, 2):
+        rows = keep[which[keep] == donor]
+        growth = _db(power[rows, donor].sum(axis=1)) - _db(
+            prior[rows, donor].sum(axis=1)
+        )
+        direct_times = samples[rows[growth >= 6]]
+        witness |= (relative[:, donor] > relative[:, 0] + 6) & _near(
+            direct_times, samples[candidates], round(0.008 * rate)
+        )
+    return candidates[witness]
+
+
 def _model_review(
     events, power, prior, rising, roles, which, samples, rate, mask, evidence
 ):
@@ -330,6 +384,11 @@ def review(output, streams, rate, model_evidence=None):
             exclude[keep] |= _off_axis(
                 power[keep], shell[keep], which[keep], eligible[keep]
             )
+            if active[0]:
+                eligible &= ~exclude
+                exclude[
+                    _linked_kick(power, prior, which, samples, rate, keep, eligible)
+                ] = True
     # Every stage must preserve edit eligibility and coincident direct energy.
     for k in np.flatnonzero(weak & exclude & ~independent):
         i = ids[k]

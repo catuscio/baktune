@@ -6,6 +6,32 @@
 
 [Preview 12 checklist](timing-todo.md) · [Preview 12 package checks](#preview-12-package-checks) · [Preview 11](#preview-11-package-checks)
 
+### December 26, 2026 · Linked kick evidence / 마이크 간 킥 판별
+
+Development after `d9c814b`. [The three-mic rule](../research/linked_kick_round.md)
+removed 23 unmatched kick markers from 146 ENST takes. In the [full report
+comparison](../research/linked_grid_round.py), 20,256 original rows at a fixed
+120 BPM produced 20,233 identical retained rows. No dropped marker was
+editable or moved. Only one nonzero proposal occurred. This checks report
+stability, not the musical quality of shifts. Sixteen synthetic cases
+(44.1 and 48 kHz, 1,552 slots, 2,222 original rows) preserved match counts
+and moves. The Korean live drum probe, 19 Node tests and seven listening
+protocol tests also passed. Use the same baseline module as the three-mic study with
+`PYTHONPATH=scripts python research/linked_grid_round.py "$BASE"` and repeat
+with `--enst "$ENST"`. Passed 592 engine, 86 tool and 33 player tests.
+
+세 마이크가 있는 실제 드럼 146건에서 정답과 대응하지 않는 킥 마커 23개를
+줄였다. 120 BPM 고정 시험의 기존 20,256행에서 나머지 20,233행은 일치했다.
+제외된 마커는 모두 편집 불가였고 이동 제안이 없었다. 0이 아닌 이동 제안은
+전체 한 건이라 음악적 선호를 검증할 수 없다. 44.1·48kHz 합성 16건에서도
+정검출과 제안이 유지됐다. 엔진 592개, 도구 86개, 플레이어 33개, Node 19개,
+청취 절차 7개 검사와 한국어 드럼 플레이어 실동작 시험을 통과했다.
+
+- [Installed performance and repeated calls / 설치본 성능과 반복 호출](../research/installed_round.md)
+- [Recorded guitar / 기타 녹음](../research/guitar_compare.md) · [Recorded bass / 베이스 녹음](../research/bass_compare_round.md) · [Bass pack transfer / 베이스 팩 전이](../research/pack_transfer.md)
+- [Single-mic comparison / 단일 마이크 비교](../research/recorded_compare.md) · [Marker selection / 타격 선별](../research/role_profile.md)
+- [Drum tempo transfer / 드럼 템포 전이](../research/tempo_octave_transfer.md) · [Tempo label disagreement / 템포 주석 차이](../research/tempo_disagreement.md)
+
 ### December 26, 2026 · Long sessions / 긴 세션
 
 Local development after `c8f7e17`. Passed 589 engine, 86 tool, 33 player,
