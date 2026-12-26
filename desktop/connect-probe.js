@@ -70,15 +70,20 @@
         get(".clients button:not(:disabled)"),
     );
   }
-  function inView(selector) {
-    const rect = get(selector).getBoundingClientRect();
+  function inView(selector, label) {
+    const target = label ? selector + " [" + label + "]" : selector;
+    const element = label
+      ? all(selector).find((button) => labeled(button, label))
+      : get(selector);
+    check(element, target + " not found");
+    const rect = element.getBoundingClientRect();
     check(
       document.body.scrollWidth <= innerWidth &&
         root.scrollWidth <= innerWidth &&
         rect.width > 0 &&
         rect.height > 0 &&
         rect.bottom <= innerHeight,
-      selector + " outside viewport",
+      target + " outside viewport",
     );
   }
 
@@ -340,7 +345,7 @@
     );
     checkBadge();
     await capture("settings");
-    inView(".manage-row:has(+ .feedback) button");
+    inView(".settings-panel button", initial === "en" ? "Remove…" : "제거…");
     const before = root.dataset.theme;
     theme.focus();
     check(document.activeElement === theme, "theme keyboard focus");
@@ -446,7 +451,8 @@
     await until(
       "settings",
       () =>
-        has(".settings-panel h2", "설정") && all(".manage-row").length === 5,
+        has(".settings-panel h2", "설정") &&
+        get(".settings-panel .terminal button"),
     );
     await press(".terminal button", "Claude Code");
     await until("terminal", () => has(".feedback", "새 세션"));
