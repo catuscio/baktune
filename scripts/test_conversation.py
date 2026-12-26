@@ -1,8 +1,10 @@
 """Native selection authority, role suggestions, and live proposal fences."""
 
+import hashlib
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import get_args
 from unittest.mock import patch
@@ -18,6 +20,7 @@ from agent_session import Conversation
 from connection import active, installation
 from live_review import envelope, validate_reply
 from mcp_server import bridge
+from models import registry
 from project_link import exchange
 from session_guidance import GuideTopic
 from session_setup import fingerprint, proposal
@@ -129,6 +132,8 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
     async def test_localized_ui_help_needs_no_folder_or_project(self):
         tools = {item.name: item for item in await self.server.list_tools()}
         schema = tools["connection_status"].inputSchema["properties"]
+        self.assertEqual(schema["include_packs"]["type"], "boolean")
+        self.assertIs(schema["include_packs"]["default"], False)
         topics = get_args(GuideTopic)
         self.assertEqual(set(schema["guide"]["anyOf"][0]["enum"]), set(topics))
         self.assertEqual(schema["language"]["enum"], ["ko", "en"])
@@ -137,8 +142,9 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
                 "ko",
                 [
                     "GitHub",
+                    "추가 팩 다운로드",
                     "녹음",
-                    "새 제안 듣기",
+                    "최신 제안",
                     "초안",
                     "따로 보기",
                     "+12 dB",
@@ -151,8 +157,9 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
                 "en",
                 [
                     "GitHub",
+                    "Download packs",
                     "WAV",
-                    "Review proposal",
+                    "latest valid proposal",
                     "Draft",
                     "Separate",
                     "+12 dB",
@@ -200,6 +207,122 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
             (await self.call("connection_status", guide="player"))["mode"], "example"
         )
         self.dialog.assert_called_once()
+
+    async def test_pack_help_never_inspects_files_or_changes_settings(self):
+        with (
+            patch.object(registry, "listing", side_effect=AssertionError),
+            patch.object(registry, "snapshot", side_effect=AssertionError),
+            patch.object(registry, "manage", side_effect=AssertionError),
+        ):
+            for language, label in (
+                ("en", "Optional analysis packs"),
+                ("ko", "선택 분석 팩"),
+            ):
+                page = await self.call(
+                    "connection_status", guide="packs", language=language
+                )
+                self.assertEqual(set(page), {"guide", "mode"})
+                for text in (
+                    label,
+                    "ONNX Runtime",
+                    "Drum-Bleed-1.zip",
+                    "drum-bleed-1.onnx",
+                ):
+                    self.assertIn(text, page["guide"])
+            self.assertEqual(
+                await self.call("connection_status", include_packs=False),
+                {"mode": "unselected"},
+            )
+            for value in ("true", 1, 0, None, [], {}):
+                with self.assertRaisesRegex(ValueError, "boolean"):
+                    await self.call("connection_status", include_packs=value)
+            for key in ("path", "enable", "download", "import"):
+                with self.assertRaisesRegex(ValueError, "extra arguments"):
+                    await self.call(
+                        "connection_status", include_packs=True, **{key: "small"}
+                    )
+        self.dialog.assert_not_called()
+
+    async def test_pack_status_separates_files_selection_and_availability(self):
+        root = self.root / "packs"
+        self.enterContext(patch.object(registry, "ROOT", root))
+        catalog = {
+            key: replace(
+                pack, size=len(key), digest=hashlib.sha256(key.encode()).hexdigest()
+            )
+            for key, pack in registry.PACKS.items()
+        }
+        self.enterContext(patch.object(registry, "PACKS", catalog))
+        supported = self.enterContext(
+            patch.object(registry, "supported", return_value=True)
+        )
+        self.enterContext(patch.object(registry, "manage", side_effect=AssertionError))
+        self.enterContext(patch("models.runtime.infer", side_effect=AssertionError))
+        self.enterContext(patch("studio.audio_io.reader", side_effect=AssertionError))
+
+        async def status():
+            result = await self.call("connection_status", include_packs=True)
+            self.assertEqual(result["mode"], "unselected")
+            payload = json.dumps(result)
+            self.assertNotIn(str(self.root), payload)
+            for pack in catalog.values():
+                for private in (pack.filename, pack.digest, "https://"):
+                    self.assertNotIn(private, payload)
+            return result["packs"]
+
+        empty = await status()
+        self.assertTrue(
+            all(item["state"] == "absent" for item in empty["files"].values())
+        )
+        self.assertFalse(root.exists())
+        root.mkdir(mode=0o700)
+        for key, pack in catalog.items():
+            (root / pack.filename).write_bytes(key.encode())
+        active = root / "active.json"
+        active.write_text(
+            json.dumps({key: registry._selection(key) for key in ("ensemble", "bass")})
+        )
+        before = {p: p.stat().st_mtime_ns for p in root.iterdir()}
+        result = await status()
+        self.assertEqual({p: p.stat().st_mtime_ns for p in root.iterdir()}, before)
+        self.assertNotIn("enabled", result["files"]["runtime"])
+        self.assertFalse(result["files"]["drums"]["download"])
+        for key in ("small", "full", "guitar"):
+            self.assertTrue(result["files"][key]["available"])
+            self.assertFalse(result["files"][key]["enabled"])
+        for key in ("ensemble", "bass"):
+            self.assertEqual(result["modes"][key], {"available": True, "enabled": True})
+        (root / catalog["full"].filename).write_bytes(b"bad!")
+        broken = await status()
+        self.assertEqual(broken["files"]["full"]["state"], "invalid")
+        self.assertEqual(
+            broken["modes"]["ensemble"], {"available": False, "enabled": True}
+        )
+        self.assertTrue(broken["modes"]["bass"]["available"])
+        (root / catalog["runtime"].filename).unlink()
+        missing = await status()
+        self.assertFalse(missing["modes"]["bass"]["available"])
+        self.assertFalse(missing["files"]["small"]["available"])
+        (root / catalog["runtime"].filename).write_bytes(b"runtime")
+        supported.return_value = False
+        unsupported = await status()
+        self.assertFalse(unsupported["supported"])
+        self.assertFalse(unsupported["modes"]["bass"]["available"])
+        self.dialog.assert_not_called()
+        self.assertIsNone(self.server.session)
+
+    async def test_pack_status_withholds_errors_and_inconsistent_results(self):
+        with patch.object(registry, "listing", side_effect=OSError(str(self.song))):
+            reply = await self.call("connection_status", include_packs=True)
+            self.assertEqual(
+                reply, {"mode": "unselected", "packs": {"status": "unavailable"}}
+            )
+        with (
+            patch.object(registry, "snapshot", side_effect=[((), 1), ((), 2)]),
+            patch.object(registry, "listing", return_value={}),
+        ):
+            retry = await self.call("connection_status", include_packs=True)
+            self.assertEqual(retry, reply)
 
     async def test_comparison_progress_waits_for_worker_success(self):
         await self.pick()
@@ -257,8 +380,24 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
     async def test_unclear_tempo_or_failed_detector_keeps_manual_setup(self):
         await self.pick()
         self.assertEqual(self.server.tempo.bpm, 120)
+        self.enterContext(
+            patch("models.registry.signature", return_value=[("small", "digest")])
+        )
         for check, status in [
             (Estimate((72, 144)), "ambiguous"),
+            (
+                Estimate(
+                    (120,),
+                    evidence={"pack": "small", "status": "half_double", "bpm": 60},
+                ),
+                "conflicted",
+            ),
+            (
+                Estimate(
+                    (120,), evidence={"pack": "small", "status": "different", "bpm": 95}
+                ),
+                "conflicted",
+            ),
             (OSError(), "unknown"),
         ]:
             with patch.object(agent_session, "estimate", side_effect=[check]):
@@ -274,6 +413,110 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
             manual = await self.call("suggest_setup", bpm=72, **args)
             self.assertEqual(manual["bpm"], 72)
             self.assertFalse(manual["estimated"])
+
+    async def test_automatic_tempo_tracks_beat_pack_and_retries_failed_inference(self):
+        selected = self.enterContext(
+            patch("models.registry.signature", return_value=[])
+        )
+        page = await self.call("choose_recordings")
+        args = {"instrument": "bass", "recordings": [page["tracks"][0][0]]}
+        helper = self.enterContext(patch("tempo_estimate.runtime.beats"))
+        helper.return_value = {"pack": "small", "status": "different", "bpm": 95}
+        selected.return_value = [("guitar", "g"), ("runtime", "r")]
+        self.assertEqual((await self.call("suggest_setup", **args))["bpm"], 120)
+        helper.assert_not_called()
+        selected.return_value = [("small", "s"), ("runtime", "r")]
+        manual = await self.call("suggest_setup", bpm=119, **args)
+        self.assertEqual(manual["bpm"], 119)
+        helper.assert_not_called()
+        for _ in range(2):
+            result = await self.call("suggest_setup", **args)
+            self.assertTrue(result["requires_bpm"])
+            self.assertEqual(result["tempo"]["status"], "conflicted")
+        self.assertEqual(helper.call_count, 1)
+        selected.return_value = [("small", "s"), ("runtime", "repaired")]
+        helper.return_value = {"pack": "small", "status": "dsp_fallback"}
+        self.assertEqual((await self.call("suggest_setup", **args))["bpm"], 120)
+        helper.return_value = {"pack": "small", "status": "half_double", "bpm": 60}
+        self.assertTrue((await self.call("suggest_setup", **args))["requires_bpm"])
+        selected.return_value = []
+        helper.return_value = None
+        self.assertEqual((await self.call("suggest_setup", **args))["bpm"], 120)
+        self.assertIsNone(self.server.tempo.evidence)
+        self.assertEqual(helper.call_count, 4)
+
+    async def test_player_hint_expires_on_beat_changes_and_worker_recovery(self):
+        selected = self.enterContext(
+            patch("models.registry.signature", return_value=[])
+        )
+        page = await self.call("choose_recordings")
+        args = {"instrument": "bass", "recordings": [page["tracks"][0][0]]}
+        home = self.server.session
+        assert home is not None
+        scan = projects.scan(self.song)
+
+        await self.call("suggest_setup", **args)
+        selected.return_value = [("runtime", "r"), ("guitar", "g")]
+        self.assertEqual(proposal(home, scan)["bpm"], 120)
+        selected.return_value = [("runtime", "r"), ("ensemble", "s"), ("ensemble", "f")]
+        self.assertIsNone(proposal(home, scan))
+        with patch("tempo_estimate.runtime.beats") as model:
+            model.return_value = {"pack": "ensemble", "status": "different", "bpm": 95}
+            self.assertTrue((await self.call("suggest_setup", **args))["requires_bpm"])
+            selected.return_value = []
+            self.assertIsNone(proposal(home, scan))
+
+            selected.return_value = [("runtime", "r"), ("small", "s")]
+            model.return_value = {"pack": "small", "status": "dsp_fallback"}
+            self.assertTrue((await self.call("suggest_setup", **args))["estimated"])
+            self.assertEqual(proposal(home, scan)["bpm"], 120)
+            model.return_value = {"pack": "small", "status": "half_double", "bpm": 60}
+            self.assertTrue((await self.call("suggest_setup", **args))["requires_bpm"])
+            self.assertIsNone(proposal(home, scan))
+
+            await self.call("suggest_setup", bpm=119, **args)
+            selected.return_value = [("runtime", "other"), ("small", "s")]
+            self.assertTrue((await self.call("suggest_setup", **args))["requires_bpm"])
+            self.assertEqual(proposal(home, scan)["bpm"], 119)
+            self.assertFalse(proposal(home, scan)["estimated"])
+
+    async def test_automatic_draft_needs_provenance_and_stable_setup_settings(self):
+        page = await self.call("choose_recordings")
+        args = {"instrument": "bass", "recordings": [page["tracks"][0][0]]}
+        home = self.server.session
+        assert home is not None
+        await self.call("suggest_setup", **args)
+        path = home / "DesktopLink/setup.json"
+        legacy = json.loads(path.read_text())
+        del legacy["beat_key"]
+        path.write_text(json.dumps(legacy))
+        self.assertIsNone(proposal(home, projects.scan(self.song)))
+        with (
+            patch("models.registry.snapshot", side_effect=[((), 1), ((), 3)]),
+            self.assertRaisesRegex(ToolError, "Beat settings changed"),
+        ):
+            await self.call("suggest_setup", **args)
+        self.assertEqual(json.loads(path.read_text()), legacy)
+
+    async def test_tempo_rejects_mid_measurement_switch_and_stale_source(self):
+        key = (("small", "s"),)
+        with (
+            patch("models.registry.snapshot", side_effect=[(key, 1), (key, 3)]),
+            patch(
+                "tempo_estimate.runtime.beats",
+                return_value={"pack": "small", "status": "agree", "bpm": 120},
+            ),
+        ):
+            page = await self.call("choose_recordings")
+        self.assertEqual(page["tempo"]["status"], "unknown")
+        args = {"instrument": "bass", "recordings": [page["tracks"][0][0]]}
+        self.assertEqual((await self.call("suggest_setup", **args))["bpm"], 120)
+        (self.song / "KickIn.wav").touch()
+        with (
+            patch("models.registry.signature", return_value=list(key)),
+            self.assertRaisesRegex(ToolError, "recordings changed"),
+        ):
+            await self.call("suggest_setup", **args)
 
     async def test_unshared_chat_gets_only_a_next_step_and_no_project_actions(self):
         await self.pick()
@@ -509,6 +752,16 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("model_evidence", await self.call("current_project"))
         beats = {"pack": "small", "status": "half_double"}
         valid = {"beats": beats, "guitar": {"pack": "guitar", "status": "dsp_fallback"}}
+        drums = {"pack": "drums", "status": "evidence"}
+        summary["model_evidence"] = {"drums": {**drums, "status": "dsp_fallback"}}
+        exchange(request, home)
+        self.assertEqual(
+            (await self.call("current_project"))["model_evidence"],
+            summary["model_evidence"],
+        )
+        valid["drums"] = drums
+        valid["bass"] = {"pack": "bass", "status": "evidence"}
+        valid["beats"] = {"pack": "ensemble", "status": "different"}
         summary["model_evidence"] = valid
         exchange(request, home)
         self.assertEqual((await self.call("current_project"))["model_evidence"], valid)
@@ -526,6 +779,12 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
             {"beats": {"pack": "small", "status": ["agree"]}},
             {"beats": valid["guitar"]},
             {"guitar": beats},
+            {"bass": {**valid["bass"], "review_samples": [100]}},
+            {"guitar": {**valid["guitar"], "sustained": 3}},
+            {"bass": valid["guitar"]},
+            {"drums": valid["guitar"]},
+            {"drums": {**drums, "path": path}},
+            {"drums": {**drums, "status": "agree"}},
         ):
             summary["model_evidence"] = bad
             with self.assertRaisesRegex(ValueError, "pack status"):

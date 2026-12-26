@@ -10,6 +10,7 @@ import {
 } from "./LiveSession";
 import {
   checkLabel,
+  estimateExpired,
   instrumentLabel,
   mainTrack,
   modelOutcomes,
@@ -83,6 +84,7 @@ declare global {
   interface Window {
     acceptFolder?: (folder: string) => void;
     songHost?: Obj;
+    prepareBakTuneUpdate?: () => Promise<"recent" | "idle" | "blocked">;
     finishBakTune?: () => void;
     saveBakTuneDraft?: () => void;
   }
@@ -183,6 +185,8 @@ export function Songs({
   const [changes, setChanges] = useState<string[]>([]);
   const [downbeat, setDownbeat] = useState(0);
   const [bpm, setBpm] = useState(120);
+  const [estimateId, setEstimateId] = useState<string>();
+  const expired = estimateExpired(estimateId, bpm, hint);
   const [project, setProject] = useState<Obj>();
   const [review, setReview] = useState<Obj>();
   const [analysis, setAnalysis] = useState<Timing>();
@@ -191,16 +195,14 @@ export function Songs({
   const [busy, progress] = useState("");
   const [error, fail] = useState("");
   const [notice, note] = useState("");
-  const playbackHint = t(
-    "재생을 멈추고 새 제안을 열어 주세요.",
-    "Pause to review the proposal.",
-  );
   const [chart, setChart] = useState("");
   const [cleaning, confirmClean] = useState(false);
   const [confirmed, acknowledge] = useState(false);
   const [inspecting, inspect] = useState(false);
   const [sharing, setSharing] = useState<Obj>({});
-  const [follow, setFollow] = useState(true);
+  const [stopped, setStopped] = useState(false);
+  const published = useRef<{ revision: string; analysis: Timing } | null>(null);
+  const [pauseTick, setPauseTick] = useState(0);
   const [cue, setCue] = useState<Cue>();
   const [suggestion, setSuggestion] = useState<Suggestion>();
   const latestReply = useRef("");
@@ -230,7 +232,7 @@ export function Songs({
         sharing.review,
         sharing.reviewRevision,
       ]);
-  const shared = stale ? "" : sharing.token || "";
+  const shared = stopped || stale ? "" : sharing.token || "";
   const [songNotes, setSongNotes] = useState<SongNote[]>([]);
   const [tab, select] = useState("compare");
   const job = useRef("");
@@ -289,6 +291,7 @@ export function Songs({
     remember(list);
   }
   function clear() {
+    published.current = null;
     setArchive(undefined);
     setLegacy(undefined);
     setChanges([]);
@@ -299,6 +302,7 @@ export function Songs({
     setHint(undefined);
     setSnapshot(undefined);
     setBpm(120);
+    setEstimateId(undefined);
     setAnalysis(undefined);
     setReview(undefined);
     setProject(undefined);
@@ -396,6 +400,34 @@ export function Songs({
     !archive &&
     !folder &&
     !project;
+  const prepareUpdate = useEffectEvent(
+    async (): Promise<"recent" | "idle" | "blocked"> => {
+      if (idle) return "idle";
+      if (
+        !editorOpen ||
+        !path ||
+        busy ||
+        inspecting ||
+        closing.current ||
+        confirmation ||
+        choiceStatus === "failed" ||
+        stopped ||
+        document.querySelector("dialog:modal")
+      )
+        return "blocked";
+      commitNumber();
+      if (savingChoice.current) await savingChoice.current;
+      if (draft.current && !(await draft.current.flush())) return "blocked";
+      // Only resume the exact saved project, never a different recent item.
+      return recent()[0]?.path === path ? "recent" : "blocked";
+    },
+  );
+  useEffect(() => {
+    window.prepareBakTuneUpdate = () => prepareUpdate();
+    return () => {
+      delete window.prepareBakTuneUpdate;
+    };
+  }, []);
   useEffect(() => {
     void invoke("player_editor", {
       idle,
@@ -432,7 +464,7 @@ export function Songs({
       progress("");
     }
   }
-  async function load(p: Obj) {
+  async function load(p: Obj, creating = false) {
     const r =
       p.current && p.ready
         ? await api("song_open", { project: p.project })
@@ -451,11 +483,20 @@ export function Songs({
       setRows(restored);
       setChart("");
     }
+    published.current = null;
+    setStopped(false);
+    setAnalysis(undefined);
     setProject(p);
     show(true);
     setReview(r);
     select(r || editor?.active ? "compare" : "ai");
     saveList(p, r);
+    if (p.ready && p.connected && !creating) {
+      progress(t("타이밍 분석 중", "Analyzing timing"));
+      setAnalysis(
+        await api<Timing>("analyze", { project: p.project, job: job.current }),
+      );
+    }
   }
   const [recoverDrums, setRecoverDrums] = useState(false);
   const [repair, setRepair] = useState<{
@@ -508,7 +549,10 @@ export function Songs({
               }))
             : scan.tracks,
         );
-        if (scan.hint) setBpm(scan.hint.bpm);
+        if (scan.hint) {
+          setBpm(scan.hint.bpm);
+          if (scan.hint.estimated) setEstimateId(scan.hint.id);
+        }
         setHint(scan.hint);
         setSnapshot(scan.snapshot);
         show(true);
@@ -544,6 +588,7 @@ export function Songs({
     const config = {
       group,
       folder,
+      estimateId,
       seconds: downbeat,
       changes: changes.length ? changes : ["1:" + bpm + ":4/4"],
     };
@@ -574,7 +619,7 @@ export function Songs({
       },
     );
   }
-  async function create(selection: ImportSelection, share: boolean) {
+  async function create(selection: ImportSelection) {
     const title = Array.from(basename(folder).normalize("NFC"))
       .slice(0, 48)
       .join("");
@@ -592,6 +637,7 @@ export function Songs({
           project: dest,
           job,
           bpm,
+          estimateId,
           ...selection,
           snapshot,
           ...(changes.length ? { tempoChanges: changes } : {}),
@@ -605,7 +651,7 @@ export function Songs({
               }
             : {}),
         });
-        await load(p);
+        await load(p, true);
         select("analysis");
         progress(t("곡 전체 분석 중", "Analyzing the full song"));
         const result = await api<Timing>("analyze", {
@@ -613,10 +659,6 @@ export function Songs({
           job,
         });
         setAnalysis(result);
-        if (share) {
-          progress(t("분석 결과 공유 중", "Sharing measurements"));
-          await shareProject(p, result, undefined);
-        }
       },
       true,
     );
@@ -626,11 +668,18 @@ export function Songs({
     let current = r;
     const opts = { project: path, review: r.review, release: r.release };
     window.songHost = {
-      loading,
+      loading: (value: boolean) => {
+        loading(value);
+        if (!value) setPauseTick((n) => n + 1);
+      },
       proposal: proposal?.sections,
       switching: () => lock.current,
+      // Seeking and looping can also call stop(). Check the actual transport
+      // after the synchronous restart rather than swapping takes mid-seek.
       paused: () =>
-        note((message) => (message === playbackHint ? "" : message)),
+        queueMicrotask(() => {
+          if (!window.songHost?.isPlaying?.()) setPauseTick((n) => n + 1);
+        }),
       player: { ...r.player, locale },
       timing: { rows: [], cuts: [], demo: [], ...r.timing },
       digest: sha256,
@@ -771,10 +820,28 @@ export function Songs({
       if (action !== "storage") await api(action, { ...args, project: path });
       setStorage(await api("storage", { project: path }));
     });
-  async function connect(job: string) {
-    await shareProject(project!, analysis ?? (await measure(job)), review);
-  }
-  async function shareProject(project: Obj, measured: Timing, review?: Obj) {
+  // Publish only after saving. One fresh binding per committed revision;
+  // idle polls, focus changes and unsaved drafts never renew a stopped link.
+  useEffect(() => {
+    if (!project?.connected || !project.ready || !analysis || stopped || busy)
+      return;
+    const previous = published.current;
+    if (previous?.revision === stateRevision && previous.analysis === analysis)
+      return;
+    // Do not take the foreground task lock here. A second busy transition
+    // would steal focus from an editor restored just after analysis.
+    const snapshot = { revision: stateRevision, analysis };
+    published.current = snapshot;
+    void shareProject(project, analysis, review, !!previous).catch((error) => {
+      if (published.current === snapshot) fail(String(error));
+    });
+  }, [stateRevision, analysis, stopped, busy, project?.connected]);
+  async function shareProject(
+    project: Obj,
+    measured: Timing,
+    review: Obj | undefined,
+    refresh: boolean,
+  ) {
     const instrument = project.instrument ?? "drums";
     const targets = project.microphones.map(
       (id: string) => project.tracks.find((x: Track) => x.id === id)?.name,
@@ -785,6 +852,7 @@ export function Songs({
     });
     const token = uid();
     await api("share", {
+      refresh,
       project: project.project,
       review: review?.review ?? null,
       reviewRevision: review?.revision ?? 0,
@@ -865,37 +933,67 @@ export function Songs({
   const activeSuggestion =
     shared && suggestion?.token === shared ? suggestion : undefined;
   const activeCue = shared && cue?.token === shared ? cue : undefined;
-  function previewProposal(next: Suggestion) {
-    if (next.token !== shared || lock.current) return;
-    if (listening && window.songHost?.isPlaying?.()) {
-      note(playbackHint);
+  // A proposal received while the transport or editor is busy remains queued.
+  // Revalidate its binding in song_prepare and never retry a failed edit in a loop.
+  const stagePending = useEffectEvent(() => {
+    if (
+      !activeSuggestion ||
+      lock.current ||
+      working ||
+      inspecting ||
+      confirmation ||
+      closing.current ||
+      savingChoice.current ||
+      document.hidden ||
+      (listening &&
+        (!window.songHost?.isPlaying || window.songHost.isPlaying())) ||
+      (tab === "compare" && !listening && draft.current?.active) ||
+      document.querySelector("dialog:modal") ||
+      document.activeElement?.matches(
+        'input:not([type="checkbox"]),textarea,select,[contenteditable="true"]',
+      )
+    )
       return;
-    }
-    void compare(next);
-  }
-  const receive = useEffectEvent((next: Suggestion, deferred: boolean) => {
+    setSuggestion(undefined);
+    void compare(activeSuggestion);
+  });
+  useEffect(() => {
+    if (!activeSuggestion) return;
+    const tryStage = () => stagePending();
+    let timer = window.setTimeout(tryStage, 0);
+    const afterBlur = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(tryStage, 0);
+    };
+    document.addEventListener("focusout", afterBlur);
+    document.addEventListener("visibilitychange", tryStage);
+    document.addEventListener("close", tryStage, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tryStage);
+      document.removeEventListener("focusout", afterBlur);
+      document.removeEventListener("close", tryStage, true);
+    };
+  }, [
+    activeSuggestion,
+    pauseTick,
+    working,
+    inspecting,
+    confirmation,
+    listening,
+    tab,
+    draftStatus,
+  ]);
+  function receive(next: Suggestion) {
     if (next.token !== shared || latestReply.current === next.id) return;
     latestReply.current = next.id;
     setSuggestion(next);
-    if (
-      follow &&
-      !listening &&
-      !inspecting &&
-      !lock.current &&
-      !busy &&
-      !draft.current?.active &&
-      !document.querySelector("dialog:modal") &&
-      !deferred &&
-      !document.activeElement?.matches(
-        'input:not([type="checkbox"]),textarea,select,[contenteditable="true"]',
-      ) &&
-      !document.hidden
-    )
-      previewProposal(next);
-  });
+  }
   useLiveChanges(
-    active && !project && folder && folder === initialFolder ? folder : shared,
-    async (current, deferred) => {
+    active && !project && folder && (folder === initialFolder || estimateId)
+      ? folder
+      : shared,
+    async (current) => {
       if (lock.current || busy) return false;
       if (!project && folder) {
         const scan = await api("setup_hint", { folder, snapshot });
@@ -913,13 +1011,12 @@ export function Songs({
       const next = inbox.reply;
       if (next?.token === shared && next.source !== "web") {
         acknowledge(true);
-        if (next.id && next.sections?.length) receive(next, deferred);
+        if (next.id && next.sections?.length) receive(next);
       }
       const activity: Cue | undefined = inbox.activity;
       if (activity?.token === shared && activity) {
         setCue(activity);
         if (
-          follow &&
           !listening &&
           activity.stage !== "failed" &&
           !next?.sections &&
@@ -947,29 +1044,25 @@ export function Songs({
         ),
       );
     },
+    !project && !!(estimateId || hint?.estimated),
   );
   const live = shared && !busy && (
     <LiveSession
-      {...{ t, follow }}
+      t={t}
       compact={!!listening}
-      toggle={setFollow}
       seen={confirmed}
       cue={activeCue}
       suggestion={activeSuggestion}
-      action={
-        activeSuggestion &&
-        btn(
-          t("새 제안 듣기", "Review proposal"),
-          () => previewProposal(activeSuggestion),
-          true,
-        )
-      }
     />
   );
   const stopSharing = btn(t("공유 중단", "Stop sharing"), () =>
     run(t("해제 중", "Stopping sharing"), async () => {
       try {
         await api("unshare", { token: sharing.token });
+        published.current = null;
+        setStopped(true);
+        setSuggestion(undefined);
+        setCue(undefined);
         note(t("공유를 중단했어요.", "Sharing stopped."));
       } finally {
         await refreshSharing();
@@ -1100,13 +1193,7 @@ export function Songs({
         <header>
           {mark}
           {msg}
-          {live}
-          {!shared &&
-            !busy &&
-            !stale &&
-            btn(t("AI와 비교본 공유", "Share comparison"), () =>
-              run(t("공유 중", "Sharing"), connect, true),
-            )}
+          {activeSuggestion && live}
           <div className="player-options">
             <span role="status">
               {choiceStatus === "failed"
@@ -1400,8 +1487,11 @@ export function Songs({
                 {...{
                   t,
                   bpm,
-                  setBpm: (v: number) => {
+                  estimateId,
+                  expired,
+                  setBpm: (v: number, source?: string) => {
                     setArchive(undefined);
+                    setEstimateId(source);
                     setBpm(v);
                   },
                   changes,
@@ -1443,7 +1533,12 @@ export function Songs({
                       "Select Drums above, set the original tempo and downbeat, then choose the previous group.json. Mic order comes from the archive.",
                     )}
                   </p>
-                  {btn(t("편집 기록 확인", "Check archive"), restoreArchive)}
+                  {btn(
+                    t("편집 기록 확인", "Check archive"),
+                    restoreArchive,
+                    false,
+                    expired,
+                  )}
                   {archive && (
                     <div className="setting">
                       <div>
@@ -1466,6 +1561,7 @@ export function Songs({
                         t("새 프로젝트로 저장", "Save as new project"),
                         importArchive,
                         true,
+                        expired,
                       )}
                     </div>
                   )}
@@ -1523,48 +1619,27 @@ export function Songs({
                             ? t("AI가 확인했어요", "Seen by your assistant")
                             : shared
                               ? t("응답 대기 중", "Awaiting response")
-                              : t("공유 전", "Ready to share")
+                              : stopped
+                                ? t("공유 중단됨", "Sharing stopped")
+                                : t("연결된 곡 없음", "No linked song")
                       }
                     />
                   }
                 >
                   <div className="setting">
                     <div>
-                      <b>
-                        {t(
-                          "1. 현재 연주를 분석해 AI와 공유",
-                          "1. Share timing with your assistant",
-                        )}
-                      </b>
+                      <b>{t("현재 곡 자동 연결", "Automatic session link")}</b>
                       <p>
                         {t(
-                          "녹음은 이 Mac에 두고 곡명, 파일명, 역할, 분석, 선택과 메모를 연결한 AI에 공유해요. AI에서 진행 중인 작업을 확인하거나 취소할 수 있어요.",
-                          "Audio stays on this Mac. Connected assistants can read song and file names, roles, timing, choices and notes, and check or cancel running tasks.",
+                          "연결한 폴더의 곡을 열거나 저장하면 AI가 곡명, 트랙 이름, 분석 결과, 선택과 메모를 확인할 수 있어요. 녹음은 이 Mac에 남아요.",
+                          "When you open or save a song from the connected folder, your assistant can read song and track names, timing, choices and notes. Audio stays on this Mac.",
                         )}
                       </p>
                     </div>
-                    {btn(
-                      shared
-                        ? t("다시 공유", "Refresh snapshot")
-                        : analysis
-                          ? t("현재 상태 공유", "Share snapshot")
-                          : t("분석하고 공유", "Analyze and share"),
-                      () =>
-                        run(
-                          analysis
-                            ? t("공유 중", "Sharing")
-                            : t("분석 후 공유 중", "Analyzing and sharing"),
-                          connect,
-                          !analysis,
-                        ),
-                      !shared || stale,
-                    )}
                   </div>
                   <div className="setting">
                     <div>
-                      <b>
-                        {t("2. AI 대화창에서 요청", "2. Ask your assistant")}
-                      </b>
+                      <b>{t("AI 대화창에서 요청", "Ask your assistant")}</b>
                       <p>
                         {t(
                           `“박튠에서 공유한 곡의 ${name} 타이밍을 보고, 함께 들어볼 구간을 플레이어로 보내 줘.”`,
@@ -1576,24 +1651,36 @@ export function Songs({
                       t("연결 확인과 제안 받기", "Check for proposals"),
                       () =>
                         run(t("확인 중", "Checking"), async () => {
-                          const { reply, song_notes } = await api("inbox", {
+                          const { id, reply, song_notes } = await api("inbox", {
                             token: shared,
                             project: path,
                           });
-                          if (!shared || reply?.token !== shared) {
+                          if (
+                            !shared ||
+                            id !== project.id ||
+                            (reply && reply.token !== shared)
+                          ) {
                             await refreshSharing();
                             throw Error(
                               t(
-                                "상태를 공유하고 AI에게 박튠에서 공유한 곡을 확인해 달라고 요청하세요.",
-                                "Share first and ask your assistant to check your BakTune song.",
+                                "연결한 녹음 폴더의 작업을 열고 AI에게 곡을 확인해 달라고 요청하세요.",
+                                "Open a project from the connected folder and ask your assistant to check the song.",
                               ),
                             );
                           }
                           setSongNotes(song_notes || []);
+                          if (!reply) {
+                            note(
+                              t(
+                                "아직 도착한 제안이 없어요.",
+                                "No proposals yet.",
+                              ),
+                            );
+                            return;
+                          }
                           acknowledge(reply.source !== "web");
                           if (reply.sections && reply.id) {
-                            latestReply.current = reply.id;
-                            setSuggestion(reply);
+                            receive(reply);
                           } else if (reply.sections && !draft.current?.active) {
                             setRows(reply.sections);
                             setChart(reply.view || "");
@@ -1673,8 +1760,8 @@ export function Songs({
                         <b>{t("공유 관리", "Sharing")}</b>
                         <p>
                           {t(
-                            "선택을 바꾼 뒤에는 다시 공유하세요. 폴더 접근도 끊으려면 AI 대화에서 녹음 폴더 연결 해제를 요청하세요.",
-                            "Share again after changes. To revoke folder access too, ask your assistant to disconnect the recordings.",
+                            "공유를 중단하면 이 곡을 다시 열 때까지 유지돼요. 폴더 접근도 끊으려면 AI에게 녹음 폴더 연결 해제를 요청하세요.",
+                            "Sharing stays off until you reopen this song. To revoke folder access too, ask your assistant to disconnect the recordings.",
                           )}
                         </p>
                       </div>

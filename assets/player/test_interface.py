@@ -204,6 +204,12 @@ class InterfaceTests(unittest.TestCase):
                     assert.equal(bins[2*x+1], high);
                   }
                 }
+                const one = peaks.forView(0,.1,801);
+                const two = peaks.forView(.7,.1,801);
+                assert.equal(peaks.forView(0,.1,801), one);
+                assert.equal(peaks.forView(.7,.1,801), two);
+                peaks.forView(.5,.1,801);
+                assert.notEqual(peaks.forView(0,.1,801), one);
                 const overview = x => Math.floor(x * frames / 697) * ch;
                 compare(peaks.columns(697, overview), 697, overview);
                 for (const [start, span, width] of [
@@ -217,6 +223,81 @@ class InterfaceTests(unittest.TestCase):
               }
             }
             assert.equal(waveformPeaks(new Int16Array(551),44100,1).peak, 1);
+            """,
+            ],
+            check=True,
+        )
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for JS regression")
+    def test_wipe_damage_and_fractional_fallback(self):
+        waves = (ROOT / "waves.js").read_text()
+        move = waves[
+            waves.index("function moveWipe(") : waves.index("function drawScene(")
+        ]
+        subprocess.run(
+            [
+                "node",
+                "-e",
+                """
+            const assert = require("node:assert/strict");
+            const pair=false, w=1000, h=259, plot={clientWidth:w}, mounted=true, left=77, right=991;
+            const canvas={clientHeight:h,height:h*2}, window={devicePixelRatio:2};
+            let split=.501, drawnRatio=2, strip=null, buttons=[], depth=0, full=0, partial=0;
+            const clearHover=()=>{}, draw=()=>full++;
+            const c={
+              save(){depth++}, restore(){depth--}, scale(){}, setTransform(){},
+              beginPath(){}, rect(){}, clip(){},
+              clearRect(x,y,width,height) {
+                assert.ok(Number.isInteger(x) && Number.isInteger(width));
+                assert.ok(x<1068 && x+width>1070 && width<10);
+              },
+            };
+            function drawScene() {
+              assert.ok(strip.start<=533 && strip.end>=536);
+              partial++;
+            }
+            """
+                + move
+                + """
+            moveWipe(.5);
+            assert.equal(partial,1);
+            assert.equal(strip,null);
+            assert.equal(depth,0);
+            drawnRatio=window.devicePixelRatio=1.25;
+            moveWipe(.5);
+            drawnRatio=window.devicePixelRatio=2;
+            plot.clientWidth=990;
+            moveWipe(.5);
+            assert.equal(full,2);
+            assert.equal(partial,1);
+            """,
+            ],
+            check=True,
+        )
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for JS regression")
+    def test_dormant_lanes_are_lossless_after_playback(self):
+        waves = (ROOT / "waves.js").read_text()
+        pcm = waves[waves.index("function pcm(") : waves.index("function get(k)")]
+        subprocess.run(
+            [
+                "node",
+                "-e",
+                """
+            const assert = require("node:assert/strict");
+            const decoded=[], frames=65539, buf=[];
+            """
+                + pcm
+                + """
+            for(const ch of [1,2]) {
+              const input = Int16Array.from({length:frames*ch}, (_,i)=>i*79);
+              buf[0]={numberOfChannels:ch, copyFromChannel(out,c,i){
+                assert.ok(out.length<=8192);
+                for(let j=0;j<out.length && i+j<frames;j++)
+                  out[j]=input[(i+j)*ch+c]/32768;
+              }};
+              assert.deepEqual(pcm(0),input);
+            }
             """,
             ],
             check=True,

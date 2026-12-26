@@ -11,6 +11,7 @@ import json
 import tempfile
 from collections import Counter
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 from kit_transfer import source
@@ -68,12 +69,16 @@ def scene(pair, rate, seed, mode, gain, delay_kind):
     )
 
 
+class _Extras(TypedDict, total=False):
+    power: float
+
+
 def known(tag, wave, probes, rate):
     from core.onsets import OnsetEvent
 
     out = []
     for t, strength in probes:
-        kwargs = {}
+        kwargs: _Extras = {}
         if "power" in OnsetEvent.__dataclass_fields__:
             kwargs["power"] = float(
                 np.mean((wave[t : t + round(0.024 * rate)].astype(float) / 32768) ** 2)

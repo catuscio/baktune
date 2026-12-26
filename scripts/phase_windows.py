@@ -3,6 +3,7 @@
 from contextlib import ExitStack, contextmanager
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
@@ -86,6 +87,47 @@ def _compare_band(entry, *, rate, pairs, raw, output, window, arms):
     return result
 
 
+class _FadeCenter(NamedTuple):
+    band: tuple[float, float]
+    ms: float
+    change: np.ndarray
+    level: np.ndarray
+    active: np.ndarray
+    lost: np.ndarray
+
+
+def _fade_center(left, right, heard, rate, pairs):
+    """Catch broadband sum loss masked by intact side energy over a short join."""
+
+    def power(samples):
+        data = np.asarray(samples, dtype=np.float64)
+        gram = (data.T @ data) / len(data)
+        ratio, level = ratios(gram, pairs)
+        i, j = pairs
+        # Require each microphone to be active above -65 dBFS.
+        return ratio, level, np.minimum(gram[i, i], gram[j, j]) > 10 ** (-65 / 10)
+
+    left_ratio, left_level, left_active = power(left)
+    right_ratio, right_level, right_active = power(right)
+    heard_ratio, heard_level, heard_active = power(heard)
+    # Compare against *both* dry handles. Ignore already opposed pairs
+    # and require 6 dB absolute sum loss in addition to the usual 3 dB
+    # loss relative to separate channel power. Common gain cancels out.
+    ref = np.minimum(left_ratio, right_ratio)
+    active = left_active & right_active & heard_active & (ref >= 0.5)
+    dry = np.minimum(left_ratio * left_level, right_ratio * right_level)
+    lost = heard_ratio * heard_level <= 10 ** (-6 / 10) * dry
+    delta = 10 * np.log10(np.maximum(heard_ratio, 1e-20) / np.maximum(ref, 1e-20))
+    return _FadeCenter(
+        (0, rate / 2),
+        round(1000 * len(heard) / rate, 3),
+        delta,
+        np.minimum(left_level, right_level),
+        active,
+        lost,
+    )
+
+
 def measure(
     rate, edits, read, frames, mics, *, bands=None, instrument="drums", pool=None
 ):
@@ -135,7 +177,26 @@ def measure(
         # Reading stays serial. Pool.map preserves the order of the bands and
         # finishes a window before any source buffer can be reused.
         ordered = pool.map if pool is not None else map
-        yield frame, [row for rows in ordered(compare, filters.items()) for row in rows]
+        rows = [row for group in ordered(compare, filters.items()) for row in group]
+        # The middle half of short fades fits inside the existing read.
+        # Preserve explicit band requests and skip unchanged dry handles.
+        quarter = size // 4
+        width = size - 2 * quarter
+        if bands is None and 0.005 * rate <= width < 0.030 * rate:
+            first = frame + quarter - lo
+            left, right = a[first] - start, b[first] - start
+            if left != right:
+                pos = frame + quarter - start
+                rows.append(
+                    _fade_center(
+                        original[left : left + width],
+                        original[right : right + width],
+                        edited[pos : pos + width],
+                        rate,
+                        pairs,
+                    )
+                )
+        yield frame, rows
 
 
 def summarize(measurements, mics):
@@ -147,10 +208,18 @@ def summarize(measurements, mics):
         if rows is None:
             report["incomplete"].append(frame)
             continue
-        for band, ms, delta, level, valid in rows:
+        for row in rows:
+            if isinstance(row, _FadeCenter):
+                band, ms, delta, level, valid, lost = row
+                # Supplemental evidence only. Underpowered or already
+                # opposed pairs cannot downgrade the long-window result.
+                flags = valid & lost & (delta <= -3)
+            else:
+                band, ms, delta, level, valid = row
+                report["weak"] += int((~valid).sum())
+                flags = valid & (delta <= -3)
             report["measured"] += int(valid.sum())
-            report["weak"] += int((~valid).sum())
-            for i in np.flatnonzero(valid & (delta <= -3)):
+            for i in np.flatnonzero(flags):
                 report["warnings"].append(
                     {
                         "frame": frame,

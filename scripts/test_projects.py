@@ -19,6 +19,55 @@ import projects as p
 from studio import audio_io
 
 
+class ListeningReports(unittest.TestCase):
+    def rank(self, csv, *, pitched=False):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder)
+            (report / "hits.csv").write_text(csv, encoding="utf-8-sig")
+            data = {"sample_rate": 48000, "model_supported": [12000]}
+            return p.ranked_hits(report, pitched, data, "backing")
+
+    def test_legacy_columns_and_reference_order(self):
+        rows, count = self.rank(
+            "source,beat,sub,seconds,vs_grid_ms,vs_backing_ms,flags,bar\n"
+            'kick1,2,e,0.25,2,-30,"edge,listen",1\n\n'
+            "snare1,1,1,0.5,24,,,2\n"
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual([r["sample"] for r in rows], [12000, 24000])
+        self.assertEqual([r["backing"] for r in rows], ["-30", ""])
+        self.assertEqual([r["model_supported"] for r in rows], [True, False])
+        self.assertEqual(rows[0]["flags"], "edge,listen")
+        self.assertNotIn("suggested_samples", rows[0])
+        self.assertNotIn("lead", rows[0])
+
+    def test_string_columns_preserve_empty_and_zero_proposals(self):
+        rows, count = self.rank(
+            "sample,bar,beat,sub,source,vs_grid_ms,flags,vs_reference_ms,"
+            "hold_ms,gap_ms,attack_db_rel,editable,confidence,suggested_samples\n"
+            "12000,1,2,&,bass1,4,,0,123.4,,-11.2,0,0.875,0\n",
+            pitched=True,
+        )
+        self.assertEqual(count, 1)
+        event = rows[0]
+        self.assertEqual(event["sample"], 12000)
+        self.assertEqual(event["reference_ms"], 0.0)
+        self.assertEqual(event["hold_ms"], 123.4)
+        self.assertIsNone(event["gap_ms"])
+        self.assertEqual(event["attack_db_rel"], -11.2)
+        self.assertEqual(event["editable"], 0)
+        self.assertEqual(event["confidence"], 0.875)
+        self.assertEqual(event["suggested_samples"], 0)
+        self.assertIsNone(event["matched_sample"])
+
+    def test_empty_reports_and_truncated_proposals(self):
+        self.assertEqual(self.rank(""), ([], 0))
+        header = "bar,beat,sub,source,vs_grid_ms,flags,sample,suggested_samples\n"
+        self.assertEqual(self.rank(header), ([], 0))
+        with self.assertRaises(ValueError):
+            self.rank(header + "1,1,1,kick1,0,,123\n")
+
+
 class Projects(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -44,6 +93,81 @@ class Projects(unittest.TestCase):
             "microphones": [t["id"] for t in self.tracks[:2]],
             "reference": self.tracks[2]["id"],
         }
+
+    def test_scan_does_not_load_analyzer_or_inference(self):
+        # Use a clean interpreter. Other tests exercise the real DSP first.
+        probe = """
+import json, sys
+from desktop_worker import execute
+scan = execute({"action": "scan", "folder": sys.argv[1]})
+print(json.dumps({
+    "frames": [t["frames"] for t in scan["tracks"]],
+    "loaded": sorted({"numpy", "scipy", "onnxruntime", "model_inference"} & sys.modules.keys()),
+}))
+"""
+        result = subprocess.check_output(
+            [sys.executable, "-EsB", "-c", probe, str(self.folder)],
+            cwd=Path(p.__file__).parent,
+            env={**os.environ, "HOME": str(self.root)},
+        )
+        self.assertEqual(json.loads(result), {"frames": [96000] * 3, "loaded": []})
+
+    def test_automatic_tempo_rechecked_after_copy(self):
+        import project_link
+        import session_setup as setup
+
+        home = self.root / "connection"
+        home.mkdir()
+        (home / "folder.txt").write_text(str(self.folder))
+        self.enterContext(patch.object(project_link, "HOME", home))
+        self.enterContext(patch.object(setup, "beat_settings", return_value=((), None)))
+        scanned = p.scan(self.folder)
+        snapshot = setup.fingerprint(scanned)
+        ids = [snapshot[t["id"]] for t in self.tracks[:2]]
+        setup.suggest(
+            home, "drums", ids, 120, estimated_from=ids, settings=setup.beat_settings()
+        )
+        hint = setup.proposal(home, scanned)
+        self.assertIsNotNone(hint)
+        req = {
+            **self.req,
+            "estimateId": hint["id"],
+            "snapshot": snapshot,
+            "embed": True,
+        }
+        for invalid in (
+            {"estimateId": "superseded"},
+            {"bpm": 60},
+            {"tempoChanges": ["1:95:4/4"]},
+        ):
+            with self.assertRaisesRegex(ValueError, "추정 템포"):
+                p.dispatch({**req, **invalid})
+            self.assertFalse(self.project.exists())
+
+        copy = shutil.copyfile
+
+        def expire(src, dest):
+            result = copy(src, dest)
+            setup.retire_estimate(home)
+            return result
+
+        with (
+            patch.object(shutil, "copyfile", side_effect=expire),
+            self.assertRaisesRegex(ValueError, "추정 템포"),
+        ):
+            p.dispatch(req)
+        self.assertFalse(self.project.exists())
+        # A musician can confirm the same number without the old hint.
+        self.assertEqual(p.dispatch(self.req)["bpm"], 120)
+
+    def test_current_tempo_does_not_follow_embedded_paths(self):
+        hint = {"estimated": True, "id": "initial", "bpm": 120}
+        with patch("session_setup.matching_hint", return_value=hint) as check:
+            state = p.dispatch({**self.req, "estimateId": "initial", "embed": True})
+        self.assertEqual(state["bpm"], 120)
+        self.assertEqual(check.call_count, 2)
+        self.assertEqual(*check.call_args_list)
+        self.assertNotIn("estimateId", (self.project / "project.json").read_text())
 
     def test_reference_ignores_other_performances(self):
         original = self.tracks[2]["path"]
@@ -206,9 +330,13 @@ projects.record_version(sys.argv[1],1,{"id":"a","kind":"drums"})"""
             p.cached_analysis(self.project)
             self.assertTrue(p.cached_analysis(self.project)["cached"])
             signature.return_value = [("small", "digest")]
-            run.return_value = {"model_evidence": {"beats": {"status": "dsp_fallback"}}}
+            run.return_value = {
+                "model_evidence": {"beats": {"pack": "small", "status": "dsp_fallback"}}
+            }
             self.assertFalse(p.cached_analysis(self.project)["cached"])
-            run.return_value = {"model_evidence": {"beats": {"status": "agree"}}}
+            run.return_value = {
+                "model_evidence": {"beats": {"pack": "small", "status": "agree"}}
+            }
             self.assertFalse(p.cached_analysis(self.project)["cached"])
             self.assertTrue(p.cached_analysis(self.project)["cached"])
             self.assertEqual(run.call_count, 3)
@@ -245,12 +373,71 @@ projects.record_version(sys.argv[1],1,{"id":"a","kind":"drums"})"""
         enabled = [("runtime", "digest"), ("small", "digest")]
         with (
             patch.object(p, "_run_engine", return_value={}) as run,
-            patch("models.registry.signature", side_effect=[[], enabled, [], [], []]),
+            patch(
+                "models.registry.signature", side_effect=[[], enabled, [], [], [], []]
+            ),
         ):
             self.assertFalse(p.cached_analysis(self.project)["cached"])
             self.assertFalse(p.cached_analysis(self.project)["cached"])
             self.assertTrue(p.cached_analysis(self.project)["cached"])
             self.assertEqual(run.call_count, 2)
+
+    def test_disable_while_waiting_does_not_replay_enabled_cache(self):
+        p.dispatch(self.req)
+        enabled = (("runtime", "digest"), ("small", "digest"))
+        advice = {"model_evidence": {"beats": {"pack": "small", "status": "agree"}}}
+        with (
+            patch.object(p, "_run_engine", side_effect=[advice, {}]) as run,
+            patch.object(p.registry, "snapshot", return_value=(enabled, 1)) as snapshot,
+        ):
+            self.assertFalse(p.cached_analysis(self.project)["cached"])
+            self.assertTrue(p.cached_analysis(self.project)["cached"])
+            snapshot.side_effect = [(enabled, 1), ((), 2), ((), 2)]
+            result = p.cached_analysis(self.project)
+            self.assertNotIn("model_evidence", result)
+            self.assertFalse(result["cached"])
+            self.assertEqual(run.call_count, 2)
+
+    def test_transient_activation_never_publishes_under_dsp_key(self):
+        p.dispatch(self.req)
+        advice = {"model_evidence": {"drums": {"pack": "drums", "status": "evidence"}}}
+        with (
+            patch.object(p, "_run_engine", side_effect=[advice, {}, {}]) as run,
+            patch.object(p.registry, "snapshot") as snapshot,
+        ):
+            # Both endpoints are DSP-only but the user changed preferences twice.
+            snapshot.side_effect = [((), 1), ((), 3), ((), 3), ((), 5)]
+            with self.assertRaisesRegex(ValueError, "모델"):
+                p.cached_analysis(self.project)
+            self.assertFalse(p.cached_analysis(self.project)["cached"])
+            self.assertFalse(list(p._cache().glob("*.json")))
+            snapshot.side_effect = None
+            snapshot.return_value = ((), 5)
+            self.assertFalse(p.cached_analysis(self.project)["cached"])
+            # Stable requests may reuse the same semantic choice across generations.
+            snapshot.return_value = ((), 7)
+            self.assertTrue(p.cached_analysis(self.project)["cached"])
+            self.assertEqual(run.call_count, 3)
+
+    def test_cache_rejects_unselected_pack_even_with_valid_digest(self):
+        p.dispatch(self.req)
+        enabled = (("runtime", "digest"), ("small", "digest"))
+        bad = {"model_evidence": {"beats": {"pack": "ensemble", "status": "agree"}}}
+        with (
+            patch.object(p.registry, "snapshot", return_value=(enabled, 1)),
+            patch.object(p, "_run_engine", side_effect=[bad, {}, {}]) as run,
+        ):
+            with self.assertRaisesRegex(ValueError, "모델"):
+                p.cached_analysis(self.project)
+            self.assertFalse(p.cached_analysis(self.project)["cached"])
+            target = next(p._cache().glob("*.json"))
+            p._write(
+                target, {"key": target.stem, "result": bad, "digest": p._digest(bad)}
+            )
+            result = p.cached_analysis(self.project)
+            self.assertFalse(result["cached"])
+            self.assertNotIn("model_evidence", result)
+            self.assertEqual(run.call_count, 3)
 
     def test_dedupe_corruption_rebuild_and_safe_prune(self):
         p.dispatch(self.req)

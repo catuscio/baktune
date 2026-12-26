@@ -1,5 +1,7 @@
 //! Runs out of the installed bundle. There is no caller-supplied destination,
 //! download URL, verification key or installation command.
+mod pairing;
+
 use ed25519_dalek::{Signature, VerifyingKey};
 use std::{
     env,
@@ -175,8 +177,7 @@ fn activate(app: &Path, home: &Path) -> Result<Child> {
         .spawn()?;
     let result = (|| -> Result<()> {
         wait_ready(&mut child)?;
-        let root = home.join("Library/Application Support/BakTune");
-        if root.join("active").try_exists()? {
+        if pairing::paired(home)? {
             // Reuse the normal transactional setup and its config lock.
             let resources = app.join("Contents/Resources");
             check(
@@ -421,7 +422,13 @@ mod tests {
     }
     #[test]
     fn replacement_and_rollback() {
-        for (ready, plugin_ok) in [(false, true), (true, false), (true, true)] {
+        for (ready, plugin_ok, paired, damaged) in [
+            (false, true, true, false),
+            (true, false, true, false),
+            (true, true, true, false),
+            (true, false, false, false),
+            (true, true, true, true),
+        ] {
             let home = tempfile::tempdir().unwrap();
             let app = home.path().join("BakTune.app");
             fs::create_dir(&app).unwrap();
@@ -434,7 +441,16 @@ mod tests {
             for dir in [exe.parent().unwrap(), setup.parent().unwrap(), &root] {
                 fs::create_dir_all(dir).unwrap();
             }
-            fs::write(root.join("active"), "test").unwrap();
+            if paired {
+                let runtime = root.join("runtime.1234abcd");
+                fs::create_dir(&runtime).unwrap();
+                fs::write(runtime.join(".player.json"), "{}").unwrap();
+                fs::write(root.join("active"), runtime.as_os_str().as_bytes()).unwrap();
+                fs::write(root.join("folder.txt"), "").unwrap();
+                if !damaged {
+                    fs::write(root.join("launch"), "#!/bin/bash").unwrap();
+                }
+            }
             fs::write(
                 &exe,
                 if ready {
@@ -454,11 +470,14 @@ mod tests {
                 },
             )
             .unwrap();
-            assert_eq!(
-                install(&app, &new, temp, home.path()).is_ok(),
-                ready && plugin_ok
-            );
-            assert_eq!(app.join("old").exists(), !ready || !plugin_ok);
+            let expected = ready && !damaged && (!paired || plugin_ok);
+            let result = install(&app, &new, temp, home.path());
+            assert_eq!(result.is_ok(), expected);
+            if let Ok(mut child) = result {
+                assert!(child.wait().unwrap().success());
+            }
+            assert_eq!(app.join("old").exists(), !expected);
+            assert_eq!(root.join("active").exists(), paired);
         }
     }
 }

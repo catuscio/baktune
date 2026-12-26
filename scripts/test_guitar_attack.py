@@ -6,10 +6,41 @@ import unittest
 import numpy as np
 
 from core.events import detect_interval
-from core.guitar_attack import hybrid, refine
+from core.guitar_attack import _contacts, hybrid, refine
 
 
 class GuitarAttack(unittest.TestCase):
+    def test_pick_contact_requires_independent_edges_and_an_isolated_note(self):
+        for rate in (24000, 44100, 96000):
+            mark = rate // 2
+            burst = np.random.default_rng(rate).normal(0, 0.1, rate // 10)
+            for sign in (-1, 1):
+                edge = mark + sign * round(0.004 * rate)
+                y = np.zeros(rate)
+                y[edge : edge + len(burst)] = burst
+                x = np.column_stack((0.05 * y, -y))
+                x.flags.writeable = False
+                with self.subTest(rate=rate, sign=sign):
+                    picked = _contacts(x, rate, [mark], "picked")
+                    self.assertAlmostEqual(picked[0], edge, delta=2)
+                    self.assertEqual(_contacts(x, rate, [mark], "strum"), [mark])
+                    dense = [1, mark, mark + rate // 30, rate - 1]
+                    self.assertEqual(_contacts(x, rate, dense, "picked"), dense)
+
+    def test_damping_and_same_pitch_repick_over_a_fading_note(self):
+        rate = 48000
+        mark = rate // 2
+        y = 0.32 * np.cos(2 * np.pi * 200 * np.arange(rate) / rate)
+        y[mark:] *= 0.1
+        for style in ("picked", "strum"):
+            x = np.column_stack((y, -y))
+            self.assertEqual(_contacts(x, rate, [mark], style), [])
+            # A pick can be softer than the preceding sustain but still
+            # excite a brief independent high-frequency component.
+            attack = 0.11 * np.sin(2 * np.pi * 5500 * np.arange(240) / rate)
+            x[mark : mark + len(attack)] += attack[:, None]
+            self.assertEqual(_contacts(x, rate, [mark], style), [mark])
+
     def test_abrupt_releases_are_not_new_picks(self):
         for rate in (24000, 44100, 48000):
             x = np.zeros(rate)

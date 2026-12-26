@@ -144,8 +144,12 @@ def collect(resources):
     if not end:
         raise ValueError("Missing Apache 2.0 text")
     texts[text + end].add("OpenSSL · https://www.openssl.org/ · Apache-2.0")
+    texts[read(stdlib / "LICENSE.txt")].add("CPython 3.12")
     lines = [
         "BakTune · Third-party notices",
+        "",
+        read(DESKTOP.parent / "LICENSE"),
+        "",
         "CPython · runtime/lib/python3.12/LICENSE.txt",
         "Python package notices under runtime/lib/python3.12/site-packages/",
     ]
@@ -154,6 +158,11 @@ def collect(resources):
         if not any(p.is_file() for p in paths):
             raise ValueError(f"Missing notices: {directory.name}")
         lines.extend(str(p.relative_to(site)) for p in paths if p.is_file())
+        for path in paths:
+            if path.is_file():
+                texts[read(path)].add(
+                    f"Python · {directory.name.removesuffix('.dist-info')}"
+                )
     for text, labels in sorted(texts.items(), key=lambda item: min(item[1])):
         lines.extend(["", "=" * 64, *sorted(labels), "", text])
     packs = DESKTOP.parent / "docs" / "Analysis-Packs-NOTICES.txt"

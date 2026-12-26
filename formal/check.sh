@@ -12,7 +12,7 @@ jar="${TLA2TOOLS_JAR:-$HOME/.local/share/mise/installs/http-tla2tools/1.7.4/tla2
 if [[ ! -f "$jar" ]]; then echo "Set TLA2TOOLS_JAR to the absolute path of tla2tools.jar" >&2; exit 1; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp LaunchFrame.* AnalysisPacks.* TimingPlan.* Persistence.* Migration.* IPC.* AppLifecycle.* EngineSupervisor.* Update.* Inspection.* Evidence.* Authorization.* Review.* Projects.* Draft.* Release.* Relay.* Reuse.* Layout.* Performance.* Sharing.* Launch.* Conversation.* "$tmp/"
+cp LaunchFrame.* AnalysisPacks.* SetupTempo.* TimingPlan.* Persistence.* Migration.* IPC.* AppLifecycle.* EngineSupervisor.* Update.* Inspection.* Evidence.* Authorization.* Review.* Projects.* Draft.* Release.* Relay.* Reuse.* Layout.* Performance.* Sharing.* Launch.* Conversation.* "$tmp/"
 cd "$tmp"
 run(){
     "$java_bin" -Xmx512m -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -metadir "$1" -config "$1.cfg" "${2:-Review}"
@@ -206,12 +206,12 @@ for guard in agent runtime folder recheck; do
 done
 
 run Conversation Conversation
-for guard in picker share client binding playback follow authority; do
+for guard in picker scope stop client binding playback editing authority; do
     case "$guard" in
-        picker|share|client) expected=Authorized ;;
+        picker|scope|stop|client) expected=Authorized ;;
         binding) expected=Fresh ;;
         playback) expected=Uninterrupted ;;
-        follow) expected=Focus ;;
+        editing) expected=Focus ;;
         authority) expected=Musician ;;
     esac
     name=Conversation_$guard
@@ -233,7 +233,7 @@ for guard in Consent Version Signature Backup Ready; do
     echo "Update $guard disabled: expected counterexample"
 done
 
-for model in LaunchFrame AnalysisPacks TimingPlan AppLifecycle EngineSupervisor IPC Persistence Migration; do
+for model in LaunchFrame AnalysisPacks SetupTempo TimingPlan AppLifecycle EngineSupervisor IPC Persistence Migration; do
     run "$model" "$model"
     for guard in $(awk '/^INVARIANTS / {for(i=2; i<=NF; i++) print $i}' "$model.cfg"); do
         name=${model}_$guard

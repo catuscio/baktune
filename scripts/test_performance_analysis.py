@@ -61,7 +61,10 @@ class PerformanceAnalysis(unittest.TestCase):
         ):
             with patch(
                 "models.runtime.infer",
-                side_effect=[{"bpm": 60, "beats": [0.5], "downbeats": [0.5]}, [12000]],
+                side_effect=[
+                    {"bpm": 60, "beats": [0.5], "downbeats": [0.5]},
+                    {"onsets": [12000], "sustained": [12000]},
+                ],
             ):
                 summary, observed = self.run_screen("guitar", tracks)
             self.assertEqual(observed, rows)
@@ -69,6 +72,7 @@ class PerformanceAnalysis(unittest.TestCase):
                 summary["model_evidence"]["beats"]["status"], "half_double"
             )
             self.assertEqual(summary["model_supported"], [int(rows[0]["sample"])])
+            self.assertEqual(summary["model_evidence"]["guitar"]["sustained"], 1)
             with patch("models.runtime.infer", side_effect=OSError):
                 failure, unchanged = self.run_screen("guitar", tracks)
             self.assertEqual(unchanged, rows)
@@ -76,6 +80,35 @@ class PerformanceAnalysis(unittest.TestCase):
             self.assertEqual(
                 [e["status"] for e in failure["model_evidence"].values()],
                 ["dsp_fallback"] * 2,
+            )
+
+    def test_bass_listening_cues_cannot_change_dsp_markers_or_proposals(self):
+        tracks = {"bass": [self.wav("line", self.plucks(82))]}
+        with (
+            patch("models.registry.active", return_value={"guitar": "digest"}),
+            patch("models.runtime.infer") as infer,
+        ):
+            default, rows = self.run_screen("bass", tracks)
+            infer.assert_not_called()
+            self.assertNotIn("model_evidence", default)
+        self.assertTrue(rows)
+        hit = int(rows[0]["sample"])
+        later = round(2.5 * self.rate)
+        with patch("models.registry.active", return_value={"bass": "digest"}):
+            with patch("models.runtime.infer", return_value=[hit, later]) as infer:
+                result, current = self.run_screen("bass", tracks)
+                self.assertEqual(infer.call_args.args[0], "bass")
+            self.assertEqual(current, rows)
+            self.assertNotIn("model_supported", result)
+            evidence = result["model_evidence"]["bass"]
+            self.assertEqual(evidence["corroborated"], 1)
+            self.assertTrue(evidence["review_only"])
+            self.assertEqual(evidence["review_samples"], [later])
+            with patch("models.runtime.infer", side_effect=ValueError):
+                fallback, unchanged = self.run_screen("bass", tracks)
+            self.assertEqual(rows, unchanged)
+            self.assertEqual(
+                fallback["model_evidence"]["bass"]["status"], "dsp_fallback"
             )
 
     def test_reference_sign_dynamics_release_and_companion_channels(self):
@@ -139,7 +172,9 @@ class PerformanceAnalysis(unittest.TestCase):
         main, ref = self.wav("main", silence), self.wav("ref", silence)
         cfg = self.root / "config.json"
         main_data = ([36500, 48000, 60000], np.ones(600), [1.0, 0.7, 0.4])
-        for name, reference, shift in (("grid", False, -300), ("silent", True, 0)):
+        # None of these three positions repeats. Neither an empty guide nor
+        # an unsupported grid can justify changing the first note.
+        for name, reference in (("grid", False), ("silent", True)):
             out = self.root / name
             tracks = {"bass": [main]}
             measurements = [main_data]
@@ -168,12 +203,32 @@ class PerformanceAnalysis(unittest.TestCase):
                 "seconds,bar,beat,sub,source,vs_grid_ms,flags,reference,vs_reference_ms,"
                 "sample,hold_ms,gap_ms,attack_db_rel,confidence,uncertainty_ms,"
                 "articulation,editable,evidence,matched_sample,groove_ms,suggested_samples\r\n"
-                f"1.5208,1,4,1,bass1,20.8,,,,36500,,,0.0,0.96,2.5,,1,bass1,,0.0,{shift}\r\n"
+                "1.5208,1,4,1,bass1,20.8,,,,36500,,,0.0,0.96,2.5,,1,bass1,,0.0,0\r\n"
                 "2.0,2,1,1,bass1,0.0,,,,48000,,,-3.1,0.96,2.5,,1,bass1,,0.0,0\r\n"
                 "2.5,2,2,1,bass1,0.0,,,,60000,,,-8.0,0.92,2.5,,1,bass1,,0.0,0\r\n"
             )
             self.assertEqual(
                 (out / "hits.csv").read_bytes(), expected.encode("utf-8-sig")
+            )
+
+    def test_repeated_grid_can_justify_a_move_but_silent_guide_cannot(self):
+        silence = np.zeros(10 * self.rate)
+        main, ref = self.wav("main", silence), self.wav("ref", silence)
+        positions = [36500, 84000, 132000, 180000]
+        for guide, expected in ((False, -300), (True, 0)):
+            tracks = {"bass": [main]}
+            readings = [(positions.copy(), np.ones(2000), [1.0] * 4)]
+            if guide:
+                tracks["reference"] = [ref]
+                readings.append(([], None, []))
+            with (
+                patch.object(screen, "_measure", side_effect=readings),
+                patch("models.registry.active", return_value={}),
+            ):
+                _, rows = self.run_screen("bass", tracks)
+            self.assertEqual([int(r["sample"]) for r in rows], positions)
+            self.assertEqual(
+                [int(r["suggested_samples"]) for r in rows], [expected, 0, 0, 0]
             )
 
     def test_reference_length_may_differ_but_does_not_extend_the_song(self):
@@ -210,6 +265,87 @@ class PerformanceAnalysis(unittest.TestCase):
         ):
             self.run_screen("guitar", {"guitar": [main]})
         self.assertFalse((self.root / str(self.index) / "summary.json").exists())
+
+    def test_model_evidence_starts_at_first_reportable_pickup(self):
+        # The last pulse precedes the first pickup. No hidden marker can
+        # corroborate a note, even when the independent tempo check fails.
+        spec = {"tempoChanges": ["1:120:4/4"], "downbeatFrame": 48000}
+        first = 48000 - self.rate // 16
+        for instrument in ("guitar", "bass"):
+            tracks = {instrument: [self.wav(instrument, self.plucks(110))]}
+            with patch("models.registry.active", return_value={}):
+                _, baseline = self.run_screen(instrument, tracks, **spec)
+            self.assertEqual(baseline, [])
+            with (
+                self.subTest(instrument=instrument),
+                patch(
+                    "models.registry.active",
+                    return_value={"small": "s", instrument: "m"},
+                ),
+                patch(
+                    "models.runtime.infer",
+                    side_effect=[
+                        OSError(),
+                        {"onsets": [], "sustained": []}
+                        if instrument == "guitar"
+                        else [],
+                    ],
+                ) as infer,
+            ):
+                summary, rows = self.run_screen(instrument, tracks, **spec)
+                self.assertEqual(rows, baseline)
+                for call in infer.call_args_list:
+                    self.assertEqual(len(call.args[1]), 3 * self.rate - first)
+                evidence = summary["model_evidence"]
+                self.assertEqual(evidence["beats"]["status"], "dsp_fallback")
+                self.assertEqual(evidence[instrument]["dsp"], 0)
+                self.assertEqual(evidence[instrument]["corroborated"], 0)
+                if instrument == "bass":
+                    self.assertEqual(evidence[instrument]["review_samples"], [])
+                else:
+                    self.assertEqual(summary["model_supported"], [])
+
+    def test_pickup_coordinates_are_absolute_and_lead_in_is_not_inferred(self):
+        first = 4500
+        spec = {"tempoChanges": ["1:120:4/4"], "downbeatFrame": 6000}
+        for instrument in ("guitar", "bass"):
+            tracks = {instrument: [self.wav(instrument, self.plucks(110))]}
+            with (
+                self.subTest(instrument=instrument),
+                patch.object(screen, "markers", return_value=[first - 1, first]),
+                patch(
+                    "models.registry.active",
+                    return_value={"small": "s", instrument: "m"},
+                ),
+                patch(
+                    "models.runtime.infer",
+                    side_effect=[
+                        {"bpm": 120, "beats": [0.5], "downbeats": [0.5]},
+                        {"onsets": [0], "sustained": [0]}
+                        if instrument == "guitar"
+                        else [0, 6000],
+                    ],
+                ) as infer,
+            ):
+                summary, rows = self.run_screen(instrument, tracks, **spec)
+                self.assertEqual([int(r["sample"]) for r in rows], [first])
+                evidence = summary["model_evidence"]
+                self.assertEqual(evidence["beats"]["beats"], [first + self.rate // 2])
+                self.assertEqual(evidence[instrument]["dsp"], 1)
+                self.assertEqual(evidence[instrument]["corroborated"], 1)
+                if instrument == "bass":
+                    self.assertEqual(
+                        evidence[instrument]["review_samples"], [first + 6000]
+                    )
+                else:
+                    self.assertEqual(summary["model_supported"], [first])
+                infer.reset_mock()
+                out = self.root / (instrument + "-lead")
+                screen.analyze(self.root / "config.json", out, window=(0, first))
+                infer.assert_not_called()
+                self.assertNotIn(
+                    "model_evidence", json.loads((out / "summary.json").read_bytes())
+                )
 
     def test_meter_change_and_first_downbeat(self):
         frames = 8 * self.rate

@@ -1,12 +1,138 @@
 """Check installer merges with temporary client profiles."""
 
 import json
+import shutil
+import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
 from pathlib import Path
 
 from connect import apply_settings, configure
+from install_skill import _guidance
+from lifecycle import digest
+
+
+@unittest.skipUnless(sys.platform == "darwin", "Mac bundle installer")
+class EmbeddedRefresh(unittest.TestCase):
+    """Exercise the packaged repair and updater commands against a synthetic Mac."""
+
+    def setUp(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.home = tmp / "홈"
+        self.root = self.home / "Library/Application Support/BakTune"
+        self.res = tmp / "BakTune.app/Contents/Resources"
+        tools = Path(__file__).resolve().parent
+        source = self.res / "source"
+        _guidance(source)
+        (source / "tools/mac").mkdir(parents=True)
+        for path in (
+            "connect.py",
+            "lifecycle.py",
+            "install_skill.py",
+            "mac/launch",
+            "mac/pairing.py",
+        ):
+            shutil.copyfile(tools / path, source / "tools" / path)
+        shutil.copyfile(tools / "mac/setup.sh", self.res / "setup.sh")
+        # Only the setup transaction is under test. No client or player runs.
+        (source / "tools/mac/probe.py").write_text("assert __name__ == '__main__'")
+        (source / "scripts").mkdir()
+        for name in ("agent_session.py", "mcp_server.py"):
+            (source / "scripts" / name).touch()
+        (self.res / "runtime/bin").mkdir(parents=True)
+        (self.res / "runtime/bin/python3").symlink_to(sys.executable)
+        contents = self.res.parent
+        (contents / "MacOS").mkdir()
+        (contents / "MacOS/BakTune").write_bytes(b"test binary")
+        (contents / "Info.plist").write_bytes(b"test revision")
+
+        # Preview 11 used its own venv. The interpreter need no longer exist.
+        self.old = self.root / "runtime.abcd1234"
+        (self.old / "tools/mac").mkdir(parents=True)
+        (self.old / ".venv").mkdir()
+        (self.old / ".venv/pyvenv.cfg").touch()
+        (self.old / ".player.json").write_text('{"player":"previous"}')
+        (self.old / "scripts").mkdir()
+        (self.old / "scripts/mcp_server.py").touch()
+        (self.old / "tools/connect.py").write_text("raise RuntimeError('old code')")
+        for base in (self.old / "tools/mac", self.root):
+            shutil.copyfile(tools / "mac/launch-dev", base / "launch")
+        (self.root / "active").write_text(str(self.old))
+        (self.root / "folder.txt").write_text(str(self.home / "offline"))
+
+    def setup_app(self, mode, *, success=True):
+        result = subprocess.run(
+            ["/bin/bash", str(self.res / "setup.sh"), mode],
+            check=False,
+            env={
+                "HOME": str(self.home),
+                "PATH": "/usr/bin:/bin",
+                "LANG": "en_US.UTF-8",
+            },
+            capture_output=True,
+            timeout=15,
+        )
+        self.assertEqual(result.returncode == 0, success, result.stderr)
+        return Path((self.root / "active").read_text())
+
+    def test_repair_then_update_keeps_scope_and_only_refreshes_owned_guidance(self):
+        entry = self.home / ".agents/skills/baktune"
+        entry.mkdir(parents=True)
+        (entry / "SKILL.md").write_text("Previous managed skill")
+        receipt = self.root / "installed-skills.json"
+        key = str(entry.relative_to(self.home))
+        receipt.write_text(json.dumps({key: digest(entry)}))
+        retained = {
+            self.home
+            / ".codex/config.toml": b'[mcp_servers.baktune]\ncommand="custom"\n',
+            self.home / ".claude/skills/baktune/SKILL.md": b"Manual install",
+            self.home / "Song.baktune/project.json": b"Saved work",
+            self.root / "Reviews/decision.json": b"Existing decisions",
+            self.root / "AnalysisPacks/active.json": b'{"small":"existing"}',
+        }
+        for path, data in retained.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        scope = self.root / "folder.txt"
+        retained[scope] = scope.read_bytes()
+        stamps = {p: p.stat().st_ino for p in retained}
+
+        first = self.setup_app("--repair")
+        self.assertNotEqual(first, self.old)
+        self.assertEqual(first, self.setup_app("--repair"))
+        self.assertEqual(json.loads(receipt.read_bytes()), {key: digest(entry)})
+        self.assertEqual(
+            (entry / "SKILL.md").read_bytes(),
+            (self.res / "source/SKILL.md").read_bytes(),
+        )
+        self.assertEqual(
+            (self.root / "launch").read_bytes(),
+            (first / "tools/mac/launch").read_bytes(),
+        )
+
+        (entry / "SKILL.md").write_text("Edited after installation")
+        second = self.setup_app("--update")
+        self.assertNotEqual(second, first)
+        self.assertEqual((entry / "SKILL.md").read_text(), "Edited after installation")
+        self.assertEqual({p: p.read_bytes() for p in retained}, retained)
+        self.assertEqual({p: p.stat().st_ino for p in retained}, stamps)
+        self.assertFalse((self.home / ".claude.json").exists())
+        self.assertFalse((self.home / "Library/Application Support/Claude").exists())
+
+    def test_automatic_update_rejects_a_custom_launcher_or_unpaired_runtime(self):
+        launcher = self.root / "launch"
+        original = launcher.read_bytes()
+        launcher.write_bytes(b"my private command")
+        for mode in ("--repair", "--update"):
+            self.assertEqual(self.setup_app(mode, success=False), self.old)
+            self.assertEqual(launcher.read_bytes(), b"my private command")
+        launcher.write_bytes(original)
+        (self.old / ".player.json").unlink()
+        self.assertEqual(self.setup_app("--update", success=False), self.old)
+        self.assertEqual(list(self.root.glob("runtime.*")), [self.old])
+        self.assertFalse((self.home / ".agents").exists())
 
 
 class Setup(unittest.TestCase):

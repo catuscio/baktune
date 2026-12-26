@@ -98,17 +98,110 @@
     grid.querySelector("summary").click();
     const checks = document.querySelectorAll(".sf-confirm input");
     checks[0].click();
-    checks[checks.length - 1].click();
+    if (checks.length !== 2) throw Error("Unexpected extra checkbox");
     await until(
       () => !save.disabled && save.getAttribute("aria-disabled") !== "true",
     );
-    const consent = checks[checks.length - 1];
-    consent.scrollIntoView({ block: "center" });
+    if (instrument === "drums") {
+      // A retry withdrew the automatic BPM after the player loaded it.
+      const selection = () =>
+        JSON.stringify({
+          options: Array.from(
+            document.querySelectorAll(".sf-confirm input"),
+            (box) => box.checked,
+          ),
+          tracks: Array.from(
+            document.querySelectorAll(".sf-track[data-picked]"),
+            (track) => track.innerText,
+          ),
+        });
+      const chosen = selection();
+      await log("EXPIRE");
+      const tempoWarning = '.session-form .sf-settings + [role="alert"]';
+      const confirmTempo = await until(() => find(tempoWarning + " button"));
+      if (
+        !/120 BPM/.test(confirmTempo.innerText) ||
+        (!save.disabled && save.getAttribute("aria-disabled") !== "true")
+      )
+        throw Error("Stale estimate still saves");
+      confirmTempo.click();
+      await until(() => !find(tempoWarning));
+      await until(
+        () => !save.disabled && save.getAttribute("aria-disabled") !== "true",
+      );
+      if (/추정 템포|Estimated tempo/.test(document.body.innerText))
+        throw Error("Manual BPM still labeled automatic");
+      if (selection() !== chosen)
+        throw Error("Manual BPM changed selected tracks or consent");
+      await log("Expired estimate blocked and manual BPM confirmed");
+
+      // A replacement mic setup must not erase timing in a collapsed panel.
+      grid.querySelector("summary").click();
+      origin.focus();
+      step("ArrowUp");
+      await until(() => Number(origin.value) === 0.001);
+      origin.blur();
+      const meterButton = (pattern) =>
+        Array.from(grid.querySelectorAll("button")).find((button) =>
+          pattern.test(button.innerText),
+        );
+      const rows = () => grid.querySelectorAll(".timing-row");
+      for (let n = 1; n <= 2; n++) {
+        meterButton(/박자 추가|Add meter/).click();
+        await until(() => rows().length === n);
+      }
+      const beatCount = rows()[1].querySelectorAll("input")[2];
+      beatCount.focus();
+      beatCount.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+      );
+      await until(() => Number(beatCount.value) === 5);
+      beatCount.blur();
+      grid.querySelector("summary").click();
+      await log("REGROUP");
+      const review = await until(() =>
+        find(".session-form .group-heading button"),
+      );
+      if (!/126 BPM/.test(document.body.innerText))
+        throw Error("Missing replacement setup");
+      review.click();
+      await until(() => !review.isConnected);
+      grid.querySelector("summary").click();
+      if (
+        rows().length !== 2 ||
+        Number(rows()[1].querySelectorAll("input")[2].value) !== 5 ||
+        Number(origin.value) !== 0.001 ||
+        Number(find(".sf-settings input").value) !== 120 ||
+        checks[0].checked ||
+        (!save.disabled && save.getAttribute("aria-disabled") !== "true")
+      )
+        throw Error("Replacing a setup lost timing or kept group consent");
+      for (let n = 2; n > 0; n--) {
+        Array.from(rows()[n - 1].querySelectorAll("button"))
+          .find((button) => /삭제|Remove/.test(button.innerText))
+          .click();
+        await until(() => rows().length === n - 1);
+      }
+      origin.focus();
+      step("ArrowDown");
+      await until(() => Number(origin.value) === 0);
+      origin.blur();
+      grid.querySelector("summary").click();
+      checks[0].click();
+      await until(
+        () => !save.disabled && save.getAttribute("aria-disabled") !== "true",
+      );
+      if (selection() !== chosen)
+        throw Error("Unexpected grouping or consent after review");
+      await log("Regrouping preserved manual tempo, downbeat and meter");
+    }
     if (
-      consent.getBoundingClientRect().bottom >= save.getBoundingClientRect().top
+      /Share measurements|분석 결과와 트랙 이름을 연결한 AI에 공유하기/.test(
+        document.body.innerText,
+      )
     )
-      throw Error("Sharing consent hidden by Save");
-    await capture("consent");
+      throw Error("Redundant sharing prompt");
+    await capture("ready");
     const orb = () => find(".session-orb");
     if (orb()?.dataset.pace !== "idle") throw Error("Idle before analysis");
     let animatedWork = false;
@@ -118,8 +211,7 @@
     pace.observe(orb(), { attributeFilter: ["data-pace"] });
     save.click();
     await until(
-      () =>
-        find(".hit-row") && find(".ai-line input") && !find("[aria-busy=true]"),
+      () => find(".hit-row") && find(".ai-line") && !find("[aria-busy=true]"),
     );
     await until(() => orb()?.dataset.pace === "idle");
     pace.disconnect();
@@ -129,15 +221,17 @@
     await log("INSPECT");
     await until(() => find(".ai-focus svg path"));
     await capture("passage");
-    find(".ai-line input").click();
-    await until(() => !find(".ai-focus") && !find(".ai-line input").checked);
+    function checkControls() {
+      if (
+        find(".ai-line input, .ai-line button") ||
+        /AI와 비교본 공유|Share comparison|새 제안 듣기|Review proposal|AI 따라가기|Follow assistant/.test(
+          document.body.innerText,
+        )
+      )
+        throw Error("Redundant AI control");
+    }
+    checkControls();
     await log("QUEUE");
-    const held = await until(() => find(".ai-line button"));
-    await capture("queued");
-    if (window.songHost || find("iframe"))
-      throw Error("Follow-off changed playback");
-    find(".ai-line input").click();
-    held.click();
     const layer = () => find(".live iframe")?.contentDocument;
     await until(() => layer()?.querySelector("#joinReport b"));
     await until(() => orb()?.dataset.pace === "idle");
@@ -174,13 +268,7 @@
     await capture("half");
     if (orb()?.dataset.pace !== "idle")
       throw Error("Audition changed orb pace");
-    const share = await until(() =>
-      [...document.querySelectorAll(".live header button")].find((el) =>
-        /Share comparison|AI와 비교본 공유/.test(el.innerText),
-      ),
-    );
-    share.click();
-    await until(() => find(".ai-line input"));
+    checkControls();
     // Exercise the real Web Audio graph, muted at the last connection in this test iframe only.
     const { defaultView: player } = pane;
     const base = player.AudioContext;
@@ -351,31 +439,36 @@
     await log(
       "In-place display switch OK, six color changes and shortcut dialog",
     );
-    const before = clock.currentTime;
+    const playingSince = clock.currentTime;
     await log("PLAYING");
-    const during = await until(() => find(".ai-line button"));
-    during.click();
-    await until(() =>
-      /Pause to review|재생을 멈추고/.test(document.body.innerText),
-    );
+    await until(() => find(".live .ai-line")?.textContent.includes("-12"));
+    checkControls();
+    // A seek also stops the transport momentarily. It must not consume the queue.
+    pane.querySelector("#reset").click();
+    await wait(100);
     if (
       !window.songHost.isPlaying() ||
-      clock.currentTime <= before ||
+      clock.currentTime <= playingSince ||
       pane.querySelector("#joinReport").dataset.version !== "C"
     )
       throw Error("Interrupted playback");
     if (layer() !== pane || window.songHost.read(1)?.approved)
       throw Error("Replaced the open comparison");
-    play.click();
-    await until(() => !window.songHost.isPlaying());
-    await until(
-      () => !/Pause to review|재생을 멈추고/.test(document.body.innerText),
-    );
-    if (find(".brandbar")?.getClientRects().length)
-      throw Error("Covered settings still focusable");
     await capture("pending");
+    play.click();
+    await until(
+      () =>
+        layer() !== pane &&
+        layer()?.querySelector("#joinReport b") &&
+        window.songHost?.proposal?.[0]?.ms === -12 &&
+        orb()?.dataset.pace === "idle",
+    );
+    if (window.songHost.read(1)?.approved || window.songHost.isPlaying())
+      throw Error("Pause caused playback or approval");
+    checkControls();
+    await capture("paused");
     find(".live .player-back").click();
-    await until(() => !find(".live") && find(".ai-line input"));
+    await until(() => !find(".live") && find(".ai-line"));
     await log("AUTO");
     await until(() => layer()?.querySelector("#joinReport b"));
     if (window.songHost.read(1)?.approved || window.songHost.isPlaying())
@@ -383,6 +476,37 @@
     if (window.songHost.proposal[0].ms !== 8)
       throw Error("Wrong latest proposal");
     await capture("auto");
+    // A synthetic revisit is a real saved decision, not an audition.
+    const status = () =>
+      window.__TAURI__.core.invoke("engine", {
+        request: { action: "share_status" },
+      });
+    let before;
+    for (let n = 0; n < 80 && !before?.token; n++) {
+      await wait(70);
+      before = await status();
+    }
+    if (!before?.token) throw Error("Missing current comparison binding");
+    layer().querySelector("#flag").click();
+    await until(() => window.songHost.read(1)?.flag);
+    let after;
+    for (let n = 0; n < 80; n++) {
+      await wait(70);
+      after = await status();
+      if (after?.token && after.token !== before.token) break;
+    }
+    if (
+      !after?.token ||
+      after.token === before.token ||
+      after.id !== before.id ||
+      after.review !== before.review ||
+      after.reviewRevision <= before.reviewRevision
+    )
+      throw Error("Decision did not refresh the binding");
+    if (window.songHost.read(1)?.approved)
+      throw Error("Review flag approved a take");
+    await log("DECISION");
+    checkControls();
     await log("DONE live");
   } catch (e) {
     await log(("ERROR " + e.message + " " + e.stack).replace(/\s+/g, " "));

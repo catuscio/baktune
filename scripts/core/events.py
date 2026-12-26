@@ -54,8 +54,9 @@ def attack_candidates(x, rate, interval, style, *, recover_pick=False):
     # during feature normalization. Never average distinct mic signals.
     if x.shape[1] == 2 and np.array_equal(x[:, 0], x[:, 1]):
         x = x[:, :1]
+    # Each channel's samples must be unit-stride before overlapping frames.
     windows = np.lib.stride_tricks.sliding_window_view(
-        np.ascontiguousarray(x, dtype=np.float32), size, axis=0
+        np.asfortranarray(x, dtype=np.float32), size, axis=0
     )[::hop]
     band = np.fft.rfftfreq(size, 1 / rate)
     mask = slice(band.searchsorted(50), band.searchsorted(9000, side="right"))
@@ -74,12 +75,18 @@ def attack_candidates(x, rate, interval, style, *, recover_pick=False):
         # Squared magnitude goes directly into the two energy accumulators.
         # Only flux needs the fourth root, and only inside its pass band.
         fft = rfft(frames * taper, axis=-1)
-        energy = fft.real * fft.real + fft.imag * fft.imag
-        power = np.sqrt(np.sqrt(energy[:, :, mask]))
+        # Square components in the disposable FFT and retain only real energy.
+        parts = fft.view(fft.real.dtype)
+        np.square(parts, out=parts)
+        energy = fft.real + fft.imag
+        del parts, fft
+        power = np.sqrt(energy[:, :, mask])
+        np.sqrt(power, out=power)
         power = power[:, 0] if x.shape[1] == 1 else power.sum(axis=1)
-        flux[start : start + chunk] = np.maximum(power[lag:] - power[:-lag], 0).sum(
-            axis=1
-        )
+        delta = power[lag:] - power[:-lag]
+        np.maximum(delta, 0, out=delta)
+        flux[start : start + chunk] = delta.sum(axis=1)
+        del power, delta
         # The level and pick bands are polarity independent. Normalize
         # separately so a soft finger contact cannot swamp a strong note.
         for dest, bins in ((level, body), (contact, high)):
@@ -87,6 +94,7 @@ def attack_candidates(x, rate, interval, style, *, recover_pick=False):
             dest[start : start + chunk] = np.maximum(
                 magnitude[lag:] - magnitude[:-lag], 0
             )
+        del energy
     if not flux.max():
         return [], []
 
@@ -269,10 +277,16 @@ def contour(x, rate, bass):
 def rms_blocks(x, rate):
     """Five-millisecond level envelope without summing opposite polarities."""
     step = round(rate * 0.005)
-    return np.sqrt(
-        np.mean(
-            x[: len(x) // step * step].reshape(-1, step, x.shape[1]) ** 2, axis=(1, 2)
-        )
+    frames = x[: len(x) // step * step].reshape(-1, step, x.shape[1])
+    # Bound the squared PCM temporary, keeping each reduction unchanged.
+    width = max(1, 131_072 // (step * x.shape[1]))
+    if len(frames) <= width:
+        return np.sqrt(np.mean(frames**2, axis=(1, 2)))
+    return np.concatenate(
+        [
+            np.sqrt(np.mean(frames[i : i + width] ** 2, axis=(1, 2)))
+            for i in range(0, len(frames), width)
+        ]
     )
 
 

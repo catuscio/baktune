@@ -428,6 +428,49 @@ Use a logged-in macOS session. The test copies the previous app to a disposable 
 
 The helper exchanges the bundles in place, then waits for the new UI before refreshing an existing runtime. Handled failures before runtime commit trigger rollback. After a forced stop or failed rollback, inspect the app and sibling .baktune-update-* backup before reconnecting. Avoid deleting the backup until the installed build is verified.
 
+## Local development build on Apple silicon
+
+Read [the development checks](verification.md#development-audio) separately
+from the released Preview 12 instructions. Use a disposable checkout with
+the complete candidate in its own Git index for `tools/mac/build.sh`. The
+script copies tracked sources. Build and release outputs go into separate
+directories under the checkout’s Git-ignored `artifacts/mac.noindex/` to
+keep staging copies out of Spotlight. Each script prints its output directory
+on the last line. Both reject symlinks at either staging directory level.
+The preview wrapper keeps the verified ZIP and `SHA256SUMS`, removing
+its unpacked copy and any build it requested itself. It leaves a supplied app intact.
+No neural model or inference engine belongs in its resources. Model tests use
+temporary homes and individually verified local files. The development drum
+file is import-only. Training, audio corpora and private results stay out of
+the app and Git.
+
+The build checks the complete Python and wheel tree against
+`tools/mac/runtime-input.sha256`, profiles the embedded copy and checks
+the final tree against `tools/mac/runtime.sha256`. The relocated copy of
+libpython has its local symbols removed before signing. A second digest in
+`pack_policy.py` permits only the exact standard library ZIP at its expected
+path. When updating dependencies, review all three inputs, compare
+`runtime_probe.py` outputs before and after, and run both source and packaged
+tests. Keep the full upstream packages for the CLI and research.
+
+개발 빌드는 [검증 기록](verification.md#development-audio)을 참고한다.
+별도 체크아웃의 Git 인덱스에 후보 파일을 모두 갖춘 뒤 `tools/mac/build.sh`를
+실행한다. 빌드와 릴리스는 각각 체크아웃 안의 `artifacts/mac.noindex/`
+아래에 별도 폴더를 만들어 Git과 Spotlight에서 작업 사본을 제외한다.
+두 스크립트 모두 마지막 줄에 결과 폴더를 출력하며 상위 두 폴더가
+심볼릭 링크이면 거부한다. 미리보기 스크립트는 검증한 ZIP과 `SHA256SUMS`를
+남기고 포장용 사본과 직접 요청한 빌드를 정리한다. 인자로 받은 앱은 보존한다.
+기본 앱에는 모델이나 추론
+라이브러리를 넣지 않는다. 선택 팩은 임시 홈에서 개별 파일을 검증해 시험한다.
+연구용 드럼 파일은 가져오기 전용이다. 학습 데이터·음원·비공개 결과는
+앱과 Git에서 제외한다.
+
+빌드는 원본 파이썬·휠 트리, 경량화한 내장 복사본, 정해진 위치의 표준
+라이브러리 ZIP을 각각 해시로 검증한다. 내장 libpython의 로컬 심벌을
+제거한 뒤 서명한다. 의존성을 갱신할 때 세 해시의 근거를 검토하고
+변경 전후 `runtime_probe.py`의 출력과 소스·패키지 검사를 확인한다.
+CLI와 연구 환경은 원본 패키지를 유지한다.
+
 ## Preview 12 on Apple silicon
 
 The [optional packs](free-preview.md#packs) use the catalog pinned in
@@ -441,7 +484,7 @@ an updated third-party notice. Keep the Spotify artifact upstream.
 Build from a clean main checkout with `tools/mac/free-preview.sh`. Use
 `BAKTUNE_FEEDBACK_LIVE=1 tools/mac/free-preview.sh` for a distribution
 with the user-confirmed feedback form enabled. The build
-fetches pinned inputs listed in `tools/mac/runtime.sha256` and verifies them
+verifies its runtime against the release's `tools/mac/runtime.sha256`
 before embedding Python 3.12.13 and the scientific libraries. The deployment
 target is macOS 13. The app can set up its local engine offline. Connecting
 a cloud assistant still requires that assistant's usual network access.

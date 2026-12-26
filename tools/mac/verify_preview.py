@@ -11,8 +11,10 @@ from zipfile import ZipFile
 
 if __package__:
     from .embedded_runtime import verify_runtime
+    from .pack_policy import contains_pack, is_stdlib
 else:
     from embedded_runtime import verify_runtime
+    from pack_policy import contains_pack, is_stdlib
 
 ROOT = Path(__file__).resolve().parents[2]
 ZIP = "BakTune-preview-arm64.zip"
@@ -42,11 +44,11 @@ DENIED = {
     ".mp4",
     ".mov",
     ".zip",
+    ".whl",
     ".p12",
     ".p8",
     ".key",
     ".pem",
-    ".onnx",
     ".npy",
     ".npz",
     ".sqlite",
@@ -76,6 +78,7 @@ def check_entries(package):
             "Unexpected preview path",
         )
         seen.add(name.casefold())
+        require(not contains_pack(name), "Unexpected optional analysis pack")
         if not entry.is_dir():
             base = "BakTune/BakTune.app/Contents/"
             require(
@@ -88,12 +91,11 @@ def check_entries(package):
                 ),
                 "Unexpected file outside the tracked source tree",
             )
-        # The pinned wheel tree includes one public CA bundle and one SciPy table.
+        if is_stdlib(package, entry):
+            continue
+        # The pinned wheel tree includes one public CA bundle.
         site = "BakTune/BakTune.app/Contents/Resources/runtime/lib/python3.12/site-packages/"
-        if name in {
-            site + "certifi/cacert.pem",
-            site + "scipy/stats/_sobol_direction_numbers.npz",
-        }:
+        if name == site + "certifi/cacert.pem":
             continue
         require(
             not any(

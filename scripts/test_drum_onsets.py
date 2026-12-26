@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 from analyze import attack_cache, onset_events, revision
-from core import onsets
+from core import envelope, flux, onsets
 from core.join_review import attacks
 from studio import audio_io
 
@@ -64,6 +64,111 @@ class DrumOnsets(unittest.TestCase):
                 self.assertEqual(len(hits), len(times))
                 for hit, (at, _) in zip(hits, times, strict=True):
                     self.assertAlmostEqual(hit.sample / self.sr, at, delta=0.005)
+
+    def test_quantized_decay_keeps_splice_protection_without_a_new_vote(self):
+        primary = flux.Peak(1200, 1, 0.98, power=0.1)
+        silence = flux.Peak(22000, 0.012, 0.99, power=1.2e-10)
+        # A strong jump from zero alone is not a sufficient snare attack.
+        for role in ("drum", "snare"):
+            observed = flux.candidates([primary, silence], self.sr, role, "top")
+            self.assertEqual(observed[1].articulation, "tail")
+            self.assertEqual(onsets.select(observed, "protect"), observed)
+            for purpose in ("normal", "tempo", "edit"):
+                self.assertEqual(onsets.select(observed, purpose), observed[:1])
+            missing = silence._replace(power=0)
+            detail = flux.candidates([primary, missing], self.sr, role, "top")
+            self.assertEqual(len(onsets.select(detail, "normal")), 2)
+
+    def test_confirmed_faint_renewal_cannot_create_an_anchor(self):
+        primary = flux.Peak(1200, 1, 0.99, power=0.1)
+        soft = flux.Peak(18000, 0.11, 0.84, power=0.0003, confirmed=True)
+        detected = flux.candidates([primary, soft], self.sr, "snare", "top")
+        self.assertEqual(onsets.select(detected, "normal"), detected)
+        self.assertEqual(len(detected), 2)
+        self.assertEqual(detected[1].articulation, "ghost")
+        self.assertTrue(detected[1].protected)
+        self.assertEqual(onsets.select(detected, "edit"), detected[:1])
+        self.assertEqual(onsets.select(detected, "tempo"), detected[:1])
+        weak = soft._replace(confirmed=False)
+        self.assertEqual(
+            flux.candidates([primary, weak], self.sr, "snare", "top"), detected[:1]
+        )
+
+    def test_quiet_head_under_continuous_wires_keeps_the_primary_clock(self):
+        for rate in (24000, 44100, 48000):
+            at = round(rate * 0.1)
+            gap = round(rate * 0.060)
+            x = np.random.default_rng(80).normal(0, 0.01, round(0.52 * rate))
+            t = np.arange(len(x) - at) / rate
+            wire = np.random.default_rng(481).normal(size=len(t))
+            x[at:] += 0.4 * np.sin(2 * np.pi * 190 * t) * np.exp(-45 * t)
+            x[at:] += 0.025 * np.exp(-9 * t) * wire
+
+            def observe(wave, rate=rate):
+                pair = np.column_stack((wave, -wave)).astype("f")
+                pair.flags.writeable = False
+                peaks = list(flux.detect(pair, rate, "snare"))
+                return flux.candidates(peaks, rate, "snare", "top")
+
+            solo = onsets.select(observe(x), "normal")
+            self.assertEqual(len(solo), 1)
+            u = t[: len(t) - gap]
+            wire = np.random.default_rng(778).normal(size=len(u))
+            x[at + gap :] += (
+                0.15 * (np.sin(2 * np.pi * 180 * u) + 0.08 * wire) * np.exp(-25 * u)
+            )
+            hits = onsets.select(observe(x), "normal")
+            self.assertEqual(len(hits), 2)
+            self.assertAlmostEqual(hits[1].sample, at + gap, delta=0.002 * rate)
+            self.assertEqual(hits[1].articulation, "ghost")
+            self.assertTrue(hits[1].protected)
+            for purpose in ("edit", "tempo"):
+                self.assertEqual(
+                    [e.sample for e in onsets.select(hits, purpose)], [solo[0].sample]
+                )
+
+    def test_secondary_head_does_not_shift_an_anchor_or_split_a_cluster(self):
+        def event(ms, confidence, head=False):
+            return flux.Peak(48 * ms, 0.22 if head else 1, confidence, head=head)
+
+        def stamps(*peaks):
+            events = flux.candidates(peaks, self.sr, "snare", "top")
+            return [e.sample // 48 for e in events]
+
+        head = event(160, onsets.NORMAL_CONFIDENCE, True)
+        self.assertEqual(stamps(head), [])
+        self.assertEqual(stamps(head, event(167, 0.79)), [160])
+        self.assertEqual(stamps(head, event(165, 0.79)), [165])
+        self.assertEqual(stamps(head, event(167, 0.80)), [167])
+        self.assertEqual(stamps(head, event(167, 0.70), event(230, 0.9)), [167, 230])
+        self.assertEqual(stamps(event(151, 0.7), head, event(167, 0.7)), [151, 167])
+
+    def test_resonant_shell_detects_a_sustained_renewal_with_inverted_channels(self):
+        for rate in (24000, 44100, 96000):
+            u = round(rate * 0.001)
+            t = np.arange(45 * u) / rate
+            at = 22 * u
+            ring = 0.04 * np.sin(2 * np.pi * 190 * (t - t[at]))
+            y = np.column_stack((ring, -ring))
+            self.assertIsNone(envelope.shell_edge(y, rate, at))
+            y[at:] *= 6
+            y.flags.writeable = False
+            edge = envelope.shell_edge(y, rate, at + 2 * u)
+            self.assertIsNotNone(edge)
+            self.assertAlmostEqual(edge, at, delta=u)
+            for index in (3 * u, len(y) - 3 * u):
+                self.assertIsNone(envelope.shell_edge(y, rate, index))
+                self.assertFalse(envelope.fluctuation(y, rate, index))
+
+    def test_modulated_noise_has_no_edit_or_tempo_anchor(self):
+        t = np.arange(4 * self.sr) / self.sr
+        y = np.random.default_rng(611).normal(0, 0.02, len(t))
+        y *= 0.75 + 0.25 * np.sin(2 * np.pi * 27 * t)
+        audio_io.write(self.path, y, self.sr, subtype="PCM_24")
+        hits = onset_events(self.path, "snare")
+        self.assertTrue(onsets.select(hits, "protect"))
+        for purpose in ("normal", "edit", "tempo"):
+            self.assertEqual(onsets.select(hits, purpose), [])
 
     def test_long_decay_recovery_preserves_the_primary_flam_stamp(self):
         self.strokes([(0.2, 1), (0.22, 1)], decay=10)

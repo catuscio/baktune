@@ -66,10 +66,16 @@ def risks(x, z, hits, edits, rate, bpm):
             spacing = after[0] + new - before[-1] - old
             tempo = bpm(j) if callable(bpm) else bpm
             nearby = [rate * 15 / tempo]
-            if len(before) > 1:
-                nearby.append(before[-1] - before[-2])
-            if len(after) > 1:
-                nearby.append(after[1] - after[0])
+            # The same hit can arrive on another mic or be picked a few
+            # samples apart by the local and whole-song detectors. It still
+            # protects both fade arms above, but cannot define the pulse.
+            radius = round(0.008 * rate)
+            prior = before.searchsorted(before[-1] - radius)
+            following = after.searchsorted(after[0] + radius, side="right")
+            if prior:
+                nearby.append(before[-1] - before[prior - 1])
+            if following < len(after):
+                nearby.append(after[following] - after[0])
             if spacing < min(nearby) * 0.6:
                 reasons.add("spacing")
         # Compare the centre of the blend with the same frames on both source arms.

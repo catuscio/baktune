@@ -1,5 +1,4 @@
-import { useEffect, useEffectEvent, type ReactNode } from "react";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { useEffect, useEffectEvent } from "react";
 import { AudioLines } from "lucide-react";
 import type { Section } from "./sessionTypes";
 
@@ -24,8 +23,9 @@ export type Suggestion = {
 // A new subscription reads once, including messages that arrived before mount.
 export function useLiveChanges(
   key: string,
-  receive: (current: () => boolean, deferred: boolean) => Promise<boolean>,
+  receive: (current: () => boolean) => Promise<boolean>,
   unavailable: () => void,
+  watchTempo = false,
 ) {
   const deliver = useEffectEvent(receive);
   const lost = useEffectEvent(unavailable);
@@ -33,7 +33,6 @@ export function useLiveChanges(
     if (!key) return;
     let cancelled = false;
     let seen: string | undefined;
-    let deferred: string | undefined;
     let timer: number | undefined;
     let reading = false;
     async function check() {
@@ -43,6 +42,7 @@ export function useLiveChanges(
       try {
         const stamp = await window.__TAURI__.core.invoke<string | null>(
           "link_revision",
+          { watchTempo },
         );
         if (cancelled) return;
         if (stamp === null) {
@@ -51,12 +51,7 @@ export function useLiveChanges(
           return;
         }
         if (stamp !== seen) {
-          if (await deliver(() => !cancelled, deferred === stamp)) {
-            seen = stamp;
-            deferred = undefined;
-          } else {
-            deferred = stamp;
-          }
+          if (await deliver(() => !cancelled)) seen = stamp;
         }
       } catch {
         if (!cancelled) lost();
@@ -75,7 +70,7 @@ export function useLiveChanges(
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
     };
-  }, [key]);
+  }, [key, watchTempo]);
 }
 
 function passage(first: number, last: number, t: Localized) {
@@ -92,25 +87,23 @@ export function LiveSession({
   t,
   cue,
   suggestion,
-  follow,
-  toggle,
-  action,
   compact,
   seen,
 }: {
   t: Localized;
   cue?: Cue;
   suggestion?: Suggestion;
-  follow: boolean;
-  toggle: (on: boolean) => void;
-  action?: ReactNode;
   compact: boolean;
   seen: boolean;
 }) {
   const text = suggestion
     ? t("새 제안", "New proposal") +
       " · " +
-      suggestionLabel(suggestion.sections, t)
+      suggestionLabel(suggestion.sections, t) +
+      " · " +
+      (compact
+        ? t("일시정지 후 자동으로 열려요", "Opens on pause")
+        : t("편집 후 자동으로 열려요", "Opens after editing"))
     : cue
       ? passage(cue.first, cue.last, t) +
         " · " +
@@ -123,20 +116,12 @@ export function LiveSession({
         ? t("AI가 분석 결과를 확인했어요", "Measurements seen by assistant")
         : t("AI와 공유 중", "Shared with assistant");
   const wave =
-    follow && !compact && !suggestion && cue?.stage !== "failed"
-      ? cue?.wave
-      : undefined;
+    !compact && !suggestion && cue?.stage !== "failed" ? cue?.wave : undefined;
   return (
     <div className="ai-live">
       <div className="ai-line">
         <AudioLines size={18} aria-hidden />
         <span aria-live="polite">{text}</span>
-        {action}
-        <CheckboxInput
-          label={t("AI 따라가기", "Follow assistant")}
-          value={follow}
-          onChange={toggle}
-        />
       </div>
       {wave && cue && (
         <figure className="ai-focus">

@@ -40,8 +40,8 @@ function session(t: Translate) {
       "setup",
       t("트랙과 템포를 확인해 주세요", "Check the tracks and tempo"),
       t(
-        "플레이어에서 같은 연주의 트랙을 묶고 분석 결과를 공유할지 정하세요.",
-        "In the player, group tracks from one take and choose whether to share the results.",
+        "같은 연주의 트랙을 묶고 저장하면 분석 결과가 AI에 연결돼요.",
+        "Group tracks from one take and save. The results will be available to your assistant.",
       ),
     ],
     analyzing: [
@@ -80,8 +80,8 @@ function session(t: Translate) {
       "comparison",
       t("비교 제안이 도착했어요", "A proposal has arrived"),
       t(
-        "제안이 대기 중이면 재생을 멈추고 ‘새 제안 듣기’를 누르세요.",
-        "If the proposal is waiting, pause playback and choose Review proposal.",
+        "듣는 중이면 일시정지하세요. 편집을 마치면 새 비교본이 열려요.",
+        "Pause playback and finish editing. The latest proposal opens automatically.",
       ),
     ],
     preparing: [

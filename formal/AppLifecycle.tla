@@ -15,14 +15,21 @@ Duplicate == /\ owners = 1 /\ owners' = IF Omit = "Exclusive" THEN 2 ELSE 1
              /\ UNCHANGED <<state, scope, eligible, presented, reported, lost, pending, writer>>
 \* A signed updater may mount the next inode at the same path. Only one
 \* visible host has authority. Neither host can accept a handoff mid-swap.
-Stage == /\ state = "setup" /\ pending = "none"
+\* Entering home parks an editor only after its choice and draft are durable.
+Park == /\ state \in {"editing","library"} /\ pending = "none"
+        /\ state' = "saved"
+        /\ UNCHANGED <<owners,scope,eligible,presented,reported,lost,pending,writer>>
+Resume == /\ state = "saved" /\ pending = "none"
+          /\ state' = "editing"
+          /\ UNCHANGED <<owners,scope,eligible,presented,reported,lost,pending,writer>>
+Stage == /\ state \in {"setup","saved"} /\ pending = "none"
          /\ pending' \in {"same", "other"}
          /\ pending' = "same" \/ Omit = "SameInstallation"
          /\ UNCHANGED <<session, writer>>
 Settle == /\ pending # "none" /\ pending' = "none"
           /\ UNCHANGED <<session, writer>>
 \* A draft has a private pipe, but is never a setup/installation authority.
-Configure == /\ state = "setup" /\ pending = "none"
+Configure == /\ state \in {"setup","saved"} /\ pending = "none"
              /\ writer' \in {"setup", "draft"}
              /\ writer' = "setup" \/ Omit = "DraftIsolation"
              /\ UNCHANGED <<session, pending>>
@@ -48,13 +55,13 @@ Quit == /\ state # "editing" /\ pending = "none"
         /\ eligible' = FALSE /\ presented' = FALSE /\ reported' = FALSE /\ lost' = FALSE
         /\ UNCHANGED <<pending,writer>>
 Next == Claim \/ Duplicate \/ Handoff \/ Mounted \/ Acknowledge \/ Toggle \/ Quit
-        \/ Stage \/ Settle \/ Configure
+        \/ Stage \/ Settle \/ Configure \/ Park \/ Resume
 Spec == Init /\ [][Next]_vars
 Exclusive == owners <= 1
 Pairing == scope # "none" => eligible
 Readiness == reported => presented
 Idle == ~lost
 SameInstallation == pending # "other"
-UpdateQuiescence == pending # "none" => state = "setup"
+UpdateQuiescence == pending # "none" => state \in {"setup","saved"}
 DraftIsolation == writer # "draft"
 =====================================================================

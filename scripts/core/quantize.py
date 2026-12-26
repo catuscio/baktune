@@ -3,12 +3,13 @@
 import csv
 import math
 from bisect import bisect_left, bisect_right
+from collections import defaultdict
 from itertools import pairwise
 
 import numpy as np
 
 from core.alignment import align
-from core.groove import pockets
+from core.groove import groupings, tendencies
 
 
 def optimize(samples, options, rate):
@@ -17,11 +18,18 @@ def optimize(samples, options, rate):
         raise ValueError("Group simultaneous observations before planning")
     if not samples:
         return []
+    if any(not math.isfinite(choices[0]) for choices in options):
+        raise ValueError("A dry path is required")
+    if all(len(choices) == 1 for choices in options):
+        return [0] * len(samples)
+    return _path(samples, options, rate)
+
+
+def _path(samples, options, rate):
+    """Each layer must contain a known feasible transition."""
     links = []
     costs = {0: 0.0}
     for i, choices in enumerate(options):
-        if not math.isfinite(choices[0]):
-            raise ValueError("A dry path is required")
         layer = {}
         for d, cost in choices.items():
             if not math.isfinite(cost):
@@ -43,25 +51,83 @@ def optimize(samples, options, rate):
     return path[::-1]
 
 
-def _unambiguous(t, ref, anchors, references, margin):
+def _supported(rows, keys, relative, bias, clean, uncertain):
+    """Other bars must independently reproduce the same guide offset."""
+    groups = defaultdict(list)
+    for i, value in enumerate(relative):
+        if (
+            value is not None
+            and clean[i]
+            and not uncertain[i]
+            and rows[i].get("bar") is not None
+            and rows[i].get("beat") is not None
+        ):
+            groups[keys[i]].append(i)
+    for ids in groups.values():
+        if len(ids) < 4:
+            continue
+        for j, i in enumerate(ids):
+            peers = ids[max(0, j - 8) : j] + ids[j + 1 : j + 9]
+            good = {
+                rows[k]["bar"]
+                for k in peers
+                if abs(relative[k] - bias[i]) <= 7 and rows[k]["bar"] != rows[i]["bar"]
+            }
+            if len(good) >= 3 and 3 * len(good) >= 2 * len(peers):
+                yield i
+
+
+def _unambiguous(t, ref, anchors, references, margin, shift=0):
     """A globally valid alignment can still pair a stroke with the wrong beat.
 
     Each partner must be the other's nearest by more than the timing margin.
-    Both inputs are sorted and deduplicated. Each range includes the match.
+    Check a proposed shift against the dry neighbors too. When the stroke
+    moves closer, its own dry position may lie outside the new search range.
     """
     if ref is None:
         return False
-    distance = abs(t - ref) + margin
-    for point, pool in ((t, references), (ref, anchors)):
+    distance = abs(t + shift - ref) + margin
+    for point, pool, own in (
+        (t + shift, references, 1),
+        (ref, anchors, int(abs(t - ref) <= distance)),
+    ):
         if (
             bisect_right(pool, point + distance) - bisect_left(pool, point - distance)
-            > 1
+            > own
         ):
             return False
     return True
 
 
-def plan(rows, refs, rate, frames, protected=(), *, start=0, require_match=False):
+def _check_path(shifts, anchors, mapping, clocks, margin):
+    # Two independently safe moves can compete when played together.
+    # Retest the selected path on both clocks.
+    # The individual checks above keep surviving moves safe if a neighbor
+    # is withheld here or later by the playable-window check.
+    for _, beats, src, guide in clocks:
+        moved = sorted(src.get(t, t) + shifts[t] for t in anchors)
+        for t in anchors:
+            match = mapping[t]
+            if not shifts[t] or match is None:
+                continue
+            p, r = src.get(t, t), guide.get(match, match)
+            if not _unambiguous(p + shifts[t], r, moved, beats, margin):
+                shifts[t] = 0
+
+
+def plan(
+    rows,
+    refs,
+    rate,
+    frames,
+    protected=(),
+    *,
+    start=0,
+    require_match=False,
+    grid=None,
+    origins=None,
+    ref_origins=None,
+):
     from adaptive_joins import join_risk
 
     samples = [int(r["sample"]) for r in rows]
@@ -76,26 +142,54 @@ def plan(rows, refs, rate, frames, protected=(), *, start=0, require_match=False
     clean = [eligible(r) for r in rows]
     anchors = sorted({t for t, ok in zip(samples, clean, strict=True) if ok})
     references = sorted(set(refs))
-    matches = align(anchors, references, round(0.085 * rate))
     mapping = dict.fromkeys(times)
     margin = round(0.003 * rate)
-    for t, ref in zip(anchors, matches, strict=True):
-        if _unambiguous(t, ref, anchors, references, margin):
-            mapping[t] = ref
+    if references:
+        matches = align(anchors, references, round(0.085 * rate))
+        for t, ref in zip(anchors, matches, strict=True):
+            if _unambiguous(t, ref, anchors, references, margin):
+                mapping[t] = ref
     visible = np.array(times, dtype=np.int64) - start
-    keys = [(r["source"], r["sub"]) for r in rows]
-    grid = [float(r["vs_grid_ms"]) for r in rows]
+    levels = groupings(rows, grid)
+    offsets = [float(r["vs_grid_ms"]) for r in rows]
     relative = [
         (t - match) * 1000 / rate if (match := mapping[t]) is not None else None
         for t in samples
     ]
 
-    def baseline(values):
-        return pockets(keys, [v if clean[i] else None for i, v in enumerate(values)])
+    bars = [r.get("bar") for r in rows]
 
-    grid_bias, ref_bias = baseline(grid), baseline(relative)
+    def baseline(values, *, grid_only=False):
+        return tendencies(
+            levels,
+            [v if clean[i] else None for i, v in enumerate(values)],
+            bars=bars,
+            grid_only=grid_only,
+        )
+
+    grid_bias, grid_uncertain = baseline(offsets, grid_only=not references)
+    ref_bias, ref_uncertain = baseline(relative) if references else ([], [])
+    origins = origins or {}
+    ref_origins = ref_origins or {}
+    # Keep duplicate original positions. A tie on either clock is ambiguous.
+    clocks = [(anchors, references, {}, {})]
+    original = None
+    if references and (origins or ref_origins):
+        original = (
+            sorted(origins.get(t, t) for t in anchors),
+            sorted(ref_origins.get(r, r) for r in references),
+        )
+        clocks.append((*original, origins, ref_origins))
     choices = {}
     for i, t in enumerate(samples):
+        if (
+            not clean[i]
+            or (grid_uncertain[i] if relative[i] is None else ref_uncertain[i])
+            or t in choices
+            or ((require_match or len(refs)) and relative[i] is None)
+        ):
+            choices[t] = {0: 0.0}
+            continue
         pos = t - start
         # Hidden bleed within the correlation radius is already represented
         # by the primary. Retained neighbours, including weak rolls, stay dry.
@@ -109,30 +203,61 @@ def plan(rows, refs, rate, frames, protected=(), *, start=0, require_match=False
             or (left > 0 and pos - hits[left - 1] < 0.055 * rate)
             or (right < len(hits) and hits[right] - pos < 0.055 * rate)
         )
-        if (
-            not clean[i]
-            or close
-            or t in choices
-            or ((require_match or len(refs)) and relative[i] is None)
-        ):
+        if close:
             choices[t] = {0: 0.0}
             continue
-        g = grid[i] - grid_bias[i]
+        g = offsets[i] - grid_bias[i]
         ref = relative[i]
         off = g if ref is None else ref - ref_bias[i]
         target = np.clip(-(0.2 * g + 0.8 * off), -35, 35)
         moves = {0: 0.0}
         # A learned pocket must not pull a stroke away from a raw unison.
-        raw = grid[i] if ref is None else ref
-        if abs(off) > 7 and abs(raw) > 7:
+        raw = offsets[i] if ref is None else ref
+        # A refined string contact and its spectral onset may straddle a
+        # unison. Both clocks must justify the move before it enters the DP.
+        # Maps use absolute source samples, including for a selected passage.
+        old = None
+        match = mapping[t]
+        if t in origins or (match is not None and match in ref_origins):
+            previous = origins.get(t, t)
+            if match is None:
+                old = round(raw + (previous - t) * 1000 / rate, 1)
+            else:
+                old = (previous - ref_origins.get(match, match)) * 1000 / rate
+        if abs(off) > 7 and abs(raw) > 7 and (old is None or abs(old) > 7):
+            if (
+                match is not None
+                and original is not None
+                and not _unambiguous(
+                    origins.get(t, t), ref_origins.get(match, match), *original, margin
+                )
+            ):
+                choices[t] = moves
+                continue
             for fraction in (0.35, 0.6, 0.85, 1.0):
                 delay = round(float(target) * fraction * rate / 1000)
                 risk = join_risk(pos, delay, hits, rate, frames - start)
                 if math.isfinite(risk):
                     d = delay * 1000 / rate
+                    if old is not None and (
+                        abs(old + d) >= abs(old) or abs(raw + d) >= abs(raw)
+                    ):
+                        continue
                     # Grid cost cannot buy a worse fit to the chosen
                     # reference after accounting for the player's pocket.
                     if ref is not None and abs(off + d) >= abs(off):
+                        continue
+                    if match is not None and any(
+                        not _unambiguous(
+                            src.get(t, t),
+                            guide.get(match, match),
+                            points,
+                            beats,
+                            margin,
+                            delay,
+                        )
+                        for points, beats, src, guide in clocks
+                    ):
                         continue
                     moves[delay] = (
                         0.2 * (g + d) ** 2
@@ -144,6 +269,45 @@ def plan(rows, refs, rate, frames, protected=(), *, start=0, require_match=False
         choices[t] = moves
     delays = optimize(times, [choices[t] for t in times], rate)
     shifts = dict(zip(times, delays, strict=True))
+    if references and any(delays):
+        _check_path(shifts, anchors, mapping, clocks, margin)
+        # On a stable, repeated guide, the first pass can under-correct a
+        # clear slip. Halve the displacement penalty only on existing moves.
+        # The original path remains feasible. Neither new edits nor higher
+        # splice risk are candidates in this pass.
+        alternatives = {}
+        if len(levels) > 1:
+            for i in _supported(
+                rows, levels[-1], relative, ref_bias, clean, ref_uncertain
+            ):
+                t = samples[i]
+                prior = shifts[t]
+                if not prior or t in origins or mapping[t] in ref_origins:
+                    continue
+                ceiling = join_risk(t - start, prior, hits, rate, frames - start)
+                raw = relative[i]
+                adjusted = raw - ref_bias[i]
+                current = prior * 1000 / rate
+                costs = {}
+                for move, cost in choices[t].items():
+                    delta = move * 1000 / rate
+                    if move != prior and (
+                        move * prior <= 0
+                        or abs(adjusted + delta) >= abs(adjusted + current)
+                        or abs(raw + delta) > abs(raw + current)
+                        or join_risk(t - start, move, hits, rate, frames - start)
+                        > ceiling
+                    ):
+                        continue
+                    costs[move] = cost - 0.175 * delta**2
+                if len(costs) > 1:
+                    alternatives[t] = costs
+        if alternatives:
+            layers = [
+                alternatives.get(t, {d: choices[t][d]}) for t, d in shifts.items()
+            ]
+            shifts = dict(zip(times, _path(times, layers, rate), strict=True))
+            _check_path(shifts, anchors, mapping, clocks, margin)
     return [
         (
             mapping[t],
@@ -227,13 +391,27 @@ def write_annotated(
     require_match=False,
     bpm=None,
     grid=None,
+    origins=None,
+    ref_origins=None,
+    hidden=(),
 ):
-    """Append proposal columns in one pass to rows ordered by the input fields."""
+    """Plan with the complete neighborhood, then filter the displayed rows."""
     proposals = plan(
-        rows, refs, rate, frames, protected, start=start, require_match=require_match
+        rows,
+        refs,
+        rate,
+        frames,
+        protected,
+        start=start,
+        require_match=require_match,
+        grid=grid,
+        origins=origins,
+        ref_origins=ref_origins,
     )
     writer.writerow([*fields, "matched_sample", "groove_ms", "suggested_samples"])
     for row, (match, bias, shift) in zip(rows, proposals, strict=True):
+        if hidden and (row["source"], row["sample"]) in hidden:
+            continue
         blocked = (
             shift
             and bpm is not None

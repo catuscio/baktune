@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   adjustSection,
+  bassListeningTimes,
   canLink,
   canReference,
+  estimateExpired,
   instrumentLabel,
   instruments,
   layoutFor,
@@ -15,17 +17,74 @@ import {
   selectedCheck,
 } from "./src/sessionTypes.ts";
 
+test("an automatic tempo expires separately from a manual BPM", () => {
+  const hint = { id: "initial", estimated: true, bpm: 112 };
+  assert.equal(estimateExpired("initial", 112, hint), false);
+  for (const changed of [
+    null,
+    undefined,
+    { ...hint, id: "replacement" },
+    { ...hint, estimated: false },
+    { ...hint, bpm: 224 },
+  ]) {
+    assert.equal(estimateExpired("initial", 112, changed), true);
+    assert.equal(estimateExpired(undefined, 112, changed), false);
+  }
+});
+
+test("bass review samples stay local, and ensemble has a distinct outcome", () => {
+  const beats = { pack: "ensemble", status: "dsp_fallback" };
+  const bass = { pack: "bass", status: "evidence" };
+  const model_evidence = {
+    beats,
+    bass: {
+      ...bass,
+      review_only: true,
+      review_samples: [11025, 22050, -1, 88200, "raw"],
+    },
+  };
+  assert.deepEqual(modelOutcomes(model_evidence), { beats, bass });
+  const timing = { model_evidence, sample_rate: 44100, frames: 88200 };
+  assert.deepEqual(bassListeningTimes(timing), ["0.25", "0.50"]);
+  assert.deepEqual(bassListeningTimes({ ...timing, sample_rate: 0 }), []);
+  assert.deepEqual(
+    bassListeningTimes({ ...timing, model_evidence: { bass } }),
+    [],
+  );
+  assert.equal(modelOutcomes({ bass: beats }), undefined);
+  assert.match(
+    fallbackMessage(model_evidence, (_, en) => en),
+    /Small \+ Full/,
+  );
+  assert.match(
+    fallbackMessage({ bass: { ...bass, status: "dsp_fallback" } }, (ko) => ko),
+    /Basic Pitch/,
+  );
+});
+
 test("share only recognized model outcomes and localize fallback", () => {
   const ko = (label) => label;
   const en = (_, label) => label;
   const beats = { pack: "small", status: "dsp_fallback" };
   const guitar = { pack: "guitar", status: "dsp_fallback" };
+  const drums = { pack: "drums", status: "evidence" };
   const input = {
+    drums: { ...drums, positions: [15] },
     beats: { ...beats, path: "/private/song", downbeats: [5] },
     guitar: { ...guitar, source: "private" },
     extra: "private",
   };
-  assert.deepEqual(modelOutcomes(input), { beats, guitar });
+  assert.deepEqual(modelOutcomes(input), { beats, guitar, drums });
+  assert.deepEqual(modelOutcomes({ drums }), { drums });
+  assert.equal(fallbackMessage({ drums }, en), null);
+  const missing = { drums: { ...drums, status: "dsp_fallback" } };
+  assert.match(fallbackMessage(missing, ko), /Drum Bleed.*기본 분석/);
+  assert.match(fallbackMessage(missing, en), /Built-in analysis.*Drum Bleed/);
+  assert.equal(modelOutcomes({ drums: guitar }), undefined);
+  assert.equal(
+    modelOutcomes({ drums: { ...drums, status: "agree" } }),
+    undefined,
+  );
   assert.match(
     fallbackMessage(input, ko),
     /Beat This! Small, Basic Pitch.*기본 분석/,

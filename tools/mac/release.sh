@@ -5,10 +5,11 @@ if [[ $# -lt 1 || $# -gt 2 || ( $# == 2 && "$2" != --notarize ) ]]; then
   echo "Usage: tools/mac/release.sh /path/to/BakTune.app [--notarize]" >&2
   exit 2
 fi
-src="$(cd "$1" && pwd)"
+unset CDPATH
+src="$(cd -P "$1" && pwd -P)"
 test -x "$src/Contents/MacOS/BakTune"
 codesign --verify --deep --strict "$src"
-cd "$(dirname "$0")/../.."
+cd -P "$(dirname "$0")/../.."
 if [[ $# == 2 ]]; then
   : "${BAKTUNE_SIGN_ID:?Developer ID Application identity required}"
   : "${BAKTUNE_NOTARY_PROFILE:?Keychain profile required}"
@@ -16,7 +17,8 @@ if [[ $# == 2 ]]; then
   security find-identity -v -p codesigning | grep -Fq "\"$BAKTUNE_SIGN_ID\""
   xcrun --find notarytool >/dev/null
 fi
-out="$(mktemp -d "$PWD/../BakTune-release.XXXXXXXX")"
+source tools/mac/stage.sh
+stage_mac_output release
 bundle="$out/BakTune"
 app="$bundle/BakTune.app"
 mkdir "$bundle"
@@ -56,3 +58,4 @@ fi
 test "$(stat -f %z "$archive")" -le 134217728
 shasum -a 256 "$archive" > SHA256SUMS
 echo "$out"
+trap - EXIT

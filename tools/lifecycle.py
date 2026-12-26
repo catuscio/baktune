@@ -114,9 +114,14 @@ def skills(home, root, clients, remove, write, *, activate=None):
             location = home / parent / "skills"
             if location.resolve() != location:
                 continue
-            known = any(str((location / n).relative_to(home)) in tracked for n in NAMES)
-            if client not in clients and not known:
-                continue
+            if client not in clients and not remove:
+                # A receipt can outlive an intentionally removed skill. Only
+                # an explicit connection may create a missing installation.
+                # An old alias alone does not authorize another trigger.
+                main = location / "baktune"
+                owned = tracked.get(str(main.relative_to(home)))
+                if not owned or digest(main) != owned:
+                    continue
             for name in NAMES:
                 wanted = not remove and name == "baktune"
                 path = location / name

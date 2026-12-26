@@ -80,6 +80,24 @@ with subprocess.Popen(
             )["structuredContent"]
             assert help_page["mode"] == "unselected"
             assert "⌘S" in help_page["guide"] and "단축키" in help_page["guide"]
+            pack_help = request(
+                "tools/call",
+                {
+                    "name": "connection_status",
+                    "arguments": {
+                        "guide": "packs",
+                        "language": "ko",
+                        "include_packs": True,
+                    },
+                },
+                11,
+            )["structuredContent"]
+            assert pack_help["mode"] == "unselected"
+            assert "추가 팩 다운로드" in pack_help["guide"]
+            catalog = pack_help["packs"]
+            assert all(item["state"] == "absent" for item in catalog["files"].values())
+            assert not any(m["enabled"] for m in catalog["modes"].values())
+            assert not (root / "AnalysisPacks").exists()
             denied = request("tools/call", {"name": "inventory", "arguments": {}}, 5)
             assert denied.get("isError")
             choice = request(

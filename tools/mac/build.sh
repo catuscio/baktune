@@ -1,8 +1,10 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+unset CDPATH
+cd -P "$(dirname "$0")/../.."
 test "$(uname -m)" = arm64
-out="$(mktemp -d "$PWD/../BakTune-build.XXXXXXXX")"
+source tools/mac/stage.sh
+stage_mac_output build
 app="$out/BakTune.app"
 res="$app/Contents/Resources"
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
@@ -35,9 +37,11 @@ test ! -e "$res/source/relay"
 for file in references/controls{,.ko}.md assets/brand/octicons-LICENSE.txt; do
   test -s "$res/source/$file" || { echo "Stage $file before packaging" >&2; exit 1; }
 done
-for script in model_packs model_inference models/registry models/runtime models/beat_this models/basic_pitch desktop_worker projects project_link song_review agent_player agent_session connection session_setup session_guidance tempo_estimate live_review track_index mcp_server ui_language platform_io group_edits string_sessions; do
+for script in model_packs model_inference models/registry models/runtime models/beat_this models/basic_pitch models/bass_pitch models/drum_bleed core/pulse core/bass_contact core/mic_balance desktop_worker projects project_link song_review agent_player agent_session connection session_setup session_guidance tempo_estimate live_review track_index mcp_server ui_language platform_io group_edits string_sessions; do
   test -f "$res/source/scripts/$script.py" || { echo "Stage scripts/$script.py before packaging" >&2; exit 1; }
 done
+.venv/bin/python -EsB tools/mac/pack_policy.py "$res"
 codesign --force --sign - "$app"
 codesign --verify --strict --deep "$app"
 echo "$out"
+trap - EXIT

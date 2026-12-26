@@ -31,7 +31,9 @@ Where available, `local_ms` subtracts the median offset of up to 16 earlier even
 Read the returned column names. Older reports and web summaries may omit the following fields.
 
 - `sample` is the target’s zero-based file position. `matched_sample` is a separate, order-preserving reference match. A missing match stays unknown. `groove_ms` estimates a local tendency for the same source and subdivision against the match or grid. Zero can also mean too little consistent evidence.
-- `confidence`, `uncertainty_ms`, `articulation` and `evidence` help decide what to inspect. These are estimates. `model_supported` indicates agreement with a guitar note candidate. A model cannot approve a move or override the musician’s settings.
+- Use `confidence` only as a heuristic listening cue. Even a high score can come from another instrument bleeding into the mic. Never express it as a probability or percentage or use it to approve an edit. `uncertainty_ms` gives no guaranteed error bound.
+  - `confidence`는 청취할 곳을 찾는 참고 점수입니다. 다른 악기의 소리가 마이크에 섞여도 높은 점수가 나올 수 있습니다. 확률이나 백분율로 표현하거나 편집 승인에 쓰지 마세요. `uncertainty_ms`는 오차 범위를 보장하지 않습니다.
+- Use `articulation` and `evidence` to guide listening. `model_supported` indicates agreement with a guitar note candidate. A model cannot approve a move or override the musician’s settings.
 - `editable=0` excludes an automatic anchor. An eligible attack may still have `suggested_samples=0`, meaning keep. A nonzero value is a proposed shift for all linked captures. At 48 kHz, −480 samples means 10 ms earlier. Never negate a measured offset mechanically.
 - A requested temporary automatic preview uses the whole-song target sample with no `ms`. Respect `status=keep`. A manual comparison requires a separately requested move. For a saved request, `propose_sections` takes signed milliseconds, the current shared token and song-relative bars and beats. Use the song’s current timing map.
 

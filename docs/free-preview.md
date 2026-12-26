@@ -94,9 +94,9 @@ ChatGPT needs a Mac app with [local Codex tools](https://learn.chatgpt.com/docs/
 1. Put WAVs for one song in a folder. Include the backing you want to hear. Any filenames work. Keep backups and other songs outside this folder because BakTune includes subfolders.
 2. When your assistant calls BakTune, a folder picker opens on the Mac. Select your song, check the folder name and WAV count, then click **Continue**. [Filenames and measurements may reach your AI provider.](privacy.md)
 3. If you haven’t named an instrument, choose drums, guitar or bass in chat. Check the suggested track roles. Confirm which tracks captured the same take, the tempo and the timing reference.
-4. Review the group in the player. If you see **Review setup**, click it to load the suggestion. To review the analysis together, check **Share measurements and track names with the connected assistant**, then click **Save and analyze**.
+4. Check the group, tempo and reference in the player. Choose **Review setup** if shown, then **Save and analyze**. When you save or open a ready project matching the connected recordings folder, BakTune automatically makes its summary available to the connected assistant. Saved decisions and version changes refresh it.
 
-![Confirming the take, start point and sharing preferences](../screenshots/preview6/consent-en.png)
+The summary includes track names, measurements and saved choices. Audio stays on the Mac. You can also ask for folder-only measurements without creating a project.
 
 <details>
 <summary>Which WAVs should move together?</summary>
@@ -116,11 +116,11 @@ Export every track from the same start at the same sample rate. Keep leading sil
 ## 4. Listen and decide
 
 1. After analysis, ask “Which three passages should I listen to first?” A large offset can be intentional.
-2. Try “Show me the first passage. Let me hear it a little earlier.” With **Follow assistant** on, the player shows the inspected range and new proposals. During playback, stop when you’re ready and click **Review proposal**.
+2. Try “Show me the first passage. Let me hear it a little earlier.” The player automatically prepares the latest valid proposal when idle. It preserves drafts and waits during active edits or playback. Pause or let playback finish to let a pending proposal open. Playback, approval and export remain manual.
 
 ![A waveform and the bars being inspected with the assistant](../screenshots/preview6/passage-en.png)
 
-3. Press ▶ to compare **A** (original), **B** (suggested move) and **C** (half the move) when available. Listen to joins and sustain. Approve your preferred take for each passage. Click **Share comparison** to discuss the new version.
+3. Press ▶ to compare **A** (original), **B** (suggested move) and **C** (half the move) when available. Listen to joins and sustain. Approve your preferred take for each passage.
 4. Choose **‹ Session → Export → Export in project**. You’ll get individual WAVs and a ZIP for the instrument. Click **Listen to final** and keep your originals and project.
 
 ![Timing moves and checks for the selected join](../screenshots/preview6/checks-en.png)
@@ -146,6 +146,23 @@ BakTune contacts GitHub for a pack only when you choose **Download**. The runtim
 
 Analysis runs on your Mac. If a model fails, BakTune reports it and uses built-in analysis. Check the pulse by ear if the tempo sounds doubled or halved. **Disable** keeps a model on disk. **Remove → Confirm removal** deletes the installed copy. Removing the runtime disables all models. Your approvals and manual timing choices stay intact.
 
+### Development builds only
+
+From BakTune home, choose **Download packs** at the top right of the start window, or **Settings → Optional analysis packs**. Opening the list only checks local files. Choose **Download** or **Import** for each file. Then choose **Enable** for the mode you want. The assistant can explain the steps and, when asked, check installation and activation. It cannot change packs.
+
+The [source experiments](verification.md#development-audio) below are separate from the Preview 12 download. A fresh installation uses built-in analysis only. Neither neural models nor ONNX Runtime are bundled or fetched automatically. Importing a file leaves a new mode off.
+
+- With Small and Full installed, choose **Enable ensemble** to run them in sequence. This replaces the active beat mode and takes longer. If the pulse conflicts with built-in analysis, choose a BPM before continuing.
+- With Basic Pitch installed, choose **Enable bass** for extra listening cues. Guitar and bass have independent switches. Neither switch grants permission for the other.
+- **Drum Bleed** is import-only. Choose the original `Drum-Bleed-1.zip` without unpacking it, or select `drum-bleed-1.onnx`. Keep the archive and its notice. Repacked ZIP files fail verification. It can hide some quiet markers in the overview, including real strokes. Inspect the passage to hear and check them. The pack cannot move a hit or make it editable.
+
+Removing or repairing a damaged shared file turns off the modes that depend on it. Enable them again only if you want to use them. A musician-supplied BPM always takes precedence.
+
+If the model pulse is within 3% of just one of two tempos, the assistant can identify that match. You still choose the BPM, including when one tempo is double the other. A passage spanning multiple tempos has no single BPM for the model to check.
+
+Changing the beat mode or retrying a failed measurement can expire an automatic tempo in an open setup. Enter the BPM or confirm the displayed number before saving. Your manual BPM stays in place.
+Reviewing a new track group for the same folder keeps that BPM, the first downbeat and any tempo or meter changes. Confirm the new group before saving.
+
 ## Reopen a session
 
 After connecting an AI app, choose **Resume latest** on the BakTune start screen. For another song, choose **Open project** to see recent sessions or **Open recording or project** to select a saved `.baktune` folder.
@@ -158,14 +175,18 @@ If a session record is damaged, BakTune checks the last saved record and source 
 
 ## Update or disconnect
 
+**Development builds.** On first launch after replacement, BakTune refreshes existing managed connections and unmodified installed skills. It leaves custom or removed skills alone. Restart an already running AI client to load new tools. Choose **Resume latest** or **Open project** to continue a saved `.baktune` project with its drafts, comparisons and decisions. Reconnect external drives before opening linked recordings. An update preserves folder access and approval decisions. Check the project linking behavior above before reopening.
+
+In the development build, **BakTune home → Settings → Check for updates** from the player looks for a new app version. The saved recent session reopens after installation. **Refresh AI connections** on the start screen keeps the installed app version. Enabling a pack affects the next analysis.
+
 On Preview 9 or earlier, install Preview 12 manually from the link above. From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates…**. When a newer signed preview is available, choose **Download and install**. BakTune verifies the archive, replaces the app, refreshes existing connections and reopens. Run the app from a writable Applications folder.
 
 If you move BakTune, quit the old copy and open the app once in its new location to refresh existing connections. Reopening the same app brings the current window forward.
 
 Choose **Send feedback** in orb settings or ask your AI for a draft. Email is optional. Confirm on your Mac to send. [Privacy](privacy.md)
 
-- **Update manually** after saving and quitting the player and AI apps. Set the old app aside and [install the new one](#install). **Settings → Update to this version** preserves existing connections. To pick a song from chat, click the [connection button](#clients) once for each app you use. Once the new version works, trash only the old app.
-- **Release a song** by asking “Disconnect this recording folder in BakTune.” **Stop sharing** revokes only the shared project snapshot.
+- **Update manually** after saving and quitting the player and AI apps. Set the old app aside and [install the new one](#install). **Settings → Refresh AI connections** preserves existing connections. To pick a song from chat, click the [connection button](#clients) once for each app you use. Once the new version works, trash only the old app.
+- **Release a song** by asking “Disconnect this recording folder in BakTune.” **Proposals → Stop sharing** stops the link for the current open project. Reopening links it again while the folder remains connected.
 - **Uninstall** using **Settings → Review removal** in the new app. Complete the removal and move the app to the Trash. Recordings, projects and settings backups remain. Backups may contain credentials. Uninstalling turns off the models and keeps their files. Remove packs in Settings first to free the space.
 
 <a id="help"></a>

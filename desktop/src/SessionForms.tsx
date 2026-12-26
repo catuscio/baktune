@@ -61,10 +61,12 @@ type ImportProps = Common & {
   downbeat: number;
   setDownbeat: (v: number) => void;
   bpm: number;
-  setBpm: (v: number) => void;
+  estimateId?: string;
+  expired: boolean;
+  setBpm: (v: number, source?: string) => void;
   tracks: Track[];
   setTracks: (v: Track[]) => void;
-  create: (selection: ImportSelection, share: boolean) => unknown;
+  create: (selection: ImportSelection) => unknown;
 };
 
 export type ImportSelection = Performance & {
@@ -79,6 +81,8 @@ export function ImportTracks({
   connected,
   t,
   bpm,
+  estimateId,
+  expired,
   setBpm,
   changes,
   setChanges,
@@ -99,7 +103,12 @@ export function ImportTracks({
   const [confirmed, confirm] = useState(false);
 
   const [applied, setApplied] = useState(hint?.id ?? "");
-  const [share, setShare] = useState(false);
+  const [manualTempo, setManualTempo] = useState(!!hint && !hint.estimated);
+  const keepTempo = manualTempo || changes.length > 0;
+  function enterTempo(value: number) {
+    setManualTempo(true);
+    setBpm(value);
+  }
   function apply(h: SetupHint) {
     choose(h.instrument);
     setStyle(h.style);
@@ -111,9 +120,12 @@ export function ImportTracks({
     );
     setMics(h.microphones);
     setRef(h.reference);
-    setBpm(h.bpm);
-    setChanges([]);
-    setDownbeat(0);
+    // A new grouping for this folder carries no downbeat or meter map.
+    // Keep the origin ID too if a map still depends on an old estimate.
+    if (!keepTempo) {
+      setManualTempo(!h.estimated);
+      setBpm(h.bpm, h.estimated ? h.id : undefined);
+    }
     confirm(false);
     setApplied(h.id);
   }
@@ -134,6 +146,14 @@ export function ImportTracks({
           .map((id) => tracks.find((x) => x.id === id)?.name)
           .join(" · ")}
       </p>
+      {keepTempo && (
+        <p>
+          {t(
+            `현재 ${bpm} BPM과 첫 박, 템포·박자 변경을 유지해요.`,
+            `Your current ${bpm} BPM, first downbeat, tempo and meter changes will stay in place.`,
+          )}
+        </p>
+      )}
     </Group>
   );
   const question = instrument
@@ -405,10 +425,7 @@ export function ImportTracks({
       <div className="sf-settings">
         <NumberInput
           label={
-            hint?.estimated &&
-            hint.id === applied &&
-            hint.bpm === bpm &&
-            !changes.length
+            estimateId && !changes.length
               ? t("추정 템포 (BPM)", "Estimated tempo (BPM)")
               : t("템포 (BPM)", "Tempo (BPM)")
           }
@@ -417,7 +434,7 @@ export function ImportTracks({
           max={changes.length ? 400 : 300}
           isDisabled={changes.length > 0}
           isWheelEnabled={false}
-          onChange={setBpm}
+          onChange={enterTempo}
           width="100%"
         />
         <Selector
@@ -443,6 +460,19 @@ export function ImportTracks({
           />
         )}
       </div>
+      {expired && (
+        <div className="setting" role="alert">
+          <p>
+            {t(
+              "이전 템포 추정이 만료됐어요. BPM을 수정하거나 직접 확인하세요.",
+              "The previous tempo estimate expired. Enter the BPM or confirm this value.",
+            )}
+          </p>
+          {btn(t(`${bpm} BPM으로 확인`, `Confirm ${bpm} BPM`), () =>
+            enterTempo(bpm),
+          )}
+        </div>
+      )}
       <details className="sf-panel">
         <summary>
           {t(
@@ -471,7 +501,7 @@ export function ImportTracks({
             const next = item.split(":");
             next[field] = value;
             setChanges(changes.map((v, j) => (j === i ? next.join(":") : v)));
-            if (i === 0 && field === 1) setBpm(Number(value));
+            if (i === 0 && field === 1) enterTempo(Number(value));
           }
           return (
             <div className="timing-row" key={i}>
@@ -555,24 +585,12 @@ export function ImportTracks({
         </p>
       )}
       {connected && (
-        <div className="sf-confirm">
-          <CheckboxInput
-            label={t(
-              "분석 결과와 트랙 이름을 연결한 AI에 공유하기",
-              "Share measurements and track names with the connected assistant",
-            )}
-            value={share}
-            onChange={setShare}
-          />
-          {share && (
-            <p>
-              {t(
-                "원본은 이 Mac에 남아요. AI가 보낸 보정안은 박튠에서 비교해요.",
-                "Audio stays on this Mac. Review the assistant’s suggestions in BakTune.",
-              )}
-            </p>
+        <p className="sf-link-info">
+          {t(
+            "저장하면 연결된 AI가 트랙 이름, 분석 결과와 선택을 확인할 수 있어요. 음원은 이 Mac에 남아요.",
+            "After saving, your connected assistant can read track names, measurements and decisions. Audio stays on this Mac.",
           )}
-        </div>
+        </p>
       )}
       <div className="sf-actions sf-save">
         <span>
@@ -602,24 +620,19 @@ export function ImportTracks({
                     )}
         </span>
         {btn(
-          share
-            ? t("전체 분석하고 공유", "Analyze and share")
-            : t("저장하고 전체 분석", "Save and analyze"),
+          t("저장하고 전체 분석", "Save and analyze"),
           () =>
-            create(
-              {
-                instrument,
-                roles,
-                ...(style ? { style } : {}),
-                confirmed,
-                microphones: mics,
-                reference: reference || null,
-                embed,
-              },
-              share,
-            ),
+            create({
+              instrument,
+              roles,
+              ...(style ? { style } : {}),
+              confirmed,
+              microphones: mics,
+              reference: reference || null,
+              embed,
+            }),
           true,
-          !mics.length || needsConfirmation || !!incompatibleSource,
+          !mics.length || needsConfirmation || !!incompatibleSource || expired,
         )}
       </div>
     </div>

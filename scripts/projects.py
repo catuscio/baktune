@@ -18,7 +18,6 @@ import threading
 import time
 import unicodedata
 from collections import defaultdict, deque
-from importlib.metadata import version as installed_version
 from pathlib import Path
 from statistics import median
 from uuid import uuid4
@@ -499,6 +498,23 @@ def record_version(path, revision, plan):
     return open_project(root, quick=True)
 
 
+def check_tempo_estimate(estimate_id, scanned, bpm):
+    """An automatic value must still belong to this import at publication."""
+    if estimate_id is None:
+        return
+    from project_link import HOME
+    from session_setup import proposal
+
+    hint = proposal(HOME, scanned)
+    if (
+        not hint
+        or hint.get("estimated") is not True
+        or hint.get("id") != estimate_id
+        or hint.get("bpm") != bpm
+    ):
+        raise ValueError("추정 템포가 만료됐어요. BPM을 직접 확인해 주세요.")
+
+
 def _create(req):
     instrument = performance(req)
     style = playing_style(req)
@@ -518,7 +534,9 @@ def _create(req):
 
         if fingerprint(scan_result) != req["snapshot"]:
             raise ValueError("폴더의 파일 목록이 바뀌었어요. 다시 불러와 주세요.")
-    tracks = scan_result["tracks"]
+    # Embedded copies replace track paths. Keep original paths for the last
+    # identity check, including recordings outside the selected group.
+    tracks = [t.copy() for t in scan_result["tracks"]]
     roles = req.get("roles", {})
     if roles and set(roles) != {t["id"] for t in tracks}:
         raise ValueError("폴더의 파일 목록이 바뀌었어요. 다시 불러와 주세요.")
@@ -548,6 +566,8 @@ def _create(req):
         raise ValueError("기준 악기를 다시 선택하세요.")
     anchor = by_id[mics[0]]
     grid = song_grid(req, anchor["rate"], anchor["frames"])
+    initial_tempo = grid.fields["bpm"] if grid else bpm
+    check_tempo_estimate(req.get("estimateId"), scan_result, initial_tempo)
     physical = set()
     for t in tracks:
         st = Path(t["path"]).stat()
@@ -623,6 +643,7 @@ def _create(req):
                 },
             )
             cancel_point(job)
+            check_tempo_estimate(req.get("estimateId"), scan_result, initial_tempo)
             root.rename(dest)
     return open_project(dest)
 
@@ -787,32 +808,55 @@ def ranked_hits(report, pitched, report_data, reference_role):
     )
 
     def hits(csvfile):
-        for row in csv.DictReader(csvfile):
-            event = {
-                "bar": int(row["bar"]),
-                "beat": int(row["beat"]),
-                "sub": row["sub"],
-                "source": row["source"],
-                "sample": int(row["sample"])
-                if "sample" in row
-                else round(float(row["seconds"]) * report_data["sample_rate"]),
-                "ms": float(row["vs_grid_ms"]),
-                "flags": row["flags"],
-            }
-            if pitched:
-                for field in ("reference_ms", "hold_ms", "gap_ms", "attack_db_rel"):
-                    value = row["vs_reference_ms" if field == "reference_ms" else field]
-                    event[field] = float(value) if value else None
-            else:
-                event.update(
-                    (role, row[f"vs_{role}_ms"])
-                    for role in REFERENCES
-                    if f"vs_{role}_ms" in row
-                )
-            if row.get("suggested_samples") is not None:
-                from core.quantize import proposal
+        rows = csv.reader(csvfile)
+        fields = next(rows, [])
+        if not fields:
+            return
+        # A new grid can reuse the detections but still needs to rank every
+        # hit. Resolve column positions and conversions just once per report.
+        index = {field: i for i, field in enumerate(fields)}
+        sample = index.get("sample")
+        references = []
+        extras = []
+        if pitched:
+            for name in ("reference_ms", "hold_ms", "gap_ms", "attack_db_rel"):
+                field = "vs_reference_ms" if name == "reference_ms" else name
+                extras.append((name, index[field], float))
+        else:
+            references = [
+                (role, index[f"vs_{role}_ms"])
+                for role in REFERENCES
+                if f"vs_{role}_ms" in index
+            ]
+        if "suggested_samples" in index:
+            from core.quantize import PROPOSAL_FIELDS
 
-                event.update(proposal(row))
+            extras.extend(
+                (name, index.get(name), convert)
+                for name, convert in PROPOSAL_FIELDS.items()
+            )
+        for row in rows:
+            if not row:
+                continue
+            if len(row) != len(fields):
+                raise ValueError("Incomplete report row")
+            event = {
+                "bar": int(row[index["bar"]]),
+                "beat": int(row[index["beat"]]),
+                "sub": row[index["sub"]],
+                "source": row[index["source"]],
+                "sample": int(row[sample])
+                if sample is not None
+                else round(float(row[index["seconds"]]) * report_data["sample_rate"]),
+                "ms": float(row[index["vs_grid_ms"]]),
+                "flags": row[index["flags"]],
+            }
+            for role, column in references:
+                event[role] = row[column]
+            for name, column, convert in extras:
+                event[name] = (
+                    convert(row[column]) if column is not None and row[column] else None
+                )
             if supported is not None:
                 event["model_supported"] = event["sample"] in supported
             yield event
@@ -822,6 +866,8 @@ def ranked_hits(report, pitched, report_data, reference_role):
 
 
 def cached_analysis(path, job=None):
+    from importlib.metadata import version as installed_version
+
     state = open_project(path, job=job, quick=True)
     if not state["ready"]:
         raise ValueError("원본을 다시 연결하고 분석하세요.")
@@ -851,7 +897,10 @@ def cached_analysis(path, job=None):
         )
     root = _cache()
     engine = Path(__file__).with_name("analyze.py")
-    model_signature = registry.signature()
+    # File identity guards this request across waits and enable/disable cycles.
+    # Only the semantic selection belongs in the persistent key.
+    settings = registry.snapshot()
+    model_signature = settings[0]
     # The digest sorts dictionary keys, but beat analysis follows mic selection
     # order. Within each role, signatures already preserve the recording order.
     beat_role = None
@@ -861,7 +910,7 @@ def cached_analysis(path, job=None):
         beat_role = _beat_role(groups)
     key = _digest(
         [
-            5,
+            6,
             model_signature,
             *(_sha(p) for p in sorted((engine.parent / "models").glob("*.py"))),
             _sha(engine.with_name("model_inference.py")),
@@ -889,7 +938,17 @@ def cached_analysis(path, job=None):
         if target.is_file() and not target.is_symlink():
             try:
                 obj = _read(target)
-                if obj["key"] == key and obj["digest"] == _digest(obj["result"]):
+                if (
+                    obj["key"] == key
+                    and obj["digest"] == _digest(obj["result"])
+                    and registry.models_match(
+                        obj["result"],
+                        inputs["instrument"],
+                        model_signature,
+                        cached=True,
+                    )
+                    and settings == registry.snapshot()
+                ):
                     os.utime(target, None)
                     return {**obj["result"], "sources": sources, "cached": True}
             except (ValueError, KeyError, OSError, TypeError):
@@ -905,7 +964,12 @@ def cached_analysis(path, job=None):
         ):
             raise ValueError("분석 중 원본이 바뀌었어요. 다시 확인해 주세요.")
         cancel_point(job)
-        if model_signature == registry.signature() and all(
+        stable = settings == registry.snapshot()
+        if (not stable and result.get("model_evidence")) or not registry.models_match(
+            result, inputs["instrument"], model_signature, cached=False
+        ):
+            raise ValueError("분석 중 모델 설정이 바뀌었어요. 다시 분석하세요.")
+        if stable and all(
             item["status"] != "dsp_fallback"
             for item in result.get("model_evidence", {}).values()
         ):

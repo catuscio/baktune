@@ -8,9 +8,11 @@ from scipy.ndimage import gaussian_filter1d
 
 from analyze import events
 from core.downbeat import advise
+from core.pulse import alternatives, competing, flux_pairs, metrical_choice
 from core.tracks import suggest_role
 from models import runtime
 from studio import audio_io
+from timing_map import SongGrid
 from track_index import identity
 
 # Prefer independent rhythmic parts to repeated close mics, even beyond page 1.
@@ -28,18 +30,28 @@ class Estimate:
     downbeat: dict | None = None
 
     @property
+    def status(self):
+        if not self.candidates:
+            return "unknown"
+        if self.evidence and self.evidence.get("status") in (
+            "half_double",
+            "different",
+        ):
+            return "conflicted"
+        return "suggested" if len(self.candidates) == 1 else "ambiguous"
+
+    @property
     def bpm(self):
-        return self.candidates[0] if len(self.candidates) == 1 else None
+        """The only tempo that may prefill a draft without musician input."""
+        return self.candidates[0] if self.status == "suggested" else None
 
     def summary(self):
         return {
-            "status": "suggested"
-            if self.bpm
-            else "ambiguous"
-            if self.candidates
-            else "unknown",
+            "status": self.status,
             "bpm": self.bpm,
-            **({"downbeat_advice": self.downbeat} if self.downbeat else {}),
+            **(
+                {"downbeat_advice": self.downbeat} if self.downbeat and self.bpm else {}
+            ),
             "candidates": list(self.candidates),
             **({"model_evidence": {"beats": self.evidence}} if self.evidence else {}),
         }
@@ -96,8 +108,9 @@ def _scores(attacks):
     return np.average(support, axis=0, weights=1 / np.sqrt(steps[:, 0]))
 
 
-def _window(index, tracks, start, width, passages):
+def _window(index, tracks, start, width, passages, kits=None):
     attacks, beat = [], []
+    kit = {}
     for key, role, info in tracks:
         begin = round(start * info.samplerate)
         end = round((start + width) * info.samplerate)
@@ -110,9 +123,13 @@ def _window(index, tracks, start, width, passages):
         # Avoid treating isolated backbeats and cymbal subdivisions as bar ones.
         if hits and role not in {"snare", "bottom", "hat", "ride", "oh", "room"}:
             passages.append(hits)
+        if hits and role in {"kick", "snare"}:
+            kit.setdefault(role, hits)
         attacks.extend(hits)
         if role in _BEAT:
             beat.extend(hits)
+    if kits is not None and "kick" in kit and "snare" in kit:
+        kits.append((kit["kick"], kit["snare"]))
     # A steady eighth-note hat alone can suggest both 120 and 80 BPM.
     # Keep independent evidence from the kick and snare when available.
     combined = _scores(attacks)
@@ -124,6 +141,10 @@ def _window(index, tracks, start, width, passages):
 
 
 def _candidates(windows):
+    return _primary_candidates(windows) or alternatives(windows, _BPMS)
+
+
+def _primary_candidates(windows):
     if not windows:
         return ()
     scores = np.mean(windows, axis=0)
@@ -150,22 +171,54 @@ def _candidates(windows):
 def beat_advice(path, rate, start, count, tempos):
     """Retain a metrical ambiguity even when ML agrees with one alternative."""
     result = runtime.beats(path, rate, start, count, tempos)
-    if (
-        result
-        and (pulse := result.get("bpm"))
-        and any(
-            abs(pulse - scale * t) <= 0.03 * scale * t
-            for t in tempos
-            for scale in (0.5, 2)
-        )
+    if not result or not (pulse := result.get("bpm")):
+        return result
+    if len(tempos) == 2 and result.get("status") == "agree":
+        # Tell the musician which existing reading is close to the model.
+        # Never reorder the pair or let the match resolve an octave dispute.
+        matches = [t for t in tempos if abs(pulse - t) <= 0.03 * t]
+        if len(matches) == 1:
+            result = {**result, "matching_candidate": matches[0]}
+    if any(
+        abs(pulse - scale * t) <= 0.03 * scale * t for t in tempos for scale in (0.5, 2)
     ):
         result = {**result, "status": "half_double"}
     return result
 
 
-def attach_beats(result, path, bpm, window=None):
+def attach_beats(result, path, bpm, window=None, *, first_bar=None):
     start, end = window or (0, result["frames"])
-    advice = beat_advice(path, result["sample_rate"], start, end - start, (bpm,))
+    rate = result["sample_rate"]
+    # Only compare a single model pulse to a single mapped quarter-note rate.
+    # The worker reads at most the first minute of this half-open interval.
+    tempos = (bpm,)
+    config = result.get("config", {})
+    if len(config.get("tempoChanges", ())) > 1:
+        grid = SongGrid(
+            config["tempoChanges"],
+            rate,
+            config.get("downbeatFrame", 0),
+            result["frames"],
+        )
+        # Event detection reads an extra pickup before the requested bars.
+        # Keep the previous tempo out of the beat comparison at a change.
+        if (
+            first_bar is not None
+            and first_bar > 1
+            and float(grid.measure(first_bar - 1)[4])
+            != float(grid.measure(first_bar)[4])
+        ):
+            start = max(start, grid.sample(first_bar))
+        rates = set()
+        for bar in grid.bars:
+            frame = grid.sample(bar)
+            if frame >= min(end, start + 60 * rate):
+                break
+            if frame <= start:
+                rates.clear()
+            rates.add(float(grid.points[bar][0]))
+        tempos = tuple(rates) if len(rates) == 1 else ()
+    advice = beat_advice(path, rate, start, end - start, tempos)
     if advice:
         result.setdefault("model_evidence", {})["beats"] = advice
         if advice["status"] == "dsp_fallback":
@@ -182,16 +235,34 @@ def estimate(index):
     count = min(3, int(duration // width))
     windows = []
     passages = []
+    kits = []
     for i in range(count):
         start = (i + 0.5) * duration / count - width / 2
-        score = _window(index, tracks, start, width, passages)
+        score = _window(index, tracks, start, width, passages, kits)
         if score is not None:
             windows.append(score)
     keys = tuple(key for key, _, _ in tracks)
     tempos = _candidates(windows)
-    key, _, info = tracks[0]
+    missing = not tempos
+    if len(tempos) == 1:
+        pulse = tempos[0]
+        tempos = (
+            ()
+            if competing(passages, pulse)
+            else metrical_choice(windows, passages, _BPMS, pulse)
+        )
+    key, role, info = tracks[0]
     length = min(info.frames, round(width * info.samplerate))
     try:
+        if not tempos and len(tracks) == 1 and role in ("guitar", "rhythm", "bass"):
+            tempos = flux_pairs(index.resolve(key), info, windows, _scores, _BPMS)
+        elif missing and len(tracks) == 1 and role == "drum":
+            # Do not reopen a singleton already vetoed by a competing clock.
+            tempos = flux_pairs(
+                index.resolve(key), info, windows, _scores, _BPMS, drums=True
+            )
+            if tempos and competing(passages, tempos[0]):
+                tempos = ()
         evidence = beat_advice(
             index.resolve(key),
             info.samplerate,
@@ -205,7 +276,7 @@ def estimate(index):
             index.resolve(key)
     except (ValueError, OSError):
         return Estimate()
-    # An octave dispute is a prompt to ask the musician, never a grid anchor.
-    conflict = evidence and evidence.get("status") in ("half_double", "different")
-    cue = None if conflict else advise(passages, tempos)
-    return Estimate(tempos, keys, evidence, cue)
+    result = Estimate(tempos, keys, evidence)
+    if result.bpm is None:
+        return result
+    return Estimate(tempos, keys, evidence, advise(passages, tempos, kits=kits))

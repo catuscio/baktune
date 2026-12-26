@@ -353,6 +353,17 @@ fn preserved(line: &str) -> bool {
     )
 }
 
+pub fn connect(
+    resources: &Path,
+    home: &Path,
+    action: &str,
+    clients: &[String],
+    job: &Job,
+    live: bool,
+) -> Value {
+    install_inner(resources, home, action, clients, None, job, live)
+}
+
 pub fn install(
     resources: &Path,
     home: &Path,
@@ -360,6 +371,18 @@ pub fn install(
     clients: &[String],
     song: Option<&Song>,
     job: &Job,
+) -> Value {
+    install_inner(resources, home, action, clients, song, job, false)
+}
+
+fn install_inner(
+    resources: &Path,
+    home: &Path,
+    action: &str,
+    clients: &[String],
+    song: Option<&Song>,
+    job: &Job,
+    live: bool,
 ) -> Value {
     let script = resources.join("setup.sh");
     if !valid(action, clients)
@@ -393,6 +416,9 @@ pub fn install(
         } else {
             format!("--{action}")
         });
+    }
+    if live {
+        command.env("BAKTUNE_REUSE_ONLY", "1");
     }
     command.args(clients);
     match run(command, job) {

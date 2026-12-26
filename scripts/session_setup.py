@@ -1,16 +1,41 @@
 """Turn scoped inventory IDs into a proposal for the musician's import form."""
 
+import hashlib
+import json
 import re
 import secrets
 from pathlib import Path
 
 from core.tracks import ROLES, TARGETS, accompaniment, playing_style
+from models import registry
 from project_link import atom, folder, read
 from track_index import TrackIndex, identity
 
 
 def fingerprint(scanned):
     return {t["id"]: identity(Path(t["path"])) for t in scanned["tracks"]}
+
+
+def beat_settings():
+    """Only a selected beat mode and its runtime affect a pulse estimate."""
+    signature, generation = registry.snapshot()
+    beats = tuple(row for row in signature if row[0] in registry.BEATS)
+    if beats:
+        beats += tuple(row for row in signature if row[0] == "runtime")
+    return beats, generation
+
+
+def _beat_key(signature):
+    return hashlib.sha256(json.dumps(signature).encode()).hexdigest()
+
+
+def retire_estimate(home):
+    """The connection serializes setup writers. A retry can change the verdict
+    even without any preference change, for example after a worker timeout.
+    """
+    path = home / "DesktopLink/setup.json"
+    if read(path).get("hint", {}).get("estimated"):
+        atom(path, {})
 
 
 def suggest(
@@ -23,6 +48,7 @@ def suggest(
     style=None,
     *,
     estimated_from=(),
+    settings=None,
 ):
     from projects import scan
 
@@ -87,7 +113,12 @@ def suggest(
     }
     if folder(home) != scope or fingerprint(scanned) != snapshot:
         raise ValueError("The recordings changed. Refresh the inventory.")
-    atom(home / "DesktopLink/setup.json", {"tracks": snapshot, "hint": hint})
+    record = {"tracks": snapshot, "hint": hint}
+    if estimated_from:
+        if settings is None or settings != beat_settings():
+            raise ValueError("Beat settings changed. Retry the setup suggestion.")
+        record["beat_key"] = _beat_key(settings[0])
+    atom(home / "DesktopLink/setup.json", record)
     return {
         "requires_confirmation": True,
         "recordings": len(recordings),
@@ -106,5 +137,14 @@ def matching_hint(home, scope, snapshot):
         return None
     record = read(home / "DesktopLink/setup.json")
     if record and record.get("tracks") == snapshot:
-        return record["hint"]
+        hint = record["hint"]
+        if hint.get("estimated"):
+            # Older automatic drafts lack provenance. Manual drafts still work.
+            settings = beat_settings()
+            if (
+                record.get("beat_key") != _beat_key(settings[0])
+                or settings != beat_settings()
+            ):
+                return None
+        return hint
     return None

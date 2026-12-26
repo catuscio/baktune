@@ -6,6 +6,10 @@ The agent proposes changes. Only the musician can approve or revisit a take. Pre
 
 Keep the English and Korean guides in sync. Use synthetic audio for public examples. Never commit personal recordings, system settings screenshots or machine-specific paths.
 
+## Finish local development
+
+Keep disposable Mac bundles under the ignored `artifacts/mac.noindex/` staging area. Before reporting completion, remove this task's unpacked test apps, intermediate archives, private test homes and build caches. Check the filesystem and Spotlight for extra BakTune apps. Keep the verified deliverable and the user's installed copy. Never use a broad cleanup of the workspace, shared caches or Application Support. Preserve work in progress, signing material, data sets, recordings, projects, approvals, settings and explicitly installed packs.
+
 ## Product and release decisions
 
 Keep the Mac workflow local. Hosted infrastructure, OAuth registration and marketplace publication are outside the core release requirements. Distinguish browser control of an existing agent session from a direct local tool connection in a normal web chat.

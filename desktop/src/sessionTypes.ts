@@ -8,6 +8,19 @@ export type Performance = {
 
 type Translate = (ko: string, en: string) => string;
 
+// Keep the origin of a prefilled BPM even if the player changes instrument
+// or adds a meter map. A typed or explicitly confirmed BPM has no origin ID.
+export function estimateExpired(
+  source: string | undefined,
+  bpm: number,
+  hint?: { id: string; estimated?: boolean; bpm: number } | null,
+) {
+  return (
+    source !== undefined &&
+    (hint?.id !== source || hint.estimated !== true || hint.bpm !== bpm)
+  );
+}
+
 export function instrumentLabel(instrument: Instrument, t: Translate) {
   return instrument === "drums" ? t("드럼", "Drums") : roleLabel(instrument, t);
 }
@@ -159,18 +172,26 @@ export type Candidate = {
   attack_db_rel?: number | null;
 } & Record<string, string | number | null | undefined>;
 
-type ModelEvidence = Partial<
-  Record<"beats" | "guitar", { pack: string; status: string }>
->;
+type ModelOutcome = { pack: string; status: string };
+type ModelEvidence = {
+  beats?: ModelOutcome;
+  guitar?: ModelOutcome & { sustained?: number; corroborated?: number };
+  drums?: ModelOutcome;
+  bass?: ModelOutcome & {
+    review_only?: boolean;
+    review_count?: number;
+    review_samples?: number[];
+  };
+};
 
 // Project snapshots carry the outcome only. Raw analysis may also include
 // sample positions, source IDs and other metadata local to the engine.
 export function modelOutcomes(evidence?: ModelEvidence) {
   const result: ModelEvidence = {};
-  const { beats, guitar } = evidence ?? {};
+  const { beats, guitar, bass, drums } = evidence ?? {};
   if (
     beats &&
-    ["small", "full"].includes(beats.pack) &&
+    ["small", "full", "ensemble"].includes(beats.pack) &&
     ["agree", "different", "half_double", "unknown", "dsp_fallback"].includes(
       beats.status,
     )
@@ -181,7 +202,17 @@ export function modelOutcomes(evidence?: ModelEvidence) {
     ["evidence", "dsp_fallback"].includes(guitar.status)
   )
     result.guitar = { pack: guitar.pack, status: guitar.status };
-  return result.beats || result.guitar ? result : undefined;
+  if (
+    drums?.pack === "drums" &&
+    ["evidence", "dsp_fallback"].includes(drums.status)
+  )
+    result.drums = { pack: drums.pack, status: drums.status };
+  if (
+    bass?.pack === "bass" &&
+    ["evidence", "dsp_fallback"].includes(bass.status)
+  )
+    result.bass = { pack: bass.pack, status: bass.status };
+  return Object.keys(result).length ? result : undefined;
 }
 
 export function fallbackMessage(
@@ -192,9 +223,18 @@ export function fallbackMessage(
   const names = [];
   if (outcomes?.beats?.status === "dsp_fallback")
     names.push(
-      outcomes.beats.pack === "small" ? "Beat This! Small" : "Beat This! Full",
+      outcomes.beats.pack === "ensemble"
+        ? "Beat This! Small + Full"
+        : outcomes.beats.pack === "small"
+          ? "Beat This! Small"
+          : "Beat This! Full",
     );
-  if (outcomes?.guitar?.status === "dsp_fallback") names.push("Basic Pitch");
+  if (
+    outcomes?.guitar?.status === "dsp_fallback" ||
+    outcomes?.bass?.status === "dsp_fallback"
+  )
+    names.push("Basic Pitch");
+  if (outcomes?.drums?.status === "dsp_fallback") names.push("Drum Bleed");
   if (!names.length) return null;
   const packs = names.join(", ");
   return t(
@@ -205,12 +245,38 @@ export function fallbackMessage(
 
 export type Timing = {
   model_evidence?: ModelEvidence;
+  sample_rate?: number;
+  frames?: number;
   count: number;
   bars: number;
   candidates: Candidate[];
   sources?: Record<string, string>;
   cached: boolean;
 };
+
+export function bassListeningTimes(analysis: Timing) {
+  const bass = analysis.model_evidence?.bass;
+  const rate = analysis.sample_rate;
+  if (
+    !rate ||
+    !Number.isFinite(rate) ||
+    rate <= 0 ||
+    bass?.pack !== "bass" ||
+    bass.status !== "evidence" ||
+    bass.review_only !== true ||
+    !Array.isArray(bass.review_samples)
+  )
+    return [];
+  return bass.review_samples
+    .filter(
+      (sample) =>
+        Number.isSafeInteger(sample) &&
+        sample >= 0 &&
+        sample < (analysis.frames ?? 0),
+    )
+    .slice(0, 4)
+    .map((sample) => (sample / rate).toFixed(2));
+}
 
 export function referenceDelta(c: Candidate, selected?: Track) {
   if (!selected) return null;

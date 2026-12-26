@@ -14,11 +14,7 @@ def refine(x, sr, role, positions, centers):
     if role not in ("kick", "tom") or not len(points) or count < 20:
         return points.copy()
 
-    # A tom's fast stick contact is usually already sharper than a 16 ms FFT.
-    # Revisit only disagreements well outside the normal two-frame spread.
     mask = (points >= 10 * hop) & (points < (count - 5) * hop)
-    if role == "tom":
-        mask &= np.abs(points - clocks) > 4 * hop
     if not mask.any():
         return points.copy()
     blocks = x[: count * hop].reshape(count, -1)
@@ -36,6 +32,21 @@ def refine(x, sr, role, positions, centers):
     # A ringing tail or an unrelated rise preceding the flux maximum does
     # not give reliable evidence for moving the timestamp.
     clean = (peak > 64 * floor) & (np.abs(onset - clocks[mask]) <= 4 * hop)
+    if role == "tom":
+        # Keep the envelope position on low-level tom candidates unless the
+        # spectral and envelope clocks strongly disagree. A weak spill can
+        # have a clean RMS rise but pulling it earlier disrupts other pairs.
+        # Reserve the finer clock for peaks within 6 dB of the block maximum.
+        clean &= (np.abs(points[mask] - clocks[mask]) > 4 * hop) | (
+            peak >= 0.25 * power.max()
+        )
     result = points.copy()
     result[mask] = np.where(clean, onset, points[mask])
+    if role == "tom" and len(points) > 1:
+        # Never collapse or invert two competing contacts onto one rise.
+        conflict = (result[1:] <= np.maximum(points[:-1], result[:-1])) | (
+            result[:-1] >= points[1:]
+        )
+        keep = np.r_[conflict, False] | np.r_[False, conflict]
+        result[keep] = points[keep]
     return result

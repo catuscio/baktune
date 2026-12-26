@@ -35,6 +35,7 @@ for language in ko en; do
   test "$status" = 0
   grep -q "^PASS $language " "$home/log"
   test ! -e "$home/Library/Application Support/BakTune/active"
+  test ! -e "$home/Library/Application Support/BakTune/AnalysisPacks"
   test "$(cat "$home/.library")" = sessions
   test "$(cat "$home/.orb")" = ocean
   test "$(cat "$home/.repository")" = https://github.com/catuscio/baktune
@@ -44,7 +45,7 @@ for language in ko en; do
       test -s "$home/dock-$palette.tiff"
       cp "$home/dock-$palette.tiff" "$BAKTUNE_SCREENSHOTS/dock-$palette-$language.tiff"
     done
-    for view in home home-missing settings home-alternate settings-alternate shortcuts shortcuts-more \
+    for view in home home-missing packs pack-modes packs-alternate settings home-alternate settings-alternate shortcuts shortcuts-more \
       tempo recordings setup player analyzing measured shared proposed preparing comparison-stopped preview comparison comparison-alternate \
       fallback interrupted orb-sorbet orb-sunset orb-citrus orb-ocean; do
       cp "$home/$view.png" "$BAKTUNE_SCREENSHOTS/$view-$language.png"

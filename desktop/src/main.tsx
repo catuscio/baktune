@@ -211,7 +211,10 @@ function App() {
       document
         .querySelector("iframe")
         ?.contentWindow?.dispatchEvent(new Event("baktune-pause"));
-      await invoke("open_home", { en: uiLanguage === "en", dark });
+      const restore =
+        (await window.prepareBakTuneUpdate?.().catch(() => "blocked")) ??
+        "blocked";
+      await invoke("open_home", { en: uiLanguage === "en", dark, restore });
     } catch {
       failHome(true);
       setOpeningHome(false);

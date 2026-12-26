@@ -3,6 +3,7 @@
 from functools import lru_cache
 
 import numpy as np
+from scipy.ndimage import uniform_filter1d
 from scipy.signal import butter, sosfiltfilt
 
 from core.audio import envelope
@@ -54,6 +55,95 @@ def _bands(rate, instrument):
     ]
 
 
+def _fade_power(f):
+    """Raised-cosine mix and squared normalization for all three render curves."""
+    weight = 0.5 - 0.5 * np.cos(np.pi * f)
+    norm2 = (1 - weight) ** 2 + weight**2
+    return weight, np.stack((np.ones_like(f), 1 / np.sqrt(norm2), 1 / norm2))
+
+
+@lru_cache(maxsize=12)
+def _low_kernel(rate):
+    """Rows of zero-phase bass and midrange filters over a 12 ms window.
+
+    A time-varying crossfade can move energy across the low band edge.
+    Filtering the dry arms alone misses that modulation. Apply the filter
+    *after* mixing, on a reduced grid, to score all placements together.
+    Only this ranking step uses reduced-rate samples.
+    """
+    step = max(1, round(rate / 3600))
+    length = round(0.030 * rate / step)
+    subrate = rate / step
+    low = butter(3, (40, 205), fs=subrate, btype="bandpass", output="sos")
+    mid = butter(3, (265, 1150), fs=subrate, btype="bandpass", output="sos")
+    unit = np.zeros(4 * length + 1)
+    unit[2 * length] = 1
+    impulse = np.stack([sosfiltfilt(low, unit), sosfiltfilt(mid, unit)])
+    offsets = np.arange(-length, length + 1)
+    # Keep the full reduced grid so midrange cycles cannot alias to DC.
+    samples = np.arange(-round(0.006 * subrate), round(0.006 * subrate) + 1)
+    kernel = (
+        impulse[:, 2 * length + samples[:, None] - offsets[None, :]]
+        .reshape(2 * len(samples), -1)
+        .copy()
+    )
+    return step, kernel, offsets * step, samples * step
+
+
+def _deviation(measured, expected):
+    # Compare ratios in log power, with a -80 dB floor. Favour a shallow
+    # dip over a comparable boost, especially on a single microphone.
+    delta = np.log((measured + 1e-8) / (expected + 1e-8))
+    return np.maximum(-delta, 1.75 * delta)
+
+
+# Both arms commonly use the same lengths. Cache only the bounded scoring
+# grids, never the full-rate handles, rendered audio or source-dependent scores.
+@lru_cache(maxsize=12)
+def _low_fade(rate, size):
+    _, _, offsets, samples = _low_kernel(rate)
+    points = size // 2 + offsets
+    weight, gains = _fade_power(np.clip(points / (size - 1), 0, 1))
+    output, _ = _fade_power(np.clip((size // 2 + samples) / (size - 1), 0, 1))
+    return points, weight, np.sqrt(gains), output
+
+
+def _low_changes(rate, starts, context, size, u, v):
+    _, kernel, _, samples = _low_kernel(rate)
+    points, weight, gains, output = _low_fade(rate, size)
+    idx = starts[:, None] + context + points
+    a, b = u[idx], v[idx]
+    wave = (1 - weight[None, :, None]) * a + weight[None, :, None] * b
+
+    def filtered(y):
+        # Use one matrix product for all placements and curves. Each column
+        # is still one complete channel, with the same temporal dot product.
+        # Keep mono on its vector path and cap temporary packing for large kits.
+        if 1 < y.shape[-1] <= 16:
+            packed = np.moveaxis(y, -2, 0).reshape(y.shape[-2], -1)
+            rows = (kernel @ packed).reshape(len(kernel), *y.shape[:-2], y.shape[-1])
+            rows = np.moveaxis(rows, 0, -2)
+        else:
+            rows = kernel @ y
+        np.square(rows, out=rows)
+        return rows.reshape(*y.shape[:-2], 2, len(samples), y.shape[-1])
+
+    weight = output[None, None, :, None]
+    expected = ((1 - weight) * filtered(a) + weight * filtered(b)).mean(axis=2)
+    real = filtered(wave[None, :, :, :] * gains[:, None, :, None]).mean(axis=3)
+    band_cost = _deviation(real, expected).max(axis=3)
+    # The narrower midrange check supplements the full-rate mid band.
+    # Allow the equivalent of 1 dB of disagreement at its edges.
+    return np.maximum(band_cost[:, :, 0], band_cost[:, :, 1] - np.log(10) / 10)
+
+
+@lru_cache(maxsize=24)
+def _rank_fade(n, size):
+    points = np.linspace(0, n - 1, min(n, 241), dtype=int) + (size - n) // 2
+    ramp, gains = _fade_power(np.clip(points / (size - 1), 0, 1))
+    return points, ramp[None, :, None], gains
+
+
 def _candidates(x, rate, bounds, edit, old, instrument):
     """Shortlist placements shared across all bands, channels and the mono sum."""
     frame, delay, width, _ = edit
@@ -63,7 +153,8 @@ def _candidates(x, rate, bounds, edit, old, instrument):
         return [(0.0, edit)]
     # Keep original (undelayed) handles, even for large displacements. The
     # search never uses unrelated audio between two distant source positions.
-    context = round(rate * 0.020)
+    context = round(rate * 0.035)
+    channels = x.shape[1] + int(x.shape[1] > 1)
     filters = _bands(rate, instrument)
     pad = round(rate * 0.08)
 
@@ -72,11 +163,39 @@ def _candidates(x, rate, bounds, edit, old, instrument):
         raw = x[a:b]
         if x.shape[1] > 1:
             raw = np.column_stack((raw, raw.mean(axis=1)))
-        bank = np.column_stack(
-            [raw, *(sosfiltfilt(sos, raw, axis=0) for sos in filters)]
+        # Keep each filter's original padding and operation order. Copy
+        # only the requested span into the bank before filtering the next
+        # band, so padded outputs do not accumulate with the filter count.
+        first = start - a - context
+        stop = end - a + context
+        bank = np.empty(
+            (stop - first, channels * (2 + len(filters))),
+            dtype=np.result_type(raw, np.float64),
         )
-        index = np.arange(start - a - context, end - a + context)
-        return bank.take(index, axis=0, mode="clip")
+        clipped = first < 0 or stop > len(raw)
+        index = np.arange(first, stop) if clipped else None
+
+        def keep(block, data):
+            dest = bank[:, block * channels : (block + 1) * channels]
+            if index is None:
+                dest[:] = data[first:stop]
+            else:
+                dest[:] = data.take(index, axis=0, mode="clip")
+
+        keep(0, raw)
+        for i, sos in enumerate(filters, 1):
+            keep(i, sosfiltfilt(sos, raw, axis=0))
+        # Two boxes make a triangular anti-alias filter. Keep it centred
+        # for even widths so the dry and rendered clocks still agree.
+        hop, *_ = _low_kernel(rate)
+        smooth = uniform_filter1d(
+            uniform_filter1d(raw, size=hop, axis=0),
+            size=hop,
+            axis=0,
+            origin=-1 if hop % 2 == 0 else 0,
+        )
+        keep(1 + len(filters), smooth)
+        return bank
 
     if abs(delay - old) <= pad:
         # The two arms overlap. Filter once so both receive identical
@@ -88,6 +207,8 @@ def _candidates(x, rate, bounds, edit, old, instrument):
         v = bank[offset - delay : offset - delay + size]
     else:
         u, v = bank_for(lo - old, hi - old), bank_for(lo - delay, hi - delay)
+    low_u, low_v = u[:, -channels:], v[:, -channels:]
+    u, v = u[:, :-channels], v[:, :-channels]
     if not np.any(u) and not np.any(v) and lo <= frame <= hi - width:
         return [(0.0, edit)]
     # Avoid repeating or skipping a dry span when there is room for both
@@ -112,26 +233,31 @@ def _candidates(x, rate, bounds, edit, old, instrument):
         total = np.zeros((len(curves), len(starts)))
         for seconds in (0.010, 0.026):
             n = round(rate * seconds)
-            points = np.linspace(0, n - 1, min(n, 241), dtype=int) + (size - n) // 2
-            f = np.clip(points / (size - 1), 0, 1)
-            weight = (0.5 - 0.5 * np.cos(np.pi * f))[None, :, None]
+            points, weight, gains = _rank_fade(n, size)
             indices = starts[:, None] + points + context
             a, b = u[indices], v[indices]
             # Squared blend contains 2 f (1-f) a b, the local cross-
             # correlation term. Compare against interpolated dry power.
             # Coherent arms favour unity sum; independent arms equal power.
             # Penalize both boosts and nulls, even on a single microphone.
-            blend = ((1 - weight) * a + weight * b) ** 2
             power = (
                 np.einsum("j,ijk,ijk->ik", 1 - weight.ravel(), a, a)
                 + np.einsum("j,ijk,ijk->ik", weight.ravel(), b, b)
-            ) / len(f)
-            norm2 = (1 - f) ** 2 + f**2
-            gains = np.stack((np.ones_like(f), 1 / np.sqrt(norm2), 1 / norm2))
-            measured = (gains @ blend).transpose(1, 0, 2) / len(f)
-            error = np.abs(measured - power) / (power + 10**-6.5)
+            ) / len(points)
+            # Advanced indexing made private copies of both arms. Reuse
+            # them once dry power has been measured, without touching x.
+            a *= 1 - weight
+            b *= weight
+            a += b
+            np.square(a, out=a)
+            measured = (gains @ a).transpose(1, 0, 2) / len(points)
+            del a, b
+            error = _deviation(measured, power)
             depth = np.maximum(depth, error.max(axis=2))
             total += error.mean(axis=2)
+        low_error = _low_changes(rate, starts, context, size, low_u, low_v)
+        depth = np.maximum(depth, low_error)
+        total += low_error
         time = np.abs((starts + lo + size / 2) - (frame + width / 2)) / rate
         scores = depth + 0.1 * total + 0.2 * time + 0.015 * minimum / size
         if size < overlap and abs(delay - old) <= min(available, round(rate * 0.05)):
@@ -139,23 +265,38 @@ def _candidates(x, rate, bounds, edit, old, instrument):
             # the blend unless that would cause substantial cancellation.
             scores += 0.55 if delay > old else 0.08
         for curve, row in zip(curves, scores, strict=True):
-            index = int(np.argmin(row))
-            pos = int(starts[index] + lo)
-            if curve != "linear_sum":
-                # Ranking is subsampled. Check every sample before allowing
-                # an amplified curve, including peaks between ranking points.
-                a, b = envelope(size, curve)
-                y = (
-                    a * x[pos - old : pos - old + size]
-                    + b * x[pos - delay : pos - delay + size]
-                ).astype(x.dtype)
+            # Check the shortlisted positions for a centre null and
+            # for full-scale peaks missed by the subsampled ranking.
+            fade_left, fade_right = envelope(size, curve)
+            mid = slice(size // 4, size - size // 4)
+            accepted = None
+            for index in np.argsort(row, kind="stable")[:4]:
+                pos = int(starts[index] + lo)
+                left = x[pos - old : pos - old + size]
+                right = x[pos - delay : pos - delay + size]
+                y = (fade_left * left + fade_right * right).astype(x.dtype)
                 if y.min() < -1 or y.max() >= 1:
                     continue
-            options.append((float(row[index]), [pos, delay, size, curve]))
-    return options
+                dry = np.minimum(
+                    np.mean(left[mid] ** 2, axis=0), np.mean(right[mid] ** 2, axis=0)
+                )
+                null = np.any(
+                    (dry > 1e-7) & (np.mean(y[mid] ** 2, axis=0) < 0.25 * dry)
+                )
+                option = (
+                    float(row[index]) + 1.5 * int(null),
+                    [pos, delay, size, curve],
+                )
+                if accepted is None or accepted[0] > option[0]:
+                    accepted = option
+                if not null:
+                    break
+            if accepted is not None:
+                options.append(accepted)
+    return options or [(0.0, edit)]
 
 
-def _joint(left, right, rate):
+def _joint(left, right, rate, backups=None):
     """Avoid a short dry island between two individually plausible blends."""
 
     def cost(pair):
@@ -166,11 +307,35 @@ def _joint(left, right, rate):
         short = max(0, 1 - dry / (0.060 * rate))
         return a + b + 0.25 * short**2
 
-    (_, enter), (_, leave) = min(((a, b) for a in left for b in right), key=cost)
+    pairs = [(a, b) for a in left for b in right]
+    best = min(pairs, key=cost)
+    (_, enter), (_, leave) = best
+    if backups is not None:
+        # Keep at most one near-tie for changing the entry, the exit or
+        # both. Change the centre by half the local measurement window
+        # so a new option explores genuinely different material.
+        def separate(a, b):
+            return a == b or abs((a[0] + a[2] / 2) - (b[0] + b[2] / 2)) >= round(
+                0.006 * rate
+            )
+
+        closest = {}
+        limit = cost(best) + 0.30
+        for pair in pairs:
+            (_, first), (_, last) = pair
+            changed = first != enter, last != leave
+            penalty = cost(pair)
+            if not separate(first, enter) or not separate(last, leave):
+                continue
+            if not any(changed) or penalty > limit:
+                continue
+            if changed not in closest or penalty < closest[changed][0]:
+                closest[changed] = penalty, [first, last]
+        backups.extend(option for _, option in sorted(closest.values()))
     return [enter, leave]
 
 
-def _placement(x, edits, rate, hits, instrument, target):
+def _placement(x, edits, rate, hits, instrument, target, backups=None):
     """Keep the delay, zero return, source order and original ownership bounds."""
     if len(edits) != 2 or edits[1][1] != 0 or any(e[3] != "linear_sum" for e in edits):
         return edits
@@ -211,6 +376,7 @@ def _placement(x, edits, rate, hits, instrument, target):
         _candidates(x, rate, (before, end), left, 0, instrument),
         _candidates(x, rate, (begin, after), right, delay, instrument),
         rate,
+        backups,
     )
 
 
@@ -255,7 +421,7 @@ def refine(
     start=0,
     with_audio=False,
 ):
-    """Compare two measured placements. Keep the shift and both ownership limits.
+    """Compare bounded placements. Keep the shift and both ownership limits.
 
     For the player, return the actual checked samples and their evidence. Avoid
     re-rendering or re-measuring the chosen version for playback.
@@ -279,17 +445,49 @@ def refine(
             start=start,
             intent=intent,
         )
-        return rendered, report
+        # A plan-only request needs the full verification, but the checked
+        # render can be released before scoring another placement.
+        return (rendered if with_audio else None), report
 
     audio, evidence = inspect(edits)
+    backups = []
     alternative = (
-        _placement(x, edits, rate, events, instrument, target) if len(events) else edits
+        _placement(x, edits, rate, events, instrument, target, backups)
+        if len(events)
+        else edits
     )
     selected = edits
+    unmeasured = False
     if alternative != edits:
         candidate, review = inspect(alternative)
+        # The original can pass while the best-scoring placement has
+        # insufficient energy. Check the existing near-ties in that case too.
+        unmeasured = review["status"] == "UNKNOWN"
         if _prefer(review, evidence):
             selected, audio, evidence = alternative, candidate, review
+        del candidate
+    if (
+        unmeasured
+        or evidence["status"] == "UNKNOWN"
+        or set(evidence["warnings"])
+        & {
+            "tail",
+            "phase",
+            "decay",
+            "attack",
+            "peak",
+        }
+    ):
+        # A quiet fade can have too little support to evaluate its decay.
+        # A nearby placement must pass the complete independent check.
+        for option in backups:
+            if option == edits:
+                continue
+            candidate, review = inspect(option)
+            if review["status"] == "PASS" and _prefer(review, evidence):
+                selected, audio, evidence = option, candidate, review
+                break
+            del candidate
     if with_audio:
         return selected, audio, evidence
     return selected

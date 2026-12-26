@@ -14,6 +14,64 @@ from studio import audio_io
 
 
 class NeighborSafety(unittest.TestCase):
+    def test_song_guards_project_onto_the_actual_section_for_every_retry(self):
+        rate = 24000
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path = root / "kit.wav"
+        pcm = np.zeros(6 * rate)
+        target = 3 * rate
+        pcm[target] = 0.65
+        audio_io.write(path, pcm, rate, subtype="FLOAT")
+        request = {
+            "aligned": True,
+            "project": "test",
+            "song": "Test",
+            "bpm": 120,
+            "sources": [{"file": path.name, "name": path.name}],
+            "matrix": [[1]],
+            "sections": [
+                {
+                    "first": 2,
+                    "last": 2,
+                    "beat": 3,
+                    "sample": target,
+                    "variants": [{"ms": 8}],
+                }
+            ],
+        }
+        cfg = root / "config.json"
+        cfg.write_text(json.dumps(request))
+        start = 2 * rate
+        end = 4 * rate
+        other = target + round(0.04 * rate)
+        quality = {}
+
+        def trial(x, edits, sr, hits, instrument, at, **kwargs):
+            self.assertEqual(at, rate)
+            self.assertIn(other - start, hits)
+            self.assertIn(0, hits)
+            self.assertTrue(all(0 <= sample < end - start for sample in hits))
+            return (
+                edits,
+                render_performance(x, edits),
+                {
+                    "status": "PASS",
+                    "warnings": [],
+                    "intent": {"source": target, "destination": target + edits[0][1]},
+                },
+            )
+
+        with patch("prepare.refine", side_effect=trial) as refine:
+            prepare(
+                cfg,
+                root / "preview",
+                automatic=True,
+                quality_out=quality,
+                preview_guards={start - 1, start, other, end},
+            )
+        self.assertEqual(refine.call_count, 3)
+        self.assertEqual(quality["1"]["B"]["status"], "REVIEW")
+
     def test_source_intervals_and_arrival_radius(self):
         success = {"status": "PASS", "warnings": []}
         rate = 24000

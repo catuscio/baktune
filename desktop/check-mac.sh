@@ -2,6 +2,7 @@
 # Exercise the real WKWebView in two separate processes with a disposable song.
 set -euo pipefail
 cd "$(dirname "$0")"
+for script in probe.js live-probe.js connect-probe.js; do node --check "$script"; done
 binary=src-tauri/target/release/baktune-desktop
 case "${1:-}" in
     "") ./build.sh --features probe ;;

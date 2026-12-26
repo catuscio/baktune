@@ -5,7 +5,7 @@ import re
 
 # Only translate exact engine messages. Do not rewrite arbitrary filenames or values.
 _EN = {
-    "곡 정보가 바뀌었어요. 다시 열고 공유하세요.": "Reopen the latest project before sharing.",
+    "곡 정보가 바뀌었어요. 최신 작업을 다시 열어 주세요.": "The song changed. Reopen the latest session.",
     "이 곡의 원본 폴더를 박튠에서 연결한 뒤 AI 앱을 다시 여세요.": "Connect the original WAV folder for this song in BakTune, then reopen your AI app.",
     "구간 안에서 대상 마디를 선택하세요.": "Choose a target bar within the section.",
     "선택한 음의 시작 위치를 확인하세요.": "Check the start of the selected note.",
@@ -30,6 +30,7 @@ _EN = {
     "사용하지 않은 .baktune 이름을 지정하세요.": "Choose an unused .baktune name.",
     "1마디 시작점이 0인 4/4 고정 템포 녹음과 BPM을 확인하세요.": "Check the BPM and first downbeat. Use a tempo map for meter changes.",
     "폴더의 파일 목록이 바뀌었어요. 다시 불러와 주세요.": "Files in this folder changed. Reload it.",
+    "추정 템포가 만료됐어요. BPM을 직접 확인해 주세요.": "This tempo estimate expired. Confirm the BPM manually.",
     "같은 연주를 녹음한 드럼 트랙을 하나 이상 선택하세요.": "Select one or more drum tracks recorded together.",
     "기준 악기를 다시 선택하세요.": "Select the reference instrument again.",
     "원본 WAV를 확인하세요.": "Check the source WAV.",

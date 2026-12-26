@@ -11,7 +11,7 @@ from unittest.mock import patch
 import numpy as np
 from scipy import fft, signal
 
-from analyze import analyze, attack_cache, events, phase, phase_rows
+from analyze import _phase_peers, analyze, attack_cache, events, phase, phase_rows
 from studio import audio_io
 
 
@@ -72,6 +72,43 @@ class Screening(unittest.TestCase):
                     actual = peaks.call_args.args[0]
                     self.assertEqual(actual.dtype, strength.dtype)
                     self.assertEqual(actual.tobytes(), strength.tobytes())
+
+    def test_short_spectrum_matches_unpruned_peaks(self):
+        from core.flux import _retained_jumps, evidence
+
+        rng = np.random.default_rng(663)
+        for rate in (22050, 32000, 44100, 48000, 96000):
+            step = round(0.002 * rate)
+            for channels in (1, 2):
+                x = rng.normal(size=(rate, channels)).astype("f")
+                for count in (7, 90, 167, 293):
+                    peaks = np.arange(count)
+                    floor = rng.uniform(size=count).astype("f")
+                    keep = floor > 0.8
+                    keep[-1] = True
+                    _contrast, jumps = evidence(x, step, rate, 500, 8500, floor, peaks)
+                    actual = _retained_jumps(x, step, rate, 500, 8500, peaks, keep)
+                    np.testing.assert_array_equal(actual, jumps[keep])
+
+    def test_grouped_polarity_matches_per_pair_before_rounding(self):
+        rng = np.random.default_rng(931)
+        third = self.root / "stereo.wav"
+        audio_io.write(
+            third, rng.normal(0, 0.1, (self.rate, 2)), self.rate, subtype="FLOAT"
+        )
+        band = [45, 115]
+        times = np.linspace(-0.12, 1.05, 39)
+        for p, peers in (
+            (self.main, ((self.other, "oh1"), (third, "room1"))),
+            (self.other, ((third, "oh1"), (self.main, "room1"))),
+        ):
+            with patch("analyze.phase_stats", side_effect=lambda values: [values]):
+                data = _phase_peers(p, peers, times, band, self.rate, "kick1")
+                sequential = {}
+                for q, name in peers:
+                    for row in phase_rows(p, q, times, band, self.rate, "kick1", name):
+                        sequential.setdefault(tuple(row[:2]), row)
+                self.assertEqual(data, list(sequential.values()))
 
     def test_stereo_cancellation(self):
         band = [45, 115]

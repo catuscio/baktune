@@ -12,7 +12,7 @@ import numpy as np
 import projects
 from core.tracks import STYLES, channel_groups
 from desktop_errors import message
-from desktop_worker import execute
+from desktop_worker import _connected_song, execute
 from project_link import current_share, exchange, select_project
 from studio import audio_io
 
@@ -54,6 +54,22 @@ class Instruments(unittest.TestCase):
             "reference": self.ids[3],
             **options,
         }
+
+    def test_auto_link_only_for_a_ready_song_in_the_connected_folder(self):
+        home = projects.APP
+        home.mkdir(exist_ok=True)
+        marker = home / "folder.txt"
+        for instrument, embedded in (("drums", False), ("guitar", True)):
+            with self.subTest(embedded=embedded):
+                p = projects.dispatch(self.request(instrument, embed=embedded))
+                self.assertFalse(_connected_song(p, home))
+                marker.write_text(str(self.folder))
+                self.assertTrue(_connected_song(p, home))
+                self.assertFalse(_connected_song({**p, "ready": False}, home))
+                marker.write_text(str(self.root / "stems-old"))
+                self.assertFalse(_connected_song(p, home))
+                marker.unlink()
+        self.assertFalse(current_share(home))
 
     def test_draft_is_private_portable_and_never_overwrites_another_editor(self):
         song = projects.dispatch(self.request("bass", embed=True))

@@ -383,17 +383,18 @@ fn response(data: &[u8], installed: &str, preview: Option<u32>) -> Option<Status
     }
 }
 
-fn install(app: &AppHandle, tag: &str, size: u64) -> bool {
+fn install(app: &AppHandle, tag: &str, size: u64, player: Option<bool>) -> bool {
     use std::io::BufRead;
     let state = app.state::<crate::setup::Shared>();
     {
         let Ok(mut session) = state.lock() else {
             return false;
         };
-        if session.updating
+        if session.updating != player.is_some()
             || session.opening
             || session.job.is_some()
-            || app.get_webview("main").is_some()
+            || app.get_webview("main").is_some() != player.is_some()
+            || app.get_webview("setup").is_none()
         {
             return false;
         }
@@ -415,6 +416,9 @@ fn install(app: &AppHandle, tag: &str, size: u64) -> bool {
             if let Some(value) = std::env::var_os(name) {
                 cmd.env(name, value);
             }
+        }
+        if player == Some(true) {
+            cmd.env("BAKTUNE_RESUME_SAVED", "1");
         }
         let mut helper = cmd
             .arg(tag)
@@ -452,7 +456,17 @@ fn install(app: &AppHandle, tag: &str, size: u64) -> bool {
     done
 }
 
-fn notify(app: &AppHandle, result: Option<(Status, Option<Offer>)>, en: bool, manual: bool) {
+pub(crate) fn player_update(app: &AppHandle, en: bool, resume: bool) -> bool {
+    notify(app, fetch(en), en, true, Some(resume))
+}
+
+fn notify(
+    app: &AppHandle,
+    result: Option<(Status, Option<Offer>)>,
+    en: bool,
+    manual: bool,
+    player: Option<bool>,
+) -> bool {
     let (status, package) = match result {
         Some((s, p)) => (Some(s), p),
         None => (None, None),
@@ -465,18 +479,19 @@ fn notify(app: &AppHandle, result: Option<(Status, Option<Offer>)>, en: bool, ma
                 let answer=MessageDialog::new()
                     .set_title(if en{format!("Update BakTune to {tag}?")}else{format!("박튠을 {tag} 버전으로 업데이트할까요?")})
                     .set_description(format!("{}\n\n{:.1} MB · {}",offer.notes,offer.size as f64/1e6,text(
-                        "작업을 저장하고 플레이어와 AI 앱을 닫아 주세요. 서명을 확인한 후 앱을 교체하고 연결을 갱신해요.",
-                        "Save your work and close the player and AI apps. BakTune will verify the signature, replace the app and refresh connections.")))
+                        "서명을 확인하고 앱을 교체한 뒤 연결을 갱신해요.",
+                        "BakTune verifies the signature, replaces the app and refreshes connections.")))
                     .set_buttons(MessageButtons::OkCancelCustom(install_label.into(),text("나중에","Later").into())).show();
                 if answer != MessageDialogResult::Custom(install_label.into()) {
-                    return;
+                    return false;
                 }
-                if !install(app, &tag, offer.size) {
+                let installed = install(app, &tag, offer.size, player);
+                if !installed {
                     MessageDialog::new().set_title(text("업데이트를 완료하지 못했어요.","Update failed"))
-                        .set_description(text("인터넷 연결과 설치 위치를 확인하세요. 앱이 응용 프로그램 폴더에 있는지 확인하고 플레이어를 닫은 후 다시 시도하세요. 계속 실패하면 서명과 배포 파일을 확인하세요.","Check your connection, close the player and retry from Applications. If the issue persists, check the signature and release files."))
+                        .set_description(text("인터넷 연결과 설치 위치를 확인하세요. 응용 프로그램 폴더에서 다시 시도하세요. 계속 실패하면 서명과 배포 파일을 확인하세요.","Check your connection and retry from Applications. If the issue persists, check the signature and release files."))
                         .show();
                 }
-                return;
+                return installed;
             }
             let open = text("배포 페이지 열기", "Open release page");
             let result = MessageDialog::new()
@@ -499,9 +514,9 @@ fn notify(app: &AppHandle, result: Option<(Status, Option<Offer>)>, en: bool, ma
                     "https://github.com/catuscio/baktune/releases/tag/{tag}"
                 ));
             }
-            return;
+            return false;
         }
-        _ if !manual => return,
+        _ if !manual => return false,
         Some(Status::Current) => text("현재 버전이 최신이에요.", "You're up to date."),
         Some(Status::Unavailable) => {
             text("아직 설치할 버전이 없어요.", "No package is available yet.")
@@ -515,6 +530,7 @@ fn notify(app: &AppHandle, result: Option<(Status, Option<Offer>)>, en: bool, ma
         .set_title(title)
         .set_buttons(MessageButtons::OkCustom(text("확인", "OK").into()))
         .show();
+    false
 }
 
 struct SetupMenu {
@@ -530,7 +546,7 @@ fn labels(en: bool) -> [&'static str; 3] {
         ["Check for Updates…", "Check GitHub weekly", "Quit BakTune"]
     } else {
         [
-            "업데이트 확인…",
+            "앱 업데이트 확인…",
             "매주 GitHub에서 새 버전 확인",
             "박튠 종료",
         ]
@@ -578,6 +594,7 @@ fn check(app: &AppHandle, trigger: Trigger) {
                     result,
                     menu.english.load(Relaxed),
                     trigger != Trigger::Scheduled,
+                    None,
                 );
             }
         }

@@ -29,6 +29,120 @@ def row(sample, offset=24, editable=True):
 
 
 class TimingPlan(unittest.TestCase):
+    def test_pocket_move_cannot_switch_to_the_next_reference(self):
+        for rate in (1000, 44100, 48000):
+            for sign in (-1, 1):
+
+                def at(ms, rate=rate):
+                    return round(ms * rate / 1000)
+
+                refs = [at(j * 2000) for j in range(1, 6)]
+                rows = [row(t + at(40 * sign), 40 * sign) for t in refs[:-1]]
+                t = refs[-1] + at(15 * sign)
+                rows.append(row(t, 15 * sign))
+                guide = sorted([*refs, refs[-1] + at(55 * sign)])
+                match, _, shift = plan(
+                    rows, guide, rate, 13 * rate, start=rate, require_match=True
+                )[-1]
+                self.assertEqual(match, refs[-1])
+                self.assertGreater(shift * sign, 0)
+                rival = refs[-1] + at(55 * sign)
+                self.assertLess(abs(t + shift - match) + at(3), abs(t + shift - rival))
+
+    def test_both_dry_and_joint_moves_must_keep_mutual_nearest(self):
+        refs = [2000, 4000, 6000, 8000, 9971, 10000]
+        rows = [row(t + 40, 40) for t in refs[:4]]
+        rows += [dict(row(9961, -30), source="hat1"), row(10016, 16)]
+        # Both can move alone. Moving both would put the hat within the
+        # kick's 3 ms ambiguity margin at the last reference.
+        hat, kick = plan(rows, refs, 1000, 12000)[-2:]
+        self.assertGreater(hat[2], 0)
+        self.assertEqual(kick[2], 0)
+        rows[-2]["editable"] = "0"
+        self.assertEqual(plan(rows, refs, 1000, 12000)[-2][2], 0)
+
+    def test_refinement_cannot_hide_a_rival_on_the_original_clock(self):
+        # Absolute coordinates also apply to the other guide and attack,
+        # even if neither endpoint of the proposed pair was refined.
+        for before in (5019, 5020, 5023, 5024):
+            proposals = plan(
+                [row(5000, 20)],
+                [4980, 5030],
+                1000,
+                7000,
+                start=4000,
+                ref_origins={5030: before},
+            )
+            self.assertEqual(proposals[0][2] == 0, before <= 5023)
+        self.assertEqual(
+            plan(
+                [row(4940), row(5000, 20)],
+                [4980],
+                1000,
+                7000,
+                start=4000,
+                origins={4940: 4960},
+            )[-1][2],
+            0,
+        )
+        # Both clocks start nearer 980. A 14 ms advance would reduce both
+        # gaps but leave the original contact equally close to 970 and 980.
+        match, _, shift = plan(
+            [row(1004)], [970, 980], 1000, 2000, origins={1004: 989}
+        )[0]
+        self.assertEqual(match, 980)
+        self.assertLess(shift, 0)
+        self.assertLess(abs(989 + shift - 980) + 3, abs(989 + shift - 970))
+
+    def test_displaced_chain_cannot_authorize_remote_moves(self):
+        times = list(range(1000, 2021, 60))
+        refs = [945, *[t + 28 for t in times[:-1]]]
+        # The global optimum uses every guide. All 18 links lose the
+        # mutual-nearest check, including the last one a second later.
+        self.assertEqual(align(times, refs, 85), refs)
+        moves = plan([row(t) for t in times], refs, 1000, 3000)
+        self.assertTrue(all(m is None and d == 0 for m, _, d in moves))
+
+    def test_refined_and_original_clocks_must_both_improve(self):
+        for rate in (1000, 48000):
+            ms = rate // 1000
+            for side in (-1, 1):
+                guide = 5200 * ms
+                t = guide + 24 * ms * side
+                for refs in ([], [guide]):
+                    for before in (-9, 0, 7, 8, 19):
+                        old = guide + before * ms * side
+                        _, _, shift = plan(
+                            [row(t, 24 * side)],
+                            refs,
+                            rate,
+                            6700 * ms,
+                            start=4200 * ms,
+                            origins={t: old},
+                        )[0]
+                        if before <= 7:
+                            self.assertEqual(shift, 0)
+                        else:
+                            self.assertLess(abs(t + shift - guide), abs(t - guide))
+                            self.assertLess(abs(old + shift - guide), abs(old - guide))
+
+    def test_reference_refinement_alone_cannot_break_a_unison(self):
+        t, ref = 5240, 5228
+        self.assertLess(plan([row(t, 12)], [ref], 1000, 7000)[0][2], 0)
+        for original, guide in ((t, 5234), (5235, 5230), (5241, 5234)):
+            self.assertEqual(
+                plan(
+                    [row(t, 12)],
+                    [ref],
+                    1000,
+                    7000,
+                    start=4200,
+                    origins={t: original} if original != t else {},
+                    ref_origins={ref: guide},
+                )[0][2],
+                0,
+            )
+
     def test_alignment_against_all_ordered_subsets(self):
         for samples in itertools.combinations(range(7), 3):
             refs = [1, 3, 4, 6]

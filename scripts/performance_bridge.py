@@ -2,7 +2,9 @@
 
 import csv
 import json
+from array import array
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
@@ -82,6 +84,16 @@ class Performance:
         return groups
 
 
+def _headers(index, names):
+    """Resolve ordered, revision-bound IDs before opening any audio."""
+    paths = tuple(index.root / rel for rel in index.check(names))
+    stamps = {path: revision(path) for path in paths}
+    for key, path in zip(names, paths, strict=True):
+        if identity(path) != key:
+            raise ValueError("Track changed. Refresh inventory.")
+    return paths, stamps, tuple(audio_io.info(path) for path in paths)
+
+
 def _performance(
     index,
     instrument,
@@ -94,6 +106,8 @@ def _performance(
     tempo_changes,
     downbeat_frame,
     backing=None,
+    *,
+    headers=_headers,
 ):
     if not recordings or (len(recordings) > 1 and confirmed is not True):
         raise ValueError(
@@ -125,18 +139,14 @@ def _performance(
     ]
     if any(not name.startswith("@") or name.lower().endswith(".wav") for name in names):
         raise ValueError("Use @IDs from inventory(compact=true)")
-    paths = [index.root / rel for rel in index.check(names)]
-    stamps = {path: revision(path) for path in paths}
+    paths, stamps, metadata = headers(index, tuple(names))
     tracks = []
     parts = []
-    anchor = audio_io.info(paths[0])
+    anchor = metadata[0]
     rate, frames = anchor.samplerate, anchor.frames
     if not 22050 <= rate <= 384000 or not frames:
         raise ValueError("Check sample rate and recording length")
-    for i, (key, path) in enumerate(zip(names, paths, strict=True)):
-        if identity(path) != key:
-            raise ValueError("Track changed. Refresh inventory.")
-        info = audio_io.info(path)
+    for i, (key, path, info) in enumerate(zip(names, paths, metadata, strict=True)):
         target = i < len(recordings)
         if (
             not info.frames
@@ -160,6 +170,8 @@ def _performance(
         if grid.fields["bpm"] != bpm:
             raise ValueError("Match bpm to the first tempo change")
         settings.update(grid.fields)
+    # Even when the headers are cached, resolve every path and check its
+    # revision before using the take for analysis, playback or a cache hit.
     _verify(stamps)
     return Performance(settings, tracks, parts, stamps, rate, frames)
 
@@ -180,9 +192,28 @@ class Report:
     rate: int
     bars: tuple[int, int] | None
     supported: set[int] | None = None
+    guards: array = field(default_factory=lambda: array("q"), repr=False)
     _cursor: _PageCursor | None = field(
         default=None, init=False, repr=False, compare=False
     )
+
+    def preview(self, sample: int, bar: int, end: int):
+        """Carry the screen's physical neighbours into automatic previews."""
+        _verify(self.stamps)
+        # A requested first beat can borrow the preceding bar. Include all
+        # samples within the maximum playback window, regardless of bar labels.
+        start = max(0, end - 20 * self.rate)
+        guards = {p for p in self.guards if start <= p < end}
+        shifts = set()
+        with self.path.open(encoding="utf-8-sig", newline="") as stream:
+            for event in csv.DictReader(stream):
+                frame = int(event["sample"])
+                if start <= frame < end:
+                    guards.add(frame)
+                    if frame == sample and int(event["bar"]) == bar:
+                        shifts.add(int(event["suggested_samples"]))
+        _verify(self.stamps)
+        return (shifts.pop() if len(shifts) == 1 else 0), guards
 
     def page(self, first: int, last: int, offset: int, limit: int):
         if not (1 <= first <= last and offset >= 0 and 1 <= limit <= 128):
@@ -270,14 +301,19 @@ class Report:
 def register_performance(server, index, fresh, languages, host, *, guided=False):
     reports: dict[str, Report] = {}
     recent: dict[tuple, dict] = {}
-    cache = attack_cache()
+    # This bridge already validates and reuses entire reports below.
+    cache = attack_cache(reuse_reports=False)
+    # Never reuse headers across connections. Retain only one ordered group,
+    # without audio, open handles, role assignments or timing decisions.
+    headers = lru_cache(maxsize=1)(_headers)
 
     def screen(take, bars=None):
         window = take.span(*bars) if bars else None
+        first_bar = bars[0] if bars else None
         config = {**take.settings, "downbeat_sec": 0, "tracks": take.groups()}
         # Reuse only this connection's exact files, roles, style and grid.
         # Whole-song and bounded detectors may have different local thresholds.
-        signature = tuple(registry.signature())
+        signature = registry.snapshot()
         key = (json.dumps(config), tuple(take.stamps.values()), bars, signature)
         if prior := recent.get(key):
             try:
@@ -287,23 +323,37 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
                 del recent[key]
                 del reports[prior["id"]]
             else:
+                if signature != registry.snapshot():
+                    raise ValueError("Analysis settings changed. Retry.")
                 return prior
         job = fresh()
         cfg = job / "config.json"
         cfg.write_text(json.dumps(config))
         out = job / "report"
         instrument = take.settings["instrument"]
+        guards: set[int] = set()
         if instrument == "drums":
-            analyze(cfg, out, cache=cache, window=window, announce=False)
+            analyze(
+                cfg,
+                out,
+                cache=cache,
+                window=window,
+                announce=False,
+                preview_guards=guards if bars is None else None,
+            )
         else:
-            performance_analysis.analyze(cfg, out, window=window)
+            performance_analysis.analyze(cfg, out, window=window, first_bar=first_bar)
         hits, summary = out / "hits.csv", out / "summary.json"
         stamps = {**take.stamps, hits: revision(hits), summary: revision(summary)}
         _verify(stamps)
         result = json.loads(summary.read_bytes())
         if instrument == "drums":
             attach_beats(
-                result, Path(take.tracks[0]["file"]), take.settings["bpm"], window
+                result,
+                Path(take.tracks[0]["file"]),
+                take.settings["bpm"],
+                window,
+                first_bar=first_bar,
             )
         keys = {str(path): identity(path) for path in take.stamps}
         sources = {
@@ -337,8 +387,15 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
         supported = (
             set(result["model_supported"]) if "model_supported" in result else None
         )
-        reports[job.name] = Report(hits, stamps, instrument, take.rate, bars, supported)
         evidence = result.get("model_evidence", {})
+        stable = signature == registry.snapshot()
+        if (not stable and evidence) or not registry.models_match(
+            result, instrument, signature[0], cached=False
+        ):
+            raise ValueError("Analysis settings changed. Retry.")
+        reports[job.name] = Report(
+            hits, stamps, instrument, take.rate, bars, supported, array("q", guards)
+        )
         response = {
             **({"model_evidence": evidence} if evidence else {}),
             **suggestions,
@@ -356,7 +413,7 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
                 if len(result[k]) > 16
             },
         }
-        if signature == tuple(registry.signature()) and all(
+        if stable and all(
             item["status"] != "dsp_fallback" for item in evidence.values()
         ):
             recent[key] = response
@@ -387,6 +444,7 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
                 style,
                 tempo_changes,
                 downbeat_frame,
+                headers=headers,
             )
         )
 
@@ -433,6 +491,7 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
             style,
             tempo_changes,
             downbeat_frame,
+            headers=headers,
         )
         result = screen(take, (first, last))
         page = reports[result["id"]].page(first, last, 0, limit)
@@ -486,26 +545,18 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
             tempo_changes,
             downbeat_frame,
             backing,
+            headers=headers,
         )
-        take.span(first, last)
+        _, end = take.span(first, last)
         if not first <= bar <= last:
             raise ValueError("Choose a bar in the window")
         automatic = ms is None
+        guards = set()
         if automatic:
             if sample is None:
                 raise ValueError("Choose an absolute sample or a signed ms move")
             report = reports[screen(take)["id"]]
-            _verify(report.stamps)
-            with report.path.open(encoding="utf-8-sig", newline="") as stream:
-                shift = next(
-                    (
-                        int(event["suggested_samples"])
-                        for event in csv.DictReader(stream)
-                        if int(event["sample"]) == sample and int(event["bar"]) == bar
-                    ),
-                    0,
-                )
-            _verify(report.stamps)
+            shift, guards = report.preview(sample, bar, end)
             if not shift:
                 return {"status": "keep", "reason": "no_safe_proposal"}
             ms = shift * 1000 / take.rate
@@ -537,7 +588,13 @@ def register_performance(server, index, fresh, languages, host, *, guided=False)
         path = job / "config.json"
         path.write_text(json.dumps(cfg))
         quality = {}
-        plan = prepare(path, job / "review", quality_out=quality, automatic=automatic)
+        plan = prepare(
+            path,
+            job / "review",
+            quality_out=quality,
+            automatic=automatic,
+            preview_guards=guards,
+        )
         if automatic and quality["1"]["B"]["status"] != "PASS":
             _verify(take.stamps)
             return {

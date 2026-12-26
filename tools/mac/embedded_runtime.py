@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+INPUT = Path(__file__).with_name("runtime-input.sha256")
 PIN = Path(__file__).with_name("runtime.sha256")
 PYTHON = "3.12.13"
 STDLIB = Path("lib/python3.12")
@@ -133,6 +134,22 @@ def build(runtime):
     )
     subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", library], check=True)
     install_wheels(runtime / SITE)
+    if fingerprint(runtime) != INPUT.read_text().strip():
+        raise ValueError("Review locked wheel inputs before profiling the runtime")
+    if __package__:
+        from .runtime_profile import apply_profile, compact_stdlib, probe
+    else:
+        from runtime_profile import apply_profile, compact_stdlib, probe
+
+    reference = probe(runtime)
+    apply_profile(runtime / SITE)
+    compact_stdlib(runtime / STDLIB)
+    # Only the relocatable copy of libpython is re-signed. Preserve every
+    # externally visible symbol used by native extensions and optional packs.
+    subprocess.run(["/usr/bin/strip", "-x", library], check=True)
+    subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", library], check=True)
+    if probe(runtime) != reference:
+        raise ValueError("Embedded audio operations differ from full wheels")
     verify_runtime(runtime)
 
 
@@ -147,13 +164,15 @@ def smoke(runtime):
                 """
 import sys
 from pathlib import Path
-import numpy, scipy.signal, scipy.linalg, mcp.server.fastmcp, ssl, sqlite3
+import numpy, scipy.signal, mcp.server.fastmcp, ssl, sqlite3
 runtime = Path(sys.executable).resolve().parents[1]
+import os
+assert os.environ.get("OPENBLAS_NUM_THREADS") == "1"
 assert Path(sys.prefix).resolve() == runtime
 assert all(Path(m.__file__).resolve().is_relative_to(runtime)
            for m in (numpy, scipy.signal, mcp.server.fastmcp, ssl))
 assert scipy.signal.find_peaks([0,1,0])[0].tolist() == [1]
-assert numpy.allclose(scipy.linalg.solve([[2.]], [8.]), [4.])
+assert numpy.allclose(numpy.linalg.solve([[2.]], [8.]), [4.])
 """,
             ],
             cwd=home,

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from connection import progress, reporting
 from desktop_errors import message
-from project_link import HOME, exchange, read, running, select_project
+from project_link import HOME, exchange, folder, read, running, select_project
 
 RUNTIME = Path(os.environ.get("BAKTUNE_AGENT_RUNTIME", ""))
 
@@ -54,6 +54,33 @@ def _watch_host():
     threading.Thread(target=watch, name="host-exit", daemon=True).start()
 
 
+def _connected_song(state, home):
+    """Only auto-analyze a ready song from the current recordings folder.
+
+    This fast preflight cannot publish anything. The share transaction still
+    verifies the active connection, actual audio hashes and saved revisions.
+    """
+    from projects import _digest
+
+    if not state.get("ready") or not state.get("tracks"):
+        return False
+    try:
+        scope = folder(home)
+        if not scope:
+            return False
+        sources = Path(state["project"]) / "sources"
+        for track in state["tracks"]:
+            path = Path(track["path"])
+            if path.parent == sources:
+                if state.get("folderKey") != _digest(scope):
+                    return False
+            elif not path.is_relative_to(scope) or ".." in path.parts:
+                return False
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def execute(req):
     if req["action"] in ("inspect_manifest", "restore_manifest"):
         from projects import recover_manifest
@@ -93,6 +120,7 @@ def execute(req):
             req["folder"],
             req["changes"],
             seconds=req["seconds"],
+            estimate_id=req.get("estimateId"),
             locale=req["locale"],
             dest=req["destination"] if write else None,
             expected=req["fingerprint"] if write else None,
@@ -120,12 +148,14 @@ def execute(req):
 
         return desktop_strings(req)
     if req["action"] == "share" and not req.get("project"):
-        raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
+        raise ValueError("곡 정보가 바뀌었어요. 최신 작업을 다시 열어 주세요.")
     if req["action"] == "unshare" and not req.get("token"):
-        raise ValueError("곡 정보가 바뀌었어요. 다시 열고 공유하세요.")
+        raise ValueError("곡 정보가 바뀌었어요. 최신 작업을 다시 열어 주세요.")
     if req["action"] in ("share", "share_status", "unshare", "inbox", "song_note"):
         result = exchange(req)
-        if req["action"] in ("share", "unshare"):
+        if req["action"] == "unshare" or (
+            req["action"] == "share" and not req.get("refresh")
+        ):
             progress(HOME, "shared" if req["action"] == "share" else "player", RUNTIME)
         return result
     if req["action"] not in {
@@ -159,6 +189,8 @@ def execute(req):
     with running(req), reporting(HOME, RUNTIME, req["action"]):
         result = dispatch(req)
     select_project(result, previous)
+    if req["action"] in {"create", "open", "relink"}:
+        result["connected"] = _connected_song(result, HOME)
     return result
 
 

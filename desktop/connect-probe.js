@@ -180,7 +180,10 @@
     check(
       all(".orb-control > button").length === 1 &&
         !!get("header .home-mark") &&
-        !get("header").innerText.trim(),
+        has(
+          "header .packs-launch",
+          initial === "ko" ? "추가 팩 다운로드" : "Download packs",
+        ),
       "single settings icon",
     );
     function checkBadge() {
@@ -220,6 +223,74 @@
       "Orb uses the saved color or default Yuja",
     );
     await capture("home-missing");
+    async function inspectPacks(fromSettings) {
+      const ko = initial === "ko";
+      const trigger = fromSettings ? ".packs-settings button" : ".packs-launch";
+      const button = get(trigger);
+      check(
+        button?.getAttribute("aria-haspopup") === "dialog",
+        "Pack dialog control",
+      );
+      button.focus();
+      check(document.activeElement === button, "Pack keyboard access");
+      button.click();
+      const modal = await until("pack list", () =>
+        get(".packs-dialog:modal .pack-body:has([data-pack=drums])"),
+      );
+      const dialog = modal.closest("dialog");
+      dialog.getAnimations().forEach((animation) => animation.finish());
+      check(
+        !get(".orb-menu:not([inert])"),
+        "Pack dialog is the only open surface",
+      );
+      check(
+        all(".pack-row").length === 7 &&
+          dialog.innerText.includes(
+            ko ? "선택 분석 팩" : "Optional analysis packs",
+          ),
+        "Localized pack list",
+      );
+      const published = ["runtime", "small", "full", "guitar"];
+      if (get(".pack-row button")) {
+        for (const name of published) {
+          const buttons = all(`[data-pack="${name}"] button`);
+          check(
+            buttons.length === 2 &&
+              labeled(buttons[0], ko ? "다운로드" : "Download") &&
+              labeled(buttons[1], ko ? "가져오기" : "Import"),
+            "Per-file choices " + name,
+          );
+        }
+        const drumButtons = all("[data-pack=drums] button");
+        check(
+          drumButtons.length === 1 &&
+            labeled(drumButtons[0], ko ? "가져오기" : "Import"),
+          "Only import for unpublished pack",
+        );
+      } else {
+        check(dialog.innerText.includes("Apple"), "Unsupported platform");
+      }
+      check(
+        ["bass", "ensemble"].every((k) =>
+          get(`[data-pack="${k}"] button`).matches(disabled),
+        ),
+        "Modes require files",
+      );
+      inView(".packs-dialog");
+      check(modal.scrollWidth <= modal.clientWidth, "No pack clipping");
+      await capture(fromSettings ? "packs-alternate" : "packs");
+      modal.scrollTop = modal.scrollHeight;
+      inView("[data-pack=bass] button");
+      if (!fromSettings) await capture("pack-modes");
+      dialog.querySelector(".pack-heading button").click();
+      await until("packs closed", () => !get(".packs-dialog:modal"));
+      check(
+        document.activeElement ===
+          get(fromSettings ? ".orb-control > button" : trigger),
+        "Return to pack opener",
+      );
+    }
+    await inspectPacks(false);
     get(".orb-control > button").click();
     const theme = await until("preferences", () =>
       get(".display-options button"),
@@ -324,6 +395,9 @@
     await until("shortcuts closed", () => !get(".shortcut-dialog:modal"));
     get(".orb-control > button").click();
     await until("settings reopened", selected);
+    await inspectPacks(true);
+    get(".orb-control > button").click();
+    await until("settings after packs", selected);
     await choose(0);
     get(".orb-control > button").click();
     await until("home", () => get(".start:not([inert]) .request"));

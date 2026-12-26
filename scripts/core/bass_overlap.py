@@ -15,7 +15,7 @@ def backtrack(x, rate, point):
     )
     head = np.std(y[:90])
     body = np.std(y[180:])
-    if body < max(1e-6, 1.8 * head):
+    if body < max(1e-6, 1.1 * head):
         return point
     frames = np.lib.stride_tricks.sliding_window_view(y, 24)
     predictors = frames[:, :18]
@@ -26,7 +26,16 @@ def backtrack(x, rate, point):
         prior.T @ target[:65],
     )
     residual = abs(target - predictors @ beta)
-    threshold = max(5 * np.std(residual[:70]), body * 0.012, 2 * residual[:70].max())
+    # A predictable sustained note can hide a new attack even when the
+    # total level barely rises. Keep strict gates for irregular tails and
+    # abrupt releases where the discontinuity can mimic a prediction miss.
+    peak = residual[:70].max()
+    delta = np.diff(x[point - 90 * step : point + 30 * step])
+    smooth = abs(delta).max() <= 12 * np.std(delta)
+    if (not smooth or peak > 0.2 * head) and body < 1.8 * head:
+        return point
+    sigma, margin = (4, 1.5) if smooth else (5, 2)
+    threshold = max(sigma * np.std(residual[:70]), body * 0.012, margin * peak)
     active = (
         np.convolve((residual > threshold).astype(int), np.ones(4), mode="valid") >= 3
     )

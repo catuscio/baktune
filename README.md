@@ -60,7 +60,7 @@ A browser chat can guide you through installation. To open a song, use an [AI ap
 3. Ask for an edit. Loop the passage with the band. Compare A (original) with the alternatives, approve a take or mark it to revisit.
 4. Export after deciding on every passage. Listen to the result in your mix.
 
-If you see an orb at the top right of the player, choose **Orb → Shortcuts** to see the keys. Editable comparisons autosave as drafts in the `.baktune` project. Press **⌘S** to save immediately. Sharing and approval are separate choices. [Orb settings and waveforms](references/controls.md#player) · [Mixer and metronome](references/controls.md#mixer) · [All shortcuts](references/controls.md#shortcuts)
+If you see an orb at the top right of the player, choose **Orb → Shortcuts** to see the keys. Editable comparisons autosave as drafts in the `.baktune` project. Press **⌘S** to save immediately. The player automatically prepares the latest valid proposal when idle. It preserves drafts and waits during active edits or playback. Pause or let playback finish to let a pending proposal open. Playback, approval and export remain manual. [Orb settings and waveforms](references/controls.md#player) · [Mixer and metronome](references/controls.md#mixer) · [All shortcuts](references/controls.md#shortcuts)
 
 ## Recordings and privacy
 
@@ -70,13 +70,13 @@ BakTune processes audio on your Mac and preserves the original WAVs. By default,
 
 Your AI provider may process your conversation and the results your assistant requests from BakTune.
 
-- **When you choose a recording folder**, your assistant can receive filenames, relative paths, track IDs, audio formats, durations, suggested instrument roles and tempo candidates. This includes WAVs in subfolders. It can request timing measurements for that song even before you share a project.
-- **When you share a project**, your assistant can read a snapshot with the song name and version, track setup, analysis summary, approvals and passages marked for review. It can also read notes saved for that song.
+- **When you choose a recording folder**, your assistant can receive filenames, relative paths, track IDs, audio formats, durations, suggested instrument roles and tempo candidates. This includes WAVs in subfolders. It can request timing measurements for that song without a project.
+- When you save or open a ready project matching the connected recordings folder, BakTune automatically makes its summary available to the connected assistant. Saved decisions and version changes refresh it. The snapshot includes the song name and version, track setup, analysis summary, approvals and passages marked for review. It can also read notes saved for that song.
 - **For the example song**, your assistant can check saved choices and passages marked for review.
 
 Playback position, A/B switches, mixer levels and comparison drafts stay on your Mac. If you request a temporary comparison, your assistant receives a link that plays audio on this Mac. Keep that link private.
 
-**Stop sharing** revokes the project snapshot. To end folder access too, ask your assistant to “Disconnect my BakTune recording folder.” [Sharing and disconnection](references/controls.md#sharing) · [Privacy details](docs/privacy.md)
+**Proposals → Stop sharing** stops the link for the current open project. Reopening links it again while the folder remains connected. To end folder access too, ask your assistant to “Disconnect my BakTune recording folder.” [Sharing and disconnection](references/controls.md#sharing) · [Privacy details](docs/privacy.md)
 
 ## Inside BakTune
 
@@ -118,6 +118,8 @@ A new connection cannot read recordings until you pick a folder. You can request
 
 Built-in analysis needs no extra downloads. On Apple silicon with macOS 14 or later, [optional analysis packs](docs/free-preview.md#packs) add a second opinion on beats and downbeats with Beat This! and guitar attacks with Basic Pitch.
 
+**Development build.** [Local tests](docs/verification.md#development-audio) cover beat-specific groove preservation, explicit tempo conflicts, close-mic bleed and a smaller Mac runtime. The base app contains no neural weights or inference runtime. Small + Full, bass listening cues and the experimental Drum Bleed pack each require a separate choice. The public Preview 12 download retains its original features.
+
 </details>
 
 <details>
@@ -140,3 +142,5 @@ BakTune installs no agent or Git hooks. Checks run inside the operations they pr
 ## License
 
 [MIT](LICENSE)
+
+The installed Mac app includes third-party notices in `BakTune.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`. In the development version, **Settings → Open-source licenses** displays BakTune and third-party licenses and optional analysis pack notices offline. Viewing them does not download any packs.

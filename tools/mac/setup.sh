@@ -29,6 +29,8 @@ if [[ "$1" = --repair || "$1" = --connect ]] && [[ -f "$root/active" && ! -L "$r
     exec "$python" -EsB tools/connect.py "$@"
   fi
 fi
+# A running player must keep its exact runtime and recording scope.
+[[ "${BAKTUNE_REUSE_ONLY:-}" != 1 ]] || exit 1
 if [[ "$1" = --repair ]]; then set -- --update; fi
 release=$(mktemp -d "$root/runtime.XXXXXXXX")
 cleanup() {

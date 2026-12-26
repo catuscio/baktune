@@ -77,6 +77,13 @@ class ImportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             execute({**request, "changes": ["1:121:4/4"]})
         self.assertFalse(self.dest.exists())
+        estimate = {"estimated": True, "id": "proposal", "bpm": 120}
+        with (
+            patch("session_setup.matching_hint", side_effect=[estimate, None]),
+            self.assertRaisesRegex(ValueError, "추정 템포"),
+        ):
+            execute({**request, "estimateId": "proposal"})
+        self.assertFalse(self.dest.exists())
         self.assertEqual(execute(request)["approvals"], 0)
 
     def test_verified_order_maps_and_fresh_decisions(self):

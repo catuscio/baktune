@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import math
+from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import lru_cache
-from itertools import batched
+from itertools import batched, groupby
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -87,6 +89,8 @@ class _Measurements:
     # Single immutable snapshot. Concurrent misses may do duplicate work,
     # but never publish a key separately from its matching measurements.
     fused: tuple | None = None
+    reuse_reports: bool = True
+    report: tuple[tuple, bytes, bytes] | None = None
 
     def __call__(self, path, role, revision):
         return self.attacks(path, role, revision)
@@ -95,11 +99,14 @@ class _Measurements:
 def _fusion_settings():
     from models import registry
 
-    return onsets.DETECTOR_VERSION, tuple(registry.signature())
+    return onsets.DETECTOR_VERSION, registry.snapshot()
 
 
-def attack_cache():
-    """Retain measurements only, within one connection. Regrid on every call."""
+_REPORT_LIMIT = 2 * 1024 * 1024
+
+
+def attack_cache(*, reuse_reports=True):
+    """Retain measurements and at most one exact report per connection."""
 
     @lru_cache(maxsize=48)
     def detect(path, role, revision, version):
@@ -115,12 +122,15 @@ def attack_cache():
         )
 
     @lru_cache(maxsize=64)
-    def polarity(p, q, hits, band, sr, source, comparison, revisions):
+    def polarity(p, peers, hits, band, sr, source, revisions):
         # A tempo change alone cannot change the audio at these exact times.
-        return phase_rows(p, q, hits, list(band), sr, source, comparison)
+        return _phase_peers(p, peers, hits, list(band), sr, source)
 
     return _Measurements(
-        lambda p, r, v: measure(p, r, v, onsets.DETECTOR_VERSION), polarity, candidates
+        lambda p, r, v: measure(p, r, v, onsets.DETECTOR_VERSION),
+        polarity,
+        candidates,
+        reuse_reports=reuse_reports,
     )
 
 
@@ -131,55 +141,69 @@ def revision(path):
 
 def phase_rows(p, q, hits, band, sr, source, comparison):
     """Zero-lag sum vs difference. Keep stereo sides even when a fold cancels."""
-    with audio_io.reader(p) as x, audio_io.reader(q) as y:
+    return _phase_group(p, ((q, comparison),), hits, band, sr, source)
+
+
+def _phase_peers(p, peers, hits, band, sr, source):
+    if len(peers) == 1:
+        q, tag = peers[0]
+        return phase_rows(p, q, hits, band, sr, source, tag)
+    return _phase_group(p, peers, hits, band, sr, source)
+
+
+def _phase_group(p, peers, hits, band, sr, source):
+    """Read and filter a shared reference once for coincident probes.
+
+    The analyzer groups only equal-length kit mics with identical probe
+    lists. Each hit and each channel retains independent filter padding.
+    """
+    with ExitStack() as stack:
+        streams = []
+        labels = []
+        pairs = {}
+        for path, name in ((p, source), *peers):
+            stream = stack.enter_context(audio_io.reader(path))
+            sides = [name] if stream.channels == 1 else [name + ".L", name + ".R"]
+            ids = range(len(labels), len(labels) + len(sides))
+            if streams:
+                for a in range(streams[0].channels):
+                    for b in ids:
+                        pairs[a, b] = []
+                if streams[0].channels == 2:
+                    pairs.setdefault((0, 1), [])
+                if len(ids) == 2:
+                    pairs[ids[0], ids[1]] = []
+            streams.append(stream)
+            labels.extend(sides)
         sos = signal.butter(3, band, fs=sr, btype="bandpass", output="sos")
-
-        def labels(name, width):
-            return [name] if width == 1 else [name + ".L", name + ".R"]
-
-        labels_x = labels(source, x.channels)
-        labels_y = labels(comparison, y.channels)
-        pairs = {(a, b): [] for a in labels_x for b in labels_y}
-        for sides in (labels_x, labels_y):
-            if len(sides) == 2:
-                pairs[sides[0], sides[1]] = []
         size = round(0.12 * sr)
         crop = slice(round(0.02 * sr), round(0.09 * sr))
-
-        def windows():
-            for t in hits:
-                start = round((t - 0.02) * sr)
-                if start < 0 or start + size > min(len(x), len(y)):
-                    continue
-                x.seek(start)
-                y.seek(start)
-                yield np.column_stack(
-                    (x.read(size, always_2d=True), y.read(size, always_2d=True))
-                ).T
-
-        # Each hit keeps its own independent padding and filter state.
-        # Cap work per batch even for high-rate stereo microphones.
-        width = x.channels + y.channels
+        stop = min(map(len, streams)) - size
+        starts = (round((t - 0.02) * sr) for t in hits)
+        width = len(labels)
         batch_size = max(1, min(16, 262144 // (size * width)))
-        for batch in batched(windows(), batch_size):
-            filtered = signal.sosfiltfilt(sos, np.stack(batch), axis=-1)[..., crop]
-            # Preserve the single-hit reductions and threshold comparison.
-            for hit in filtered:
-                channels = dict(zip(labels_x + labels_y, hit, strict=True))
-                levels = {name: np.std(data) for name, data in channels.items()}
-                for (left, right), values in pairs.items():
-                    if min(levels[left], levels[right]) < 1e-6:
-                        continue
-                    a, b = channels[left], channels[right]
-                    values.append(
-                        10
-                        * np.log10(
-                            (np.mean((a - b) ** 2) + 1e-15)
-                            / (np.mean((a + b) ** 2) + 1e-15)
-                        )
-                    )
+        for batch in batched((x for x in starts if 0 <= x <= stop), batch_size):
+            windows = np.empty((len(batch), width, size))
+            for row, start in zip(windows, batch, strict=True):
+                at = 0
+                for stream in streams:
+                    stream.seek(start)
+                    row[at : at + stream.channels] = stream.read(size, always_2d=True).T
+                    at += stream.channels
+            filtered = signal.sosfiltfilt(sos, windows, axis=-1)[..., crop]
+            levels = np.std(filtered, axis=-1)
+            for (left, right), values in pairs.items():
+                active = np.minimum(levels[:, left], levels[:, right]) >= 1e-6
+                if not active.any():
+                    continue
+                a, b = filtered[:, left], filtered[:, right]
+                minus = np.mean((a - b) ** 2, axis=-1)
+                plus = np.mean((a + b) ** 2, axis=-1)
+                values.extend(
+                    10 * np.log10((minus[active] + 1e-15) / (plus[active] + 1e-15))
+                )
     return [
-        [left, right, band, *phase_stats(values)]
+        [labels[left], labels[right], band, *phase_stats(values)]
         for (left, right), values in pairs.items()
     ]
 
@@ -196,7 +220,25 @@ def phase(p, q, hits, band, sr):
     return phase_rows(p, q, hits, band, sr, "reference", "comparison")[0][3:]
 
 
-def analyze(config, out, *, cache=None, window=None, announce=True):
+def _unchanged(stamps):
+    check(
+        all(revision(p) == stamp for p, stamp in stamps.items()),
+        "Source changed while screening. Refresh tracks.",
+    )
+
+
+def _announce(summary):
+    print(
+        summary["candidates"],
+        "candidates;",
+        summary["listen_bars"][:10],
+        summary["warnings"],
+    )
+
+
+def analyze(
+    config, out, *, cache=None, window=None, announce=True, preview_guards=None
+):
     c = json.loads(config.read_text(encoding="utf-8"))
     bpm = float(c["bpm"])
     beats = c.get("beats", 4)
@@ -265,11 +307,35 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
         return j, origin + j * step, step
 
     out.mkdir(parents=True, exist_ok=False)
+    settings = report_key = None
+    if isinstance(cache, _Measurements) and not window:
+        settings = _fusion_settings()
+        # Display reports deliberately omit some protected mic arrivals.
+        if cache.reuse_reports and preview_guards is None and len(stamps) <= 64:
+            # Preserve order and numeric types as they appear in the report.
+            # No paths to mutable previous outputs, PCM, or approval state.
+            report_key = (json.dumps(c), tuple(stamps.items()), settings)
+            previous_report = cache.report
+            if previous_report is not None and previous_report[0] == report_key:
+                _, csv_data, details_data = previous_report
+                with (out / "hits.csv").open("xb") as target:
+                    target.write(csv_data)
+                with (out / "summary.json").open("xb") as target:
+                    target.write(details_data)
+                _unchanged(stamps)
+                check(
+                    settings == _fusion_settings(), "Analysis settings changed. Retry."
+                )
+                if announce:
+                    _announce(json.loads(details_data))
+                return
+
     from core.fusion import fuse
     from core.quantize import write_annotated
 
     observations = {}
     evidence = {}
+    model_evidence = {}
     reference_samples = []
     chosen = c.get("referenceRole", "backing")
     refs = {}
@@ -277,7 +343,7 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
     names = {}
     warnings = []
     string_points = {}
-    fusion_settings = fusion_key = None
+    fusion_key = None
     if precise:
         from concurrent.futures import ThreadPoolExecutor
 
@@ -296,8 +362,7 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
         }
         if isinstance(cache, _Measurements) and not window:
             inputs = tuple((tag, path, stamps[path]) for tag, (_, path) in mics.items())
-            fusion_settings = _fusion_settings()
-            fusion_key = (fusion_settings, sr, inputs)
+            fusion_key = (settings, sr, inputs)
         # Limit simultaneous FFT scratch space for high-rate or stereo recordings.
         workers = min(4, max(1, 192000 // sr))
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -366,6 +431,7 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
                 else:
                     hits.append((t, role, tag, v))
     protected = []
+    hidden = set()
     pending = None
     if precise:
         # Association uses only ordered drum observations and source audio.
@@ -373,17 +439,18 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
         previous = cache.fused if isinstance(cache, _Measurements) else None
         if previous is not None and previous[0] == fusion_key:
             linked = previous[1]
+            model_evidence = previous[2].copy()
         else:
-            linked = fuse(observations, names, sr)
-            if fusion_key is not None and len(linked) <= 100_000:
-                pending = (fusion_key, tuple(linked))
+            linked = fuse(observations, names, sr, model_evidence)
+            if model_evidence.get("drums", {}).get("status") == "dsp_fallback":
+                warnings.append("Drum model unavailable. Using DSP.")
+            elif fusion_key is not None and len(linked) <= 100_000:
+                pending = (fusion_key, tuple(linked), model_evidence.copy())
         for tag, event in linked:
             role = tag.rstrip("0123456789")
             if event.protected:
                 protected.append(event.sample)
-            if event.sample < first_frame or not onsets.select(
-                [event], "detail" if window else "normal"
-            ):
+            if event.sample < first_frame:
                 continue
             if (
                 (role == "bottom" and "snare" in roles)
@@ -391,6 +458,12 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
                 or (role == "oh" and "hat" in roles)
             ):
                 continue
+            if not window and not onsets.select([event], "normal"):
+                if not event.guard_neighbors:
+                    continue
+                # Preserve the original slot, neighbor and DP constraints. A
+                # display-only veto must never create a new adjustment.
+                hidden.add((tag, event.sample))
             evidence[tag, event.sample] = event
             hits.append((event.sample / sr, role, tag, event.strength))
     strong = np.array(
@@ -452,7 +525,8 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
                     flags.append("bass_locked")
                 if not flags:
                     flags.append("listen")
-                    ranking.setdefault(bar, set()).add(k)
+                    if (tag, round(t * sr)) not in hidden:
+                        ranking.setdefault(bar, set()).add(k)
         details = []
         if precise:
             event = evidence[tag, round(t * sr)]
@@ -506,7 +580,16 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
             else []
         ),
     ]
-    with (out / "hits.csv").open("x", encoding="utf-8-sig", newline="") as f:
+    # Large reports keep streaming. Capture small ones at the writer, never
+    # by trusting a previously delivered CSV that could have been modified.
+    capture = report_key is not None and len(rows) <= 16000
+    snapshot = None
+    csv_path = out / "hits.csv"
+    with (
+        io.StringIO(newline="")
+        if capture
+        else csv_path.open("x", encoding="utf-8-sig", newline="")
+    ) as f:
         writer = csv.writer(f)
         if precise:
             write_annotated(
@@ -521,14 +604,23 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
                 require_match=chosen in roles,
                 bpm=bpm if grid or (beats == 4 and origin == 0) else None,
                 grid=grid,
+                hidden=hidden,
             )
         else:
             writer.writerow(fields)
             writer.writerows(rows)
+        if isinstance(f, io.StringIO):
+            snapshot = f.getvalue().encode("utf-8-sig")
+            with csv_path.open("xb") as target:
+                target.write(snapshot)
     pairs = {}
     strong_times = {}
     for t, role, tag, v in hits:
-        if role in ("kick", "snare") and v >= 0.75:
+        if (
+            role in ("kick", "snare")
+            and v >= 0.75
+            and (tag, round(t * sr)) not in hidden
+        ):
             strong_times.setdefault(tag, set()).add(t)
     for role, band in [("snare", [130, 350]), ("kick", [45, 115])]:
         for index, main in enumerate(roles.get(role, []), 1):
@@ -537,38 +629,57 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
             targets = [role, "oh", "room"]
             if role == "snare":
                 targets.insert(1, "bottom")
+            checks = []
+            primary = tuple(sorted(times))
             for other in targets:
                 for i, p in enumerate(roles.get(other, []), 1):
                     if other == role and i <= index:
                         continue
                     peer = f"{other}{i}"
                     # Use both close mics' evidence irrespective of file order.
-                    probes = tuple(sorted(times | strong_times.get(peer, set())))
+                    extra = strong_times.get(peer)
+                    probes = tuple(sorted(times | extra)) if extra else primary
+                    checks.append((probes, p, peer))
+            # Preserve the original report order. Limit open readers on
+            # projects with many room mics, even when all times coincide.
+            for probes, group in groupby(checks, key=lambda check: check[0]):
+                for peers in batched(((p, peer) for _, p, peer in group), 7):
                     if isinstance(cache, _Measurements) and not window:
                         measured = cache.polarity(
                             main,
-                            p,
+                            peers,
                             probes,
                             tuple(band),
                             sr,
                             tag,
-                            peer,
-                            (stamps[main], stamps[p]),
+                            (stamps[main], *(stamps[p] for p, _ in peers)),
                         )
                     else:
-                        measured = phase_rows(main, p, probes, band, sr, tag, peer)
+                        measured = _phase_peers(main, peers, probes, band, sr, tag)
                     for row in measured:
                         pairs.setdefault((row[0], row[1], *band, *row[3:]), row)
-    check(
-        all(revision(p) == stamp for p, stamp in stamps.items()),
-        "Source changed while screening. Refresh tracks.",
-    )
+    _unchanged(stamps)
+    current = settings == _fusion_settings() if settings is not None else False
+    if model_evidence and settings is not None:
+        from models import registry
+
+        check(
+            current
+            and registry.models_match(
+                {"model_evidence": model_evidence},
+                "drums",
+                settings[1][0],
+                cached=False,
+            ),
+            "Analysis settings changed. Retry.",
+        )
     summary = {
+        **({"model_evidence": model_evidence} if model_evidence else {}),
         "config": c,
         "sources": names,
         "frames": meta[drums[0]].frames,
         "sample_rate": sr,
-        "candidates": len(rows),
+        "candidates": len(rows) - len(hidden),
         "listen_bars": sorted(
             ((bar, len(v)) for bar, v in ranking.items()), key=lambda x: -x[1]
         ),
@@ -583,18 +694,31 @@ def analyze(config, out, *, cache=None, window=None, announce=True):
         "polarity": list(pairs.values()),
         "warnings": warnings,
     }
-    (out / "summary.json").write_text(
-        json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    if (
-        isinstance(cache, _Measurements)
-        and pending is not None
-        and fusion_settings == _fusion_settings()
-    ):
+    data = json.dumps(summary, indent=2, ensure_ascii=False).encode()
+    with (out / "summary.json").open("xb") as target:
+        target.write(data)
+    if preview_guards is not None:
+        # The private comparison path also needs the planner's off-list
+        # neighbours. The public CSV and summary keep their existing shape.
+        preview_guards.update(protected)
+        preview_guards.update(sample for _, sample in hidden)
+    if isinstance(cache, _Measurements) and current:
         # Publish only after source revision validation and successful reports.
-        cache.fused = pending
+        if pending is not None:
+            cache.fused = pending
+        if cache.reuse_reports:
+            cache.report = (
+                (report_key, snapshot, data)
+                if report_key is not None
+                and snapshot is not None
+                and len(snapshot) + len(data) + len(report_key[0]) <= _REPORT_LIMIT
+                and not any(
+                    v["status"] == "dsp_fallback" for v in model_evidence.values()
+                )
+                else None
+            )
     if announce:
-        print(len(rows), "candidates;", summary["listen_bars"][:10], warnings)
+        _announce(summary)
 
 
 if __name__ == "__main__":

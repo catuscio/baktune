@@ -319,6 +319,9 @@ main [role="alert"] {
   overflow: auto;
   overscroll-behavior: contain;
 }
+.settings-panel .manage-row > button {
+  flex-shrink: 0;
+}
 .settings-panel h2 {
   margin: 0;
   font-size: 22px;
@@ -358,14 +361,135 @@ main [role="alert"] {
 .install-progress > div {
   width: min(360px, 80vw);
 }
-.analysis-packs {
+.license-text {
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 16px 24px;
+  font: 13px/1.6 ui-monospace, monospace;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.packs-settings {
   padding-block: 12px;
   border-bottom: 1px solid var(--color-border);
 }
-.analysis-packs .manage-row {
-  flex-wrap: wrap;
+.packs-launch svg,
+.pack-actions svg {
+  width: 16px;
+  height: 16px;
 }
-.analysis-packs .manage-row:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
+.pack-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 44px);
+  font:
+    14px/1.5 system-ui,
+    "Apple SD Gothic Neo",
+    sans-serif;
+  color: var(--color-text-primary);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.pack-heading,
+.pack-status [role="alert"],
+.pack-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+.pack-heading {
+  padding: 20px 20px 0 24px;
+  align-items: start;
+}
+.pack-sheet :is(h2, h3, p) {
+  margin: 0;
+}
+.pack-heading h2 {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+.pack-heading p,
+.pack-row p {
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+.pack-status {
+  border-bottom: 1px solid var(--color-border);
+  padding: 8px 24px 16px;
+}
+.pack-status [role="alert"],
+.pack-row h3 span[data-invalid="true"] {
+  color: var(--color-text-error);
+}
+.pack-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px 8px;
+}
+.pack-body h2 {
+  font-size: 18px;
+  font-weight: 600;
+  padding: 20px 0 0;
+}
+.pack-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: start;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.pack-row:last-child {
+  border: none;
+}
+.pack-row > svg {
+  margin-top: 2px;
+}
+.pack-row h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.pack-row p,
+.pack-row h3 span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+.pack-row .pack-file {
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  word-break: normal;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.pack-actions {
+  justify-content: end;
+  align-self: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pack-mode {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+@media (max-width: 660px) {
+  .pack-row {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .pack-mode {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pack-actions {
+    grid-column: -2 / -1;
+    justify-content: start;
+    margin-top: 8px;
+  }
 }

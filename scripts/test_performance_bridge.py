@@ -37,6 +37,189 @@ RECORDING_TOOLS = {
 }
 
 
+class HeaderReuse(unittest.IsolatedAsyncioTestCase):
+    async def test_quiet_hat_stays_dry_during_automatic_snare_preview(self):
+        from dataclasses import replace
+
+        from core.fusion import fuse
+        from mcp_server import bridge
+        from track_index import identity
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        source = root / "input"
+        source.mkdir()
+        rate = 48000
+        snare = 47232
+        hat = snare + round(0.061 * rate)
+        rng = np.random.default_rng(233)
+        pcm = rng.normal(0, 0.004, (2 * rate, 3))
+        for position, channel in [(snare, 0), (rate, 2)]:
+            pcm[position : position + 800, channel] += rng.uniform(
+                -0.7, 0.7, 800
+            ) * np.exp(-np.arange(800) / 280)
+        for at, size, frequency, level in [
+            (24000, 2400, 250, 0.84),
+            (snare + round(0.058 * rate), 480, 14100, 0.070),
+        ]:
+            pcm[at : at + size, 1] += (
+                level
+                * np.sin(2 * np.pi * frequency * np.arange(size) / rate)
+                * np.hanning(size)
+            )
+        ids = []
+        for channel, role in enumerate(("snare", "hat", "backing")):
+            path = source / f"{role}.wav"
+            audio_io.write(path, pcm[:, channel], rate, subtype="FLOAT")
+            ids.append(identity(path))
+        args = {
+            "instrument": "drums",
+            "recordings": ids[:2],
+            "roles": ["snare", "hat"],
+            "reference": ids[2],
+            "confirmed": True,
+            "bpm": 120,
+        }
+        for mode in ("visible", "protected", "hidden"):
+
+            def filtered(*args, mode=mode, **kwargs):
+                result = []
+                for tag, event in fuse(*args, **kwargs):
+                    marker = event
+                    if tag == "hat1" and mode != "visible":
+                        marker = replace(
+                            event,
+                            confidence=0.55,
+                            editable=False,
+                            protected=mode == "protected",
+                            guard_neighbors=mode == "hidden",
+                        )
+                    result.append((tag, marker))
+                return result
+
+            server = bridge(source, root / mode, session=root)
+            with (
+                self.subTest(mode=mode),
+                patch("core.fusion.fuse", side_effect=filtered),
+            ):
+                screen = await server.call_tool("screen_performance", args)
+                assert isinstance(screen, tuple)
+                page = await server.call_tool(
+                    "performance_events", {"id": screen[1]["id"], "first": 1, "last": 1}
+                )
+                assert isinstance(page, tuple)
+                events = {
+                    row[0]: dict(zip(page[1]["columns"], row, strict=True))
+                    for row in page[1]["rows"]
+                }
+                self.assertEqual(events[snare]["suggested_samples"], 461)
+                self.assertEqual(hat in events, mode == "visible")
+                if hat in events:
+                    self.assertEqual(events[hat]["suggested_samples"], 0)
+                response = await server.call_tool(
+                    "preview_performance",
+                    {
+                        **args,
+                        "first": 1,
+                        "last": 1,
+                        "bar": 1,
+                        "beat": 3,
+                        "sample": snare,
+                    },
+                )
+                assert isinstance(response, tuple)
+                self.assertEqual(response[1]["status"], "keep")
+                self.assertEqual(response[1]["reason"], "quality_check")
+                self.assertNotIn("url", response[1])
+
+    async def test_window_model_excludes_pickup_at_a_tempo_change(self):
+        from mcp_server import bridge
+        from track_index import identity
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        source = root / "input"
+        source.mkdir()
+        path = source / "song.wav"
+        rate = 24000
+        audio_io.write(path, np.zeros(10 * rate), rate, subtype="PCM_24")
+        server = bridge(source, root / "reports", session=root)
+        with (
+            patch(
+                "models.registry.signature",
+                return_value=[("ensemble", "s"), ("ensemble", "f"), ("runtime", "r")],
+            ),
+            patch("models.registry.active", return_value={"ensemble": "digest"}),
+            patch(
+                "models.runtime.infer",
+                return_value={"bpm": 90, "beats": [0.5], "downbeats": [0.5]},
+            ),
+        ):
+            for instrument, role in (
+                ("drums", "kick"),
+                ("guitar", "guitar"),
+                ("bass", "bass"),
+            ):
+                args = {
+                    "instrument": instrument,
+                    "roles": [role],
+                    "bpm": 120,
+                    "tempo_changes": ["1:120:4/4", "3:90:7/8"],
+                    "recordings": [identity(path)],
+                    "first": 3,
+                    "last": 4,
+                }
+                result = await server.call_tool("measure_window", args)
+                assert isinstance(result, tuple)
+                evidence = result[1]["model_evidence"]["beats"]
+                self.assertEqual(evidence["status"], "agree")
+                self.assertEqual(evidence["start_sample"], 4 * rate)
+                self.assertEqual(evidence["beats"], [round(4.5 * rate)])
+
+    async def test_ordered_group_is_local_and_still_checks_revisions(self):
+        from mcp.server.fastmcp.exceptions import ToolError
+
+        import performance_bridge
+        from mcp_server import bridge
+        from track_index import identity
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        source = root / "input"
+        source.mkdir()
+        paths = [source / f"{i}.wav" for i in range(2)]
+        for path in paths:
+            audio_io.write(path, np.zeros(24000), 24000, subtype="PCM_24")
+        args = {
+            "instrument": "drums",
+            "bpm": 120,
+            "recordings": [identity(p) for p in paths],
+            "roles": ["kick", "snare"],
+            "confirmed": True,
+        }
+        screen = "screen_performance"
+        with patch.object(
+            performance_bridge, "_headers", wraps=performance_bridge._headers
+        ) as looked_up:
+            one = bridge(source, root / "first", session=root)
+            two = bridge(source, root / "second", session=root)
+            first = await one.call_tool(screen, args)
+            self.assertEqual(first, await one.call_tool(screen, args))
+            await one.call_tool(screen, {**args, "bpm": 137})
+            self.assertEqual(looked_up.call_count, 1)
+            with self.assertRaisesRegex(ToolError, "Confirm simultaneous"):
+                await one.call_tool(screen, {**args, "confirmed": False})
+            await two.call_tool(screen, args)
+            self.assertEqual(looked_up.call_count, 2)
+            reverse = {**args, "recordings": list(reversed(args["recordings"]))}
+            await one.call_tool(screen, reverse)
+            await one.call_tool(screen, args)
+            self.assertEqual(looked_up.call_count, 4)
+            replacement = source / "replacement.wav"
+            paths[0].rename(replacement)
+            paths[0].symlink_to(replacement)
+            with self.assertRaisesRegex(ToolError, "Source or report changed"):
+                await one.call_tool(screen, args)
+            self.assertEqual(looked_up.call_count, 4)
+
+
 class WindowReads(unittest.TestCase):
     def test_event_cursor_resumes_verified_csv_and_handles_changed_queries(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

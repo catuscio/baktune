@@ -43,13 +43,21 @@ function waveformPeaks(samples, rate, channels) {
     return result;
   }
   // Swiping, comparing and recolouring reuse the same column boundaries.
-  // Keep only the latest window for each track, independent of zoom history.
-  let last;
+  // Two rows in paired mode alternate between two windows on every redraw.
+  // Keep just those two entries, bounded independently of zoom history.
+  let last, previous;
   function forView(start, span, width) {
     if (last && start === last.start && span === last.span && width === last.width)
       return last.values;
+    if (previous && start === previous.start && span === previous.span && width === previous.width) {
+      const hit = previous;
+      previous = last;
+      last = hit;
+      return hit.values;
+    }
     const values = columns(width, (x) =>
       Math.floor((start + (x * span) / width) * rate) * channels);
+    previous = last;
     last = { start, span, width, values };
     return values;
   }

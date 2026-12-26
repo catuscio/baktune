@@ -55,8 +55,16 @@ including the return to zero delay. For 45–180, 130–350 and 5,000–15,000 H
 it compares the power of the sum divided by the sum of the two channel
 powers with the same ratio for the weighted source arms.
 
+The default screen also checks the full bandwidth when the middle half of a
+fade lasts at least 5 ms and less than 30 ms. It flags a drop of at least
+6 dB in summed power and at least 3 dB in the ratio above compared with
+each dry arm. Both channels must exceed −65 dBFS in each arm and the
+output. Source ratios below 0.5 skip this extra check, as does setting
+`phase_bands`. A full-band warning shows 0 to half the sample rate in
+`band_hz`. The `change_db` field reports the ratio change.
+
 `phase_windows.warnings` lists drops of at least 3 dB with a clip-local
-frame and zero-based channel pair. A warning, incomplete window or lack of measurable pairs on an edited multichannel take requests review. `weak` counts
+frame and zero-based channel pair. A warning, incomplete window or lack of measurable pairs on an edited multichannel take requests review. For the 60 and 100 ms windows, `weak` counts
 comparisons excluded for low power (−100 dBFS or lower on either side)
 or a near-null reference sum. A single loud mic can dominate the ratio.
 Listen for changes in mono and check the actual stereo mix. This screen

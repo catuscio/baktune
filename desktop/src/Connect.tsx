@@ -2,8 +2,16 @@ import { AnalysisPacks } from "./AnalysisPacks";
 import { useFeedback } from "./Feedback";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ArrowUpRight, Check, Copy, Download, Terminal } from "lucide-react";
+import {
+  ArrowUpRight,
+  Check,
+  CloudDownload,
+  Copy,
+  Download,
+  Terminal,
+} from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
+import { Dialog } from "@astryxdesign/core/Dialog";
 import { Theme } from "@astryxdesign/core/theme";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
@@ -26,6 +34,7 @@ import "./controls.css";
 import "./connect.css";
 
 type Reply = {
+  notices?: string;
   detected?: string[];
   repairFailed?: boolean;
   prompt?: string;
@@ -40,6 +49,7 @@ type Reply = {
 declare global {
   interface Window {
     bakReturn?: boolean;
+    bakRestore?: "recent" | "idle" | "blocked";
     bakDraftOnly?: boolean;
     bakTheme?: "dark" | "light" | "system";
     bakLanguage?: "en" | "ko";
@@ -95,6 +105,58 @@ function RepositoryLink({ en, disabled }: { en: boolean; disabled: boolean }) {
   );
 }
 
+function Notices({ en, close }: { en: boolean; close: () => void }) {
+  const title = en ? "Open-source licenses" : "오픈소스 라이선스";
+  const [text, setText] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    void send("notices", en)
+      .then((reply) => {
+        if (active) setText(reply.notices ?? "");
+      })
+      .catch(() => {
+        if (active) setText("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [en]);
+  return (
+    <Dialog
+      aria-label={title}
+      isOpen={true}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+      width="min(716px, calc(100vw - 40px))"
+      maxHeight="calc(100dvh - 40px)"
+      purpose="info"
+      padding={0}
+    >
+      <div className="pack-sheet">
+        <div className="pack-heading">
+          <h2>{title}</h2>
+          <Button
+            label={en ? "Close" : "닫기"}
+            variant="ghost"
+            clickAction={close}
+          />
+        </div>
+        <pre className="license-text" tabIndex={0} aria-label={title}>
+          {text === undefined
+            ? en
+              ? "Loading…"
+              : "불러오는 중…"
+            : text ||
+              (en
+                ? "Cannot read the bundled notices."
+                : "앱에 포함된 고지를 읽을 수 없어요.")}
+        </pre>
+      </div>
+    </Dialog>
+  );
+}
+
 function Connect() {
   const [dark, toggle] = useState(
     window.bakTheme === "dark" ||
@@ -104,6 +166,8 @@ function Connect() {
   const [en, language] = useState(window.bakLanguage === "en");
   const colors = useOrbPalette();
   const [manage, settings] = useState<SettingsState>(false);
+  const [notices, setNotices] = useState(false);
+  const [packs, setPacks] = useState<boolean>();
   const shortcuts = useShortcuts(en, settings);
   const feedbackForm = useFeedback(en, settings, true);
   const [info, setInfo] = useState<Reply>();
@@ -125,9 +189,21 @@ function Connect() {
   }, []);
   const [libraryError, setLibraryError] = useState(false);
   const inPlayer = !!window.bakReturn;
-  const manageHint = en
-    ? "Save your session, quit BakTune and reopen it to change connections or update the app."
-    : "연결 변경이나 업데이트가 필요하면 작업을 저장하고 박튠을 종료한 뒤 다시 열어 주세요.";
+  function showPacks() {
+    showSheet("packs");
+  }
+  function showSheet(sheet: "packs" | "notices") {
+    if (busy || document.querySelector("dialog:modal")) return;
+    // The settings menu unmounts on open. Return keyboard focus to its button.
+    document
+      .querySelector<HTMLButtonElement>(
+        '.orb-control > button[aria-expanded="true"]',
+      )
+      ?.focus({ preventScroll: true });
+    settings(false);
+    if (sheet === "packs") setPacks(true);
+    else setNotices(true);
+  }
   async function library(action: "recent" | "sessions") {
     if (lock.current) return;
     lock.current = true;
@@ -184,7 +260,7 @@ function Connect() {
   useEffect(() => {
     // Chat may start from a copied prompt, or before setup was reopened.
     // Activity is installation-wide, so never attribute it to a named client.
-    if (busy || manage) return;
+    if (busy || manage || packs) return;
     let seq = 0;
     const check = async () => {
       const id = ++seq;
@@ -220,7 +296,7 @@ function Connect() {
       clearInterval(timer);
       window.removeEventListener("focus", check);
     };
-  }, [busy, manage, task, result.status, en]);
+  }, [busy, manage, packs, task, result.status, en]);
   const run = async (kind: Task, key?: string, label = "") => {
     if (lock.current) return;
     lock.current = true;
@@ -235,7 +311,11 @@ function Connect() {
     setCopy("");
     setBusy(true);
     try {
-      const reply = await send(kind, en, key ? [key] : []);
+      const reply = await send(
+        inPlayer && kind === "update" ? "check_update" : kind,
+        en,
+        key ? [key] : [],
+      );
       report({
         ...(kind === "download"
           ? { status: reply.opened ? "download" : "failed" }
@@ -339,8 +419,8 @@ function Connect() {
     if (result.status !== "done") return "";
     if (task === "update")
       return t(
-        "업데이트했어요. 연결한 AI 앱을 다시 여세요.",
-        "Updated. Reopen your connected assistants.",
+        "AI 연결을 갱신했어요. 연결한 AI 앱을 다시 여세요.",
+        "Connections refreshed. Reopen your AI apps.",
       );
     if (task === "remove")
       return t(
@@ -434,10 +514,21 @@ function Connect() {
             palette={colors.palette}
             onHome={busy ? undefined : home}
           />
+          {!working && (
+            <Button
+              className="packs-launch"
+              label={t("추가 팩 다운로드", "Download packs")}
+              variant="secondary"
+              icon={<CloudDownload />}
+              aria-haspopup="dialog"
+              isDisabled={busy}
+              clickAction={showPacks}
+            />
+          )}
           <OrbSettings
             state={manage}
             palette={colors.palette}
-            covered={feedbackForm.open || shortcuts.open}
+            covered={feedbackForm.open || shortcuts.open || packs || notices}
             mode={
               !stage
                 ? "compact"
@@ -501,8 +592,16 @@ function Connect() {
                   })}
                 </div>
               </div>
-              {inPlayer && <p className="caption">{manageHint}</p>}
-              {!inPlayer && <AnalysisPacks en={en} disabled={busy} />}
+              <div className="packs-settings">
+                <Button
+                  label={t("선택 분석 팩", "Optional analysis packs")}
+                  icon={<CloudDownload />}
+                  variant="ghost"
+                  aria-haspopup="dialog"
+                  isDisabled={busy}
+                  clickAction={showPacks}
+                />
+              </div>
               <div className="manage-row">
                 <strong>{t("터미널 연결", "Terminal connections")}</strong>
                 <div className="terminal">
@@ -517,7 +616,7 @@ function Connect() {
                       icon={<Terminal />}
                       label={t(`${name} 연결`, `Connect ${name}`)}
                       variant="ghost"
-                      isDisabled={busy || inPlayer}
+                      isDisabled={busy}
                       onClick={() => void run("terminal", key, name)}
                     />
                   ))}
@@ -528,7 +627,9 @@ function Connect() {
                   <div>
                     <strong>
                       {key === "update"
-                        ? t("박튠 업데이트", "Update BakTune")
+                        ? inPlayer
+                          ? t("앱 업데이트", "App updates")
+                          : t("AI 연결", "AI connections")
                         : t(
                             "연결 및 설치 파일 제거",
                             "Disconnect and uninstall",
@@ -536,28 +637,58 @@ function Connect() {
                     </strong>
                     <p>
                       {key === "update"
-                        ? t(
-                            "사용 중인 AI 설정을 유지해요.",
-                            "Keep your current assistant settings.",
-                          )
-                        : t(
-                            "프로젝트와 승인 기록은 남겨요. 분석 팩은 끄고 파일은 보관해요.",
-                            "Keep sessions and choices. Analysis packs stay installed and are turned off.",
-                          )}
+                        ? inPlayer
+                          ? window.bakRestore === "blocked"
+                            ? t(
+                                "진행 중인 작업을 마치고 저장한 뒤 홈으로 돌아오세요.",
+                                "Finish and save your work, then return home.",
+                              )
+                            : t(
+                                "새 버전을 설치하면 저장한 작업을 다시 열어요.",
+                                "After installation, BakTune reopens and resumes your saved session.",
+                              )
+                          : t(
+                              "설치된 박튠에 맞춰 연결만 갱신해요. 앱 버전은 그대로예요.",
+                              "Refresh connections without changing the app version.",
+                            )
+                        : inPlayer
+                          ? t(
+                              "제거하려면 플레이어를 종료하고 박튠을 다시 여세요.",
+                              "Quit the player and reopen BakTune to uninstall.",
+                            )
+                          : t(
+                              "프로젝트와 승인 기록은 남겨요. 분석 팩은 끄고 파일은 보관해요.",
+                              "Keep sessions and choices. Analysis packs stay installed and are turned off.",
+                            )}
                     </p>
                   </div>
                   <Button
                     variant="secondary"
                     label={
                       key === "update"
-                        ? t("이 버전으로 업데이트", "Update to this version")
-                        : t("제거 확인", "Review removal")
+                        ? inPlayer
+                          ? t("앱 업데이트 확인", "Check for updates")
+                          : t("AI 연결 갱신", "Refresh AI connections")
+                        : t("제거…", "Remove…")
                     }
-                    isDisabled={busy || inPlayer}
+                    isDisabled={
+                      busy ||
+                      (inPlayer &&
+                        (key === "remove" ||
+                          !window.bakRestore ||
+                          window.bakRestore === "blocked"))
+                    }
                     onClick={() => void run(key)}
                   />
                 </div>
               ))}
+              <Button
+                variant="ghost"
+                label={t("오픈소스 라이선스", "Open-source licenses")}
+                isDisabled={busy}
+                aria-haspopup="dialog"
+                clickAction={() => showSheet("notices")}
+              />
               {manage && feedback}
             </section>
           </OrbSettings>
@@ -622,9 +753,7 @@ function Connect() {
                       icon={<ClientMark client={key} />}
                       endContent={installed ? <ArrowUpRight /> : <Download />}
                       label={info?.detected ? label : name}
-                      isDisabled={
-                        busy || !info?.detected || (inPlayer && !!installed)
-                      }
+                      isDisabled={busy || !info?.detected}
                       onClick={() =>
                         void run(installed ? "connect" : "download", key, name)
                       }
@@ -633,12 +762,10 @@ function Connect() {
                 })}
               </div>
               <p className="caption">
-                {inPlayer
-                  ? manageHint
-                  : t(
-                      "또는 위 요청을 복사해 원하는 AI에 붙여넣으세요.",
-                      "Or copy the prompt above and paste it into your favorite agent.",
-                    )}
+                {t(
+                  "또는 위 요청을 복사해 원하는 AI에 붙여넣으세요.",
+                  "Or copy the prompt above and paste it into your favorite agent.",
+                )}
               </p>
               {!window.bakReturn && (
                 <>
@@ -659,8 +786,8 @@ function Connect() {
                   {libraryError && (
                     <p role="status">
                       {t(
-                        "먼저 AI 앱을 연결해 주세요. 이미 연결했다면 설정에서 이 버전으로 업데이트하세요.",
-                        "Connect an AI app first. If already connected, update to this version in Settings.",
+                        "먼저 AI 앱을 연결해 주세요. 이미 연결했다면 설정에서 AI 연결 갱신을 선택하세요.",
+                        "Connect an AI app first. If already connected, choose Refresh AI connections in Settings.",
                       )}
                     </p>
                   )}
@@ -699,6 +826,10 @@ function Connect() {
           </footer>
         )}
       </main>
+      {notices && <Notices en={en} close={() => setNotices(false)} />}
+      {packs !== undefined && (
+        <AnalysisPacks en={en} open={packs} close={() => setPacks(false)} />
+      )}
       {shortcuts.dialog}
       {feedbackForm.dialog}
     </Theme>

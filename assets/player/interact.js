@@ -11,11 +11,15 @@ function clearHover() {
   hovered = null;
   document.querySelectorAll("#compare .touch").forEach((t) => t.classList.remove("touch"));
 }
-function handleRatio(value) {
+function handleRatio(value, entering = false) {
+  const previous = split;
   split = clamp(value, 0.001, 0.999);
   blade.setAttribute("aria-valuenow", Math.round(split * 100));
   blade.style.left = left + split * (right - left) + "px";
-  if (wiping) draw();
+  if (wiping) {
+    if (entering) draw();
+    else if (previous !== split) moveWipe(previous);
+  }
 }
 function selectView(id) {
   // Keep the existing second-click shortcuts while exposing all three views.
@@ -31,7 +35,7 @@ function selectView(id) {
   }
   blade.hidden = !wiping;
   plot.classList.toggle("wiping", wiping);
-  if (wiping) handleRatio(0.5);
+  if (wiping) handleRatio(0.5, true);
   else draw();
 }
 function drawCompare(av, bv, y, height, off, peak, label) {

@@ -14,18 +14,29 @@ Available controls depend on your installed Mac app. Your assistant can read the
 - The GitHub mark at the bottom of the start screen opens the BakTune repository in your default browser. The link contains no song information.
 - The start window follows recent activity through **Find tempo → Recordings → Tracks & tempo → Timing → Compare**. Go back to start and choose **View session progress** to return. The conversation itself stays in chat.
 - Settings also manages terminal connections, installation, updates and removal. Cancel when offered. Use the BakTune menu to check for updates or enable weekly checks. Uninstalling turns off optional models and keeps their files. To free the space, remove them under **Optional analysis packs** before uninstalling.
+- In the development build, **BakTune home → Settings → Check for updates** from the player looks for a new app version. The saved recent session reopens after installation. **Refresh AI connections** on the start screen keeps the installed app version. Enabling a pack affects the next analysis.
 - From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates**. Confirm **Download and install** for a signed newer preview. Use a writable Applications folder. Preview 9 and earlier require a manual upgrade. macOS may still ask you to approve the app.
 - From Preview 11, local engine setup works offline. Reopening the same app brings the current session forward. Quit the player to return to setup. If a saved project is damaged, review the recovery prompt. Recovery requires a verifiable saved copy and keeps the damaged file.
-- Give the assistant your goal and what you know. For example, “These are drums at 72 BPM. Check timing and suggest where to listen.” Respond to folder or sharing prompts in the app. Some clients require another chat message after sharing, such as “I shared it. Please continue.”
+- Give the assistant your goal and what you know. For example, “These are drums at 72 BPM. Check timing and suggest where to listen.” Respond to folder or setup prompts in the app. Some clients require another chat message after saving, such as “I saved it. Please continue.”
 
 - From Preview 9 on a paired Mac, choose **Resume latest** to reopen your last project. **Open project** shows recent sessions. Choose **Open recording or project** for a saved .baktune folder. For **Import archived drums**, select the original WAV folder, check tempo and downbeat, then select group.json. The new comparisons start without approvals.
+
+<a id="packs"></a>
+## Optional analysis packs
+
+1. From the player, open BakTune home. In builds with **Download packs** on the start screen, this button opens the list only. You can also open **Settings → Optional analysis packs**. No recording, project sharing or extra permission is needed to ask for help or check pack status.
+2. Install **ONNX Runtime** and the model you want. For each file, choose **Download** where offered or **Import** a matching file you already have. Runtime has no separate switch. A fresh installation uses built-in analysis. Installing files leaves activation up to you.
+3. Choose **Enable** for Beat This! Small or Full. Where available, **Enable ensemble** requires both files and replaces the single beat model. Only one beat mode can be selected. For Basic Pitch, **Enable guitar** and **Enable bass** are independent.
+4. Experimental **Drum Bleed** only supports **Import** of the matching `drum-bleed-1.onnx` or `Drum-Bleed-1.zip`, then **Enable**. It needs one mono close mic each for kick, snare and hi-hat. It can hide real soft hits from the overview. Details and edit protection remain available.
+
+Ask what is installed or enabled to request a local status check in supported versions. Availability means this Mac is supported and the required files passed verification. An enabled mode can still be unavailable. Check **Analysis** for evidence from a particular run. If a model fails, built-in analysis continues. Check the files and enable the mode again after repair. The assistant can explain the list and cannot change these settings.
 
 <a id="project"></a>
 ## Recordings and saving a project
 
 - Choose one song's WAV folder in the Mac picker opened by your assistant. A clear tempo estimate fills an editable value. Choose between alternatives such as 72 and 144 or supply the BPM if needed. Cancelling keeps the previous connection.
 - Check the suggested setup in the player or choose drums, guitar or bass. Assign roles, the first track to analyze, linked microphones or DI and amp, backing and excluded files. Confirm one simultaneous performance with a common start. Use separate projects for separately played doubles.
-- Choose the beat grid or another track as your reference. Adjust BPM, meter, tempo changes, bar one and playing style as needed. Sharing is optional. Choose **Save and analyze** or, if sharing, **Analyze and share**, then select the destination.
+- Choose the beat grid or another track as your reference. Adjust BPM, meter, tempo changes, bar one and playing style as needed. Choose **Save and analyze** and select the destination. When you save or open a ready project matching the connected recordings folder, BakTune automatically makes its summary available to the connected assistant. Saved decisions and version changes refresh it.
 - Each song goes into a **.baktune** project folder. The default links to the original WAVs. You can opt to include copies. Back up the whole folder together with any linked recordings.
 - From **Sessions**, open a recent or existing project. Drop a folder where supported. Relink moved recordings to matching files. The app also provides import for earlier drum work and recovery of earlier guitar and bass comparisons.
 - Use **Storage** to inspect sizes, change the cache location for future analysis or reset it. Clearing the cache can affect other songs. Recordings and approvals are retained.
@@ -33,11 +44,11 @@ Available controls depend on your installed Mac app. Your assistant can read the
 <a id="analysis"></a>
 ## Analysis and proposals
 
-- To use optional analysis packs, close the player and open **Settings → Optional analysis packs** in the start window. Download or import ONNX Runtime and your chosen model. Enable the model for local analysis. If a model fails, **Analysis** names it and built-in analysis continues. Check the pack in Settings before trying again.
+- For model setup, go to BakTune home and open **Settings → Optional analysis packs**. If a model fails, **Analysis** names it and built-in analysis continues.
 - In **Analysis**, inspect measurements, show **More candidates** or reanalyze. Choose a candidate to fill in **Compare** with the range and detected attack position. Changing the target bar or beat switches to the grid.
 - Positive offsets are late and negative offsets are early. If bar one is uncertain, compare similar attacks or use a reference track. Distinguish the bars the assistant inspected from the full range measured.
-- To receive suggestions, open **Proposals** and choose **Analyze and share** or **Share snapshot**. While listening, choose **Share comparison**. You can also choose **Check for proposals**.
-- With **Follow assistant** on, measured passages appear in the app. The player can prepare a new comparison when the workspace is visible and idle. It can defer while listening, editing, holding a draft, doing another task or viewing a take. Pause and choose **Review proposal**. Playback and approval are manual.
+- The player automatically prepares the latest valid proposal when idle. It preserves drafts and waits during active edits or playback. Pause or let playback finish to let a pending proposal open. Playback, approval and export remain manual.
+- Ask the assistant to inspect a passage to highlight it without starting playback.
 - Confirm or forget proposed song notes yourself. **Stop sharing** and disconnecting the recordings are separate actions.
 
 <a id="compare"></a>
@@ -79,12 +90,12 @@ Available controls depend on your installed Mac app. Your assistant can read the
 ## What the assistant can read and how to stop sharing
 
 - Your assistant requests a tool over the local MCP connection and receives a result. It has no live feed of your screen or clicks. UI help can use the connection's guide alone. Some chat apps need another message before retrieving an update.
-- **Choosing a recordings folder** grants the assistant access through the recording tools. The first page includes up to 32 relative WAV names including subfolders, IDs, format, rate, length, channels, role hints and tempo candidates. It can page through more tracks and request song or passage measurements even before project sharing.
-- **Sharing a project** is a separate choice. Opt in to sharing results and track names when saving, share from **Proposals** or choose **Share comparison** while listening. The snapshot can include song name and revision, instrument and style, track names, roles and grouping, reference, tempo, bar one, language, measurement summaries and candidates, optional model names and statuses, saved section approvals and revisit flags, and completion state.
+- **Choosing a recordings folder** grants the assistant access through the recording tools. The first page includes up to 32 relative WAV names including subfolders, IDs, format, rate, length, channels, role hints and tempo candidates. It can page through more tracks and request song or passage measurements without opening a project.
+- When you save or open a ready project matching the connected recordings folder, BakTune automatically makes its summary available to the connected assistant. Saved decisions and version changes refresh it. The snapshot can include song name and revision, instrument and style, track names, roles and grouping, reference, tempo, bar one, language, measurement summaries and candidates, optional model names and statuses, saved section approvals and revisit flags, and completion state.
 - BakTune checks the project and files locally and stores the snapshot. On a `current_project` request it returns this data, any matching live job identifiers and song notes. The app can then show that the assistant checked it. Within this share the assistant can highlight a passage, propose changes or notes, or request cancellation of a matching job. The app checks for changes and displays them.
-- Changes to decisions, versions, songs or recordings can invalidate the share or leave the prior snapshot visible. Choose **Refresh snapshot**. During an active share, **Confirm** and **Forget** for song notes appear on the next read. The example song has its own `demo_decisions` tool for saved decisions and revisit flags.
+- Only the open matching project links. The local snapshot does not upload WAVs or initiate a network transfer. During an active share, **Confirm** and **Forget** for song notes appear on the next read. The example song has its own `demo_decisions` tool for saved decisions and revisit flags.
 - A/B audition, playhead, looping, zoom, mixer, metronome, orb color, theme and unfinished comparison drafts stay local. WAVs stay on the Mac by default. Filenames, measurements, notes and conversation can reach your AI provider. Keep temporary listening links private because they can provide access to audio. Other tools have separate file permissions.
-- **Stop sharing** stops project sharing. To revoke recordings access too, ask your assistant to disconnect BakTune recordings with `choose_recordings(source="disconnect")`. Switching to a new folder or the example also ends the previous connection. Switching chats alone can reuse a connection. Revocation cannot erase information already in a conversation.
+- **Proposals → Stop sharing** stops the link for the current open project. Reopening links it again while the folder remains connected. To revoke recordings access too, ask your assistant to disconnect BakTune recordings with `choose_recordings(source="disconnect")`. Switching to a new folder or the example also ends the previous connection. Switching chats alone can reuse a connection. Revocation cannot erase information already in a conversation.
 
 <a id="shortcuts"></a>
 ## Keyboard shortcuts

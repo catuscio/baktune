@@ -55,22 +55,27 @@ def _anchors(x, rate, interval):
     size = 16 * hop
     if len(x) < size + 4 * hop:
         return []
+    # Keep each channel contiguous through the overlapping FFTs.
     windows = np.lib.stride_tricks.sliding_window_view(
-        np.ascontiguousarray(x, dtype=np.float32), size, axis=0
+        np.asfortranarray(x, dtype=np.float32), size, axis=0
     )[::hop]
     taper = np.hanning(size).astype(np.float32)
-    chunk = min(256, max(1, 512000 // (size * x.shape[1])))
+    chunk = min(256, max(1, 512_000 // (size * x.shape[1])))
     flux = np.empty(len(windows) - 3)
     for start in range(0, len(flux), chunk):
-        spec = np.log1p(
-            10 * abs(rfft(windows[start : start + chunk + 3] * taper, axis=-1))
-        ).mean(axis=1)
+        spec = abs(rfft(windows[start : start + chunk + 3] * taper, axis=-1))
+        spec *= 10
+        np.log1p(spec, out=spec)
+        spec = spec[:, 0] if x.shape[1] == 1 else spec.mean(axis=1)
         # A three-bin maximum needs only two contiguous comparisons.
         raw = spec[:-3]
         previous = raw.copy()
         np.maximum(raw[:, 1:], raw[:, :-1], out=previous[:, 1:])
         np.maximum(previous[:, :-1], raw[:, 1:], out=previous[:, :-1])
-        flux[start : start + chunk] = np.maximum(spec[3:] - previous, 0).sum(axis=1)
+        np.subtract(spec[3:], previous, out=previous)
+        np.maximum(previous, 0, out=previous)
+        flux[start : start + chunk] = previous.sum(axis=1)
+        del raw, previous, spec
     local = median_filter(flux, size=101, mode="nearest")
     peaks, _ = find_peaks(
         flux,
@@ -159,7 +164,75 @@ def hybrid(x, rate, interval, style, points):
                 a = t
         if not output or a > output[-1]:
             output.append(a)
-    return output
+    return _contacts(x, rate, output, style)
+
+
+def _change_point(y, span, search):
+    """Maximum-likelihood split into a quiet and a loud interval."""
+    power = y[: 2 * span] ** 2
+    prefix = np.empty(2 * span + 1)
+    prefix[0] = 0
+    np.cumsum(power, dtype=np.float64, out=prefix[1:])
+    n = span + search
+    left = prefix[n] / n + 1e-12
+    right = (prefix[-1] - prefix[n]) / (2 * span - n) + 1e-12
+    cost = n * np.log(left) + (2 * span - n) * np.log(right)
+    i = cost.argmin()
+    return int(search[i]), right[i] > 12 * left[i]
+
+
+def _contacts(x, rate, points, style):
+    """Distinguish a damping click from a picked note with its own body."""
+
+    def ms(value):
+        return round(value * rate / 1000)
+
+    guard = ms(50)
+    span = ms(10)
+    search = np.arange(-ms(6), ms(6) + 1)
+    found = []
+    for i, p in enumerate(points):
+        if (
+            p < guard
+            or p + guard > len(x)
+            or (i and p - points[i - 1] < guard)
+            or (i + 1 < len(points) and points[i + 1] - p < guard)
+        ):
+            found.append(p)
+            continue
+
+        before = np.mean(x[p - ms(13) : p - ms(3)] ** 2)
+        body = np.mean(x[p + ms(8) : p + ms(27)] ** 2)
+        if body < 0.5 * before and body < 0.5 * np.mean(x[p - guard : p - ms(15)] ** 2):
+            change, contact = _spectral_change(x, rate, p)
+            if change < 0.25 and not contact:
+                # Compression can obscure a re-pick of the same pitch.
+                # A fresh broadband strike still protects the candidate.
+                click = np.diff(x[p - ms(2) : p + ms(7)], axis=0)
+                prior = np.diff(x[p - ms(13) : p - ms(3)], axis=0)
+                if np.mean(click**2) < 10 * np.mean(prior**2):
+                    continue
+
+        # A chord is a spread of contacts. Do not chase an inner string.
+        position = p
+        if style == "picked" and body > 2 * before:
+            clip = x[p - span : p + span + 1]
+            channel = np.argmax(np.sum(clip**2, axis=0))
+            y = clip[:, channel]
+            edge, loud = _change_point(y, span, search)
+            if loud:
+                click, sharp = _change_point(np.diff(y), span, search)
+                # Both attacks must agree to within one analysis hop. Keep
+                # the original sample for small, ambiguous advances.
+                shift = max(edge, click)
+                if (
+                    sharp
+                    and abs(edge - click) <= ms(2)
+                    and (shift > 0 or shift < -ms(2))
+                ):
+                    position += shift
+        found.append(position)
+    return found
 
 
 def _spectral_change(x, rate, center):

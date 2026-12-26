@@ -18,9 +18,10 @@ processes and atomic activation. It does not authenticate the operating
 system user or model macOS dialogs.
 
 [Conversation.tla](Conversation.tla) covers the picker, one active connection,
-sharing, stale suggestions, playback, follow mode and musician authority.
-TLC explored 124 distinct states. Seven independent controls omit the picker,
-share, client, binding, playback, follow and authority checks in turn. Each
+automatic project links, revocation, stale suggestions, playback, editing
+and musician authority. TLC explored 104 distinct states. Eight independent
+controls omit the picker, folder match, stop, client, binding, playback,
+editing and authority checks in turn. Each
 must violate the matching invariant. This covers the transition rules only.
 Native dialogs, third-party clients and real scheduling need separate tests.
 
@@ -232,23 +233,54 @@ This checks whether the next step is enabled. It makes no claim about OS
 scheduling or how quickly a window opens. The Rust socket tests and
 the disposable macOS owner check exercise the actual transport.
 
+## Tempo in the import form
+
+[SetupTempo](SetupTempo.tla) tracks the origin of an automatic BPM across
+two beat modes, two offers, a retry, an open form and a pending project copy.
+With one fixed folder it reaches 166 states. Seven negative controls cover
+an indecisive offer, an old suggestion after a retry, display or staging
+of a stale value, replacing a manually chosen tempo during regrouping,
+and publication after replacement or a mode change.
+Confirmation or manual entry makes the number the musician's choice.
+The native probe covers the downbeat and individual meter rows separately.
+The model assumes an atomic final check. [Setup](../scripts/session_setup.py),
+[project creation](../scripts/projects.py) and [import](../scripts/legacy_import.py)
+repeat identity checks at their boundaries. The model does not prove
+filesystem atomicity across processes or evaluate musical correctness.
+
 ## Timing proposals
 
 [TimingPlan.tla](TimingPlan.tla) abstracts four attacks, two linked channels,
 one ornamental pair, an unsafe handle and two optional reference events.
-It also places a protected local attack at sample 8 and varies the extent
-of the shifted source interval. The 1,389 reachable states preserve shared
+It places a protected local attack at sample 8 and an attack known only to
+the whole-song screen at sample 1, then varies the extent of the shifted
+source interval. The 1,002 reachable states preserve shared
 shifts, strict order, the pair's internal spacing, safe handles and one-to-one
 ordered references. A move cannot displace a tied or exact reference pair
-or include the local protected attack. A referenced move must reduce the
-distance to the reference plus its modeled pocket offset. Each of eight
+or include either protected attack. A referenced move must reduce the
+distance to the reference plus its modeled pocket offset. Each of nine
 disabled guards has a counterexample. This finite abstraction checks constraints.
 It does not establish detector accuracy or equivalence to the
 Python implementation. See the exhaustive small-input checks in
 `scripts/test_timing_plan.py` and the independent waveform verifier.
 
-AnalysisPacks checks consent at dispatch, exclusive tempo selection and the
-presence of verified model and runtime bytes, including invalidation after
-activation. Uninstall retains files and revokes model consent until an explicit
-enable action. The model abstracts hashes as set membership and represents a
-single atomic dispatch. It does not verify file I/O or cancel running jobs.
+AnalysisPacks checks explicit consent by purpose. Guitar and bass use the same
+file with independent choices. The beat mode can be Small, Full or an explicitly
+selected ensemble requiring both files. Removing a file disables every mode
+that needs it. Invalidation keeps the preference but prevents dispatch.
+Replacing a damaged file requires fresh consent for all affected modes.
+Experimental Drum Bleed is import-only. Uninstall retains the files and revokes
+consent until a new enable action. TLC explored 5,424 states and detected all
+seven single-guard mutations, including implicit bass activation on guitar consent.
+The model abstracts verified bytes as set membership and checks one atomic
+dispatch. File I/O and cancellation of running jobs are outside its scope.
+
+분석 팩 모델에서 기타와 베이스는 같은 파일을 쓰더라도 각각 동의해야 한다.
+박자 모드는 Small, Full, 두 파일이 모두 필요한 앙상블 중 하나만 선택한다.
+파일을 지우면 관련 모드가 모두 꺼진다. 파일이 손상되면 설정은 유지하고
+실행은 차단한다. 손상된 파일을 교체하면 관련 모드를 다시 켜야 한다.
+실험용 Drum Bleed는 가져오기만 허용한다. 앱을 제거하면
+팩 파일을 남겨도 사용자가 다시 켜기 전까지 모델을 실행하지 않는다.
+TLC에서 서로 다른 상태 5,424개를 확인했다. 기타 동의로 베이스까지 켜는 경우를
+포함해 보호 조건을 하나씩 끈 일곱 경우 모두 반례를 찾았다. 파일 검증 여부와
+한 번의 실행 요청을 추상화했다. 실제 입출력과 실행 중 작업 취소는 범위 밖이다.

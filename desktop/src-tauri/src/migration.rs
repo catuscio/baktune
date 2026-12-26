@@ -1,42 +1,22 @@
 //! A normal launch may rebind an existing local connection, never create one.
+#[path = "../../updater/src/pairing.rs"]
+mod pairing;
+
 use std::{
     path::Path,
     process::{Command, Stdio},
 };
 
-fn eligible(home: &Path) -> bool {
-    let root = home.join("Library/Application Support/BakTune");
-    if !root.symlink_metadata().is_ok_and(|m| m.is_dir())
-        || !["active", "launch", "folder.txt"].iter().all(|name| {
-            root.join(name)
-                .symlink_metadata()
-                .is_ok_and(|m| m.is_file() && m.len() <= 16384)
-        })
-    {
-        return false;
-    }
-    let Ok(active) = std::fs::read_to_string(root.join("active")) else {
-        return false;
-    };
-    let dir = Path::new(&active);
-    dir.parent() == Some(&root)
-        && dir
-            .file_name()
-            .and_then(|s| s.to_str())
-            .and_then(|s| s.strip_prefix("runtime."))
-            .is_some_and(|s| s.len() == 8 && s.bytes().all(|x| x.is_ascii_alphanumeric()))
-        && dir.symlink_metadata().is_ok_and(|m| m.is_dir())
-        && dir
-            .join(".player.json")
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file())
-}
 pub(crate) fn repair() -> Result<(), &'static str> {
     let home = std::env::home_dir().ok_or("Missing home")?;
-    if !eligible(&home) {
+    let exe = std::env::current_exe().map_err(|_| "Missing app")?;
+    repair_at(&home, &exe)
+}
+
+fn repair_at(home: &Path, exe: &Path) -> Result<(), &'static str> {
+    if !pairing::paired(home).map_err(|_| "Invalid connection")? {
         return Ok(());
     }
-    let exe = std::env::current_exe().map_err(|_| "Missing app")?;
     let resources = exe
         .parent()
         .and_then(Path::parent)
@@ -74,17 +54,48 @@ mod tests {
         let home = std::env::temp_dir().join(format!("baktune-migration-{}", std::process::id()));
         fs::create_dir(&home).unwrap();
         let root = home.join("Library/Application Support/BakTune");
+        let exe = home.join("BakTune.app/Contents/MacOS/BakTune");
+        let resources = home.join("BakTune.app/Contents/Resources");
+        fs::create_dir_all(resources.join("runtime/bin")).unwrap();
+        fs::write(resources.join("runtime/bin/python3"), "").unwrap();
+        fs::write(
+            resources.join("setup.sh"),
+            r#"[[ $# = 1 && $1 = --repair ]] && echo repair >> "$HOME/attempts""#,
+        )
+        .unwrap();
         let dir = root.join("runtime.1234abcd");
         fs::create_dir_all(&dir).unwrap();
-        assert!(!eligible(&home));
-        for name in ["launch", "folder.txt", "runtime.1234abcd/.player.json"] {
-            fs::write(root.join(name), "").unwrap();
-        }
-        fs::write(root.join("active"), dir.as_os_str().as_encoded_bytes()).unwrap();
-        assert!(eligible(&home));
-        fs::remove_file(root.join("active")).unwrap();
-        symlink(root.join("launch"), root.join("active")).unwrap();
-        assert!(!eligible(&home));
+        repair_at(&home, &exe).unwrap();
+        assert!(!home.join("attempts").exists());
+        fs::write(root.join("launch"), "#!/bin/bash").unwrap();
+        fs::write(root.join("folder.txt"), "").unwrap();
+        let receipt = dir.join(".player.json");
+        fs::write(&receipt, "{}").unwrap();
+        let active = root.join("active");
+        let activate = || fs::write(&active, dir.as_os_str().as_encoded_bytes()).unwrap();
+        activate();
+        repair_at(&home, &exe).unwrap();
+        fs::write(root.join("folder.txt"), "/Volumes/Offline/Song").unwrap();
+        repair_at(&home, &exe).unwrap();
+        fs::write(root.join("web-only"), "").unwrap();
+        repair_at(&home, &exe).unwrap();
+        fs::remove_file(root.join("web-only")).unwrap();
+        fs::write(&active, home.as_os_str().as_encoded_bytes()).unwrap();
+        assert!(pairing::paired(&home).is_err());
+        activate();
+        fs::remove_file(&receipt).unwrap();
+        assert!(pairing::paired(&home).is_err());
+        symlink(root.join("launch"), &receipt).unwrap();
+        assert!(pairing::paired(&home).is_err());
+        fs::remove_file(&receipt).unwrap();
+        fs::write(&receipt, "{}").unwrap();
+        fs::remove_file(&active).unwrap();
+        symlink(root.join("launch"), &active).unwrap();
+        assert!(repair_at(&home, &exe).is_err());
+        assert_eq!(
+            fs::read_to_string(home.join("attempts")).unwrap(),
+            "repair\nrepair\n"
+        );
         fs::remove_dir_all(home).unwrap();
     }
 }

@@ -123,6 +123,7 @@ def prepare(
     source_digest=None,
     quality_out=None,
     automatic=False,
+    preview_guards=(),
 ):
     # Desktop may supply a process-local verifier. CLI input cannot set it.
     digest = source_digest or sha
@@ -286,6 +287,15 @@ def prepare(
                 label=label,
             )
             hits = np.array(evidence["candidates"], dtype=int)
+            if automatic and preview_guards:
+                # A quiet hit may only be visible to the whole-song detector
+                # on its own microphone. Keep both sets for all placement,
+                # validation and smaller-move attempts. Never alter the cues.
+                extra = np.fromiter(
+                    (p - start for p in preview_guards if start <= p < end),
+                    dtype=np.int64,
+                )
+                hits = np.union1d(hits, extra)
             if show_events:
                 measurements = {
                     "evidence": evidence,

@@ -7,6 +7,7 @@ never extra votes for a note. Timing estimates do not decide what to edit.
 import argparse
 import csv
 import json
+from bisect import bisect_left
 from collections import Counter
 from itertools import pairwise
 from pathlib import Path
@@ -14,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from analyze import phase_rows, revision
+from core.bass_contact import contacts, guard
 from core.events import (
     DIVISIONS,
     contour,
@@ -49,7 +51,7 @@ def markers(x, rate, bpm, instrument, style=None, *, grid=None, start=0, divisio
         and np.isfinite(x).all()
     ):
         raise ValueError("Check tempo, rate and mono or stereo samples")
-    if not len(x) or np.max(np.abs(x)) < 1e-6:
+    if not len(x) or (np.max(x) < 1e-6 and np.min(x) > -1e-6):
         return []
     stop = start + len(x)
     points = [start]
@@ -81,11 +83,35 @@ def markers(x, rate, bpm, instrument, style=None, *, grid=None, start=0, divisio
     return found
 
 
+def _first_marker(grid):
+    """Include the pickup whose nearest subdivision is the first downbeat."""
+    return max(0, grid.offset - int(grid.measure(1)[1] / 8)) if grid else 0
+
+
 def _measure(
-    path, bpm, grid, instrument, style=None, *, start=0, stop=None, as_reference=False
+    path,
+    bpm,
+    grid,
+    instrument,
+    style=None,
+    *,
+    start=0,
+    stop=None,
+    as_reference=False,
+    origins=None,
 ):
-    """Keep markers and 5 ms levels, never full-song PCM or spectra."""
+    """Keep markers and 5 ms levels, never full-song PCM or spectra.
+
+    Finger screens use the same contact estimator on both performances.
+    A reference-only read for drum analysis retains the original detector.
+    """
     main = instrument != "reference" and not as_reference
+    contact = (
+        instrument == "bass"
+        and style in (None, "finger")
+        and (main or origins is not None)
+    )
+    shifted = []
     positions = []
     levels = []
     with audio_io.reader(path) as stream:
@@ -94,27 +120,50 @@ def _measure(
         step = round(rate * 0.005)
         size = step * min(2400, 576000 // step)
         pad = round(rate * 0.25)
-        envelope = np.empty(max(0, end - start) // step if main else 0)
+        # Keep the 5 ms RMS clock on the song. The first block uses less
+        # than one step of the existing left context. Never extend the read.
+        anchor = start - start % step
+        envelope = np.empty(max(0, end - anchor) // step if main or contact else 0)
         for left in range(start, end, size):
             right = min(end, left + size)
             base = max(0, left - pad)
             stream.seek(base)
             x = stream.read(min(end, right + pad) - base, always_2d=True)
-            if main:
-                envelope[(left - start) // step : (right - start) // step] = rms_blocks(
-                    x[left - base : right - base], rate
+            if main or contact:
+                a, b = (left - anchor) // step, (right - anchor) // step
+                envelope[a:b] = rms_blocks(
+                    x[anchor + a * step - base : anchor + b * step - base], rate
                 )
             points = markers(x, rate, bpm, instrument, style, grid=grid, start=base)
+            # Anchor read ownership and strength to the detected body.
+            # The earlier contact can cross a streaming block boundary.
+            proposed = contacts(x, rate, points) if contact else None
             for i, t in enumerate(points):
                 if not left <= base + t < right:
                     continue
                 positions.append(base + t)
+                if proposed is not None:
+                    shifted.append(base + proposed[i])
                 if main:
                     # Stop the leading 40 ms measurement before a following note.
                     following = points[i + 1] if i + 1 < len(points) else len(x)
                     attack = x[t : min(following, t + round(0.04 * rate))]
                     levels.append(float(np.sqrt(np.mean(attack**2))))
-    return positions, envelope, levels
+    if contact:
+        first = _first_marker(grid)
+
+        def slot(t):
+            key, seconds, step = _position(t, rate, bpm, grid)
+            delta = abs(round(1000 * (t / rate - seconds), 1))
+            return key, delta >= 400 * step, t >= first
+
+        refined = guard(positions, shifted, envelope, rate, start, slot)
+        if origins is not None:
+            origins.update(
+                (q, p) for p, q in zip(positions, refined, strict=True) if p != q
+            )
+        positions = refined
+    return positions, envelope if main else np.empty(0), levels
 
 
 def _position(t, rate, bpm, grid, division=16):
@@ -304,6 +353,8 @@ def _rows(
     start=0,
     style=None,
     require_match=False,
+    origins=None,
+    ref_origins=None,
 ):
     from core.quantize import write_annotated
 
@@ -320,6 +371,8 @@ def _rows(
         frames,
         start=start,
         require_match=require_match,
+        origins=origins,
+        ref_origins=ref_origins,
         bpm=bpm,
         grid=grid,
     )
@@ -331,18 +384,18 @@ def _measurements(
 ):
     positions, envelope, levels = data
     # Keep an early attack nearest to beat one, but omit earlier pickup material.
-    first = max(0, grid.offset - int(grid.measure(1)[1] / 8)) if grid else 0
+    first = _first_marker(grid)
     slots = [_position(t, rate, bpm, grid) for t in positions]
-    # The envelope is local to this read. Keep the song grid, output samples
-    # and phase probes in original WAV frames, even for a late passage.
+    # Landmark indices are relative to the first song-aligned RMS block.
+    anchor = start - start % round(rate * 0.005)
     notes = _notes(
         envelope,
-        frames - start,
+        frames - anchor,
         rate,
-        [t - start for t in positions] if start else positions,
-        [t - start for t in refs] if start else refs,
+        [t - anchor for t in positions] if anchor else positions,
+        [t - anchor for t in refs] if anchor else refs,
         slots,
-        max(0, ref_frames - start),
+        max(0, ref_frames - anchor),
     )
     counts = Counter(
         key for (key, _, _), t in zip(slots, positions, strict=True) if t >= first
@@ -351,7 +404,7 @@ def _measurements(
     flagged = Counter()
     rows = []
     for note, level, (key, seconds, step) in zip(notes, levels, slots, strict=True):
-        t = note["sample"] + start
+        t = note["sample"] + anchor
         if t < first:
             continue
         bar, slot = key
@@ -421,7 +474,7 @@ def _phase(captures, instrument, positions, rate):
     return list(rows.values())
 
 
-def analyze(config: Path, out: Path, *, window=None):
+def analyze(config: Path, out: Path, *, window=None, first_bar=None):
     c = json.loads(config.read_text(encoding="utf-8"))
     instrument = c["instrument"]
     groups = c["tracks"]
@@ -471,7 +524,11 @@ def analyze(config: Path, out: Path, *, window=None):
     if not 0 <= start < stop <= frames:
         raise ValueError("Invalid window")
     out.mkdir(parents=True, exist_ok=False)
-    data = _measure(main, bpm, grid, instrument, style, start=start, stop=stop)
+    origins = {} if instrument == "bass" and style == "finger" else None
+    ref_origins = {} if origins is not None else None
+    data = _measure(
+        main, bpm, grid, instrument, style, start=start, stop=stop, origins=origins
+    )
     refs = []
     warnings = []
     if "reference1" in paths:
@@ -484,6 +541,7 @@ def analyze(config: Path, out: Path, *, window=None):
             instrument,
             style,
             as_reference=True,
+            origins=ref_origins,
             start=start,
             stop=min(ref_frames, stop),
         )[0]
@@ -503,6 +561,8 @@ def analyze(config: Path, out: Path, *, window=None):
             start=start,
             style=style,
             require_match="reference1" in paths,
+            origins=origins,
+            ref_origins=ref_origins,
         )
     if not count:
         warnings.append(tag + " no clear attacks")
@@ -528,15 +588,28 @@ def analyze(config: Path, out: Path, *, window=None):
     from models import runtime
     from tempo_estimate import attach_beats
 
-    attach_beats(summary, main, bpm, window)
-    if instrument == "guitar":
-        advice, supported = runtime.guitar(main, rate, start, stop, data[0])
+    # Match the report's pickup boundary on both sides of the comparison.
+    # Keep hidden lead-in markers available to the DSP protection checks above.
+    model_start = max(start, _first_marker(grid))
+    positions = data[0]
+    if positions and positions[0] < model_start:
+        positions = positions[bisect_left(positions, model_start) :]
+    if model_start < stop:
+        attach_beats(summary, main, bpm, (model_start, stop), first_bar=first_bar)
+    if model_start < stop and instrument == "guitar":
+        advice, supported = runtime.guitar(main, rate, model_start, stop, positions)
         if advice:
             summary.setdefault("model_evidence", {})["guitar"] = advice
             if advice["status"] == "dsp_fallback":
                 warnings.append("Guitar model unavailable. Using DSP.")
             else:
                 summary["model_supported"] = sorted(supported)
+    elif model_start < stop and instrument == "bass":
+        advice = runtime.bass(main, rate, model_start, stop, positions)
+        if advice:
+            summary.setdefault("model_evidence", {})["bass"] = advice
+            if advice["status"] == "dsp_fallback":
+                warnings.append("Bass model unavailable. Using DSP.")
     if any(revision(path) != stamp for path, stamp in stamps.items()):
         raise ValueError("Source changed while screening. Refresh tracks.")
     (out / "summary.json").write_text(

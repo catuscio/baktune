@@ -191,6 +191,7 @@ pub(crate) struct Session {
     pub opening: bool,
     repair_failed: bool,
     player: bool,
+    restore: Option<bool>,
     pub(crate) job: Option<Arc<Job>>,
     activated: Option<String>,
 }
@@ -198,6 +199,14 @@ impl Session {
     #[cfg(any(test, not(feature = "probe")))]
     pub(crate) fn opened_player(&mut self) {
         self.player = true;
+    }
+    fn can_manage(&self, host: &str, action: &str) -> bool {
+        self.can_change_installation(host)
+            || (host == "main"
+                && !self.opening
+                && !self.updating
+                && self.job.is_none()
+                && matches!(action, "analysis_packs" | "connect" | "terminal"))
     }
     fn can_change_installation(&self, host: &str) -> bool {
         host == "setup" && !self.player && !self.opening && !self.updating && self.job.is_none()
@@ -262,12 +271,12 @@ fn confirmed(action: &str, song: Option<&Song>, en: bool) -> bool {
         ),
         ("update", None) => (
             t(
-                "플러그인을 이 버전으로 업데이트할까요?",
-                "Update the plugin to this version?",
+                "AI 연결을 갱신할까요?",
+                "Refresh AI connections?",
             ),
             t(
-                "현재 녹음 폴더와 AI 설정을 유지해요.",
-                "Your recording folder and client settings are kept.",
+                "앱 버전과 녹음 폴더, AI 설정은 그대로 유지해요.",
+                "Your app version, recording folder and AI settings stay the same.",
             )
             .into(),
         ),
@@ -346,6 +355,7 @@ fn execute(
     clients: &[String],
     en: bool,
     task: &Job,
+    live: bool,
 ) -> Value {
     #[cfg(feature = "probe")]
     if home == crate::probe_home() {
@@ -355,7 +365,7 @@ fn execute(
         if action == "connect" && !Client::from_key(&clients[0]).is_some_and(Client::installed) {
             return json!({"status":"missing"});
         }
-        return job::install(resources, home, action, clients, None, task);
+        return job::connect(resources, home, action, clients, task, live);
     }
     let song = if action == "folder" {
         let title = if en {
@@ -386,7 +396,12 @@ fn execute(
 }
 
 #[tauri::command]
-pub(crate) async fn open_home(window: Webview, en: bool, dark: bool) -> Result<(), &'static str> {
+pub(crate) async fn open_home(
+    window: Webview,
+    en: bool,
+    dark: bool,
+    restore: String,
+) -> Result<(), &'static str> {
     if window.label() != "main" {
         return Err("Invalid player");
     }
@@ -394,13 +409,29 @@ pub(crate) async fn open_home(window: Webview, en: bool, dark: bool) -> Result<(
     if let Some(home) = host.get_webview("setup") {
         return home.set_focus().map_err(|_| "Cannot focus home");
     }
+    let restore = match restore.as_str() {
+        "recent" => Some(true),
+        "idle" => Some(false),
+        _ => None,
+    };
+    window
+        .app_handle()
+        .state::<Shared>()
+        .lock()
+        .map_err(|_| "Setup unavailable")?
+        .restore = restore;
+    let restore = match restore {
+        Some(true) => "recent",
+        Some(false) => "idle",
+        None => "blocked",
+    };
     let lang = if en { "en" } else { "ko" };
     let mode = if dark { "dark" } else { "light" };
     let view = tauri::webview::WebviewBuilder::new("setup", WebviewUrl::App("connect.html".into()))
         .incognito(true)
         .auto_resize()
         .initialization_script(format!(
-            "window.bakReturn=true;window.bakLanguage='{lang}';window.bakTheme='{mode}';"
+            "window.bakReturn=true;window.bakRestore='{restore}';window.bakLanguage='{lang}';window.bakTheme='{mode}';"
         ))
         .on_navigation(local_setup)
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
@@ -420,7 +451,8 @@ fn pack_action(args: &[String]) -> Result<(&str, &str), &'static str> {
     match pair {
         ("list", "")
         | ("import" | "remove" | "download", "runtime" | "small" | "full" | "guitar")
-        | ("enable" | "disable", "small" | "full" | "guitar") => Ok(pair),
+        | ("import" | "remove" | "enable" | "disable", "drums")
+        | ("enable" | "disable", "small" | "full" | "guitar" | "ensemble" | "bass") => Ok(pair),
         _ => Err("Invalid pack operation"),
     }
 }
@@ -435,14 +467,18 @@ fn analysis_packs(home: &Path, clients: &[String], en: bool) -> Result<Value, &'
         .arg(worker.with_file_name("model_packs.py"))
         .args([op, key]);
     if op == "import" {
-        let ext = if key == "runtime" { "zip" } else { "onnx" };
+        let extensions: &[&str] = match key {
+            "runtime" => &["zip"],
+            "drums" => &["onnx", "zip"],
+            _ => &["onnx"],
+        };
         let Some(path) = FileDialog::new()
             .set_title(if en {
                 "Choose a BakTune analysis pack"
             } else {
                 "박튠 분석 팩 선택"
             })
-            .add_filter("BakTune", &[ext])
+            .add_filter("BakTune", extensions)
             .pick_file()
         else {
             return Ok(json!({"cancelled":true}));
@@ -469,6 +505,16 @@ fn only_known_pack_actions_are_allowed() {
     );
     for key in ["runtime", "small", "full", "guitar"] {
         assert!(valid("download", key));
+    }
+    for op in ["import", "remove", "enable", "disable"] {
+        assert!(valid(op, "drums"));
+    }
+    assert!(!valid("download", "drums"));
+    for mode in ["ensemble", "bass"] {
+        assert!(valid("enable", mode) && valid("disable", mode));
+        for op in ["download", "import", "remove"] {
+            assert!(!valid(op, mode));
+        }
     }
     assert!(!valid("download", "https://example.org/pack") && !valid("--help", ""));
     assert!(pack_action(&["import".into(), "full".into(), "/tmp/file".into()]).is_err());
@@ -504,12 +550,43 @@ pub(crate) async fn setup_request(
         }
     }
     match action.as_str() {
+        "notices" if clients.is_empty() && prompt.is_empty() => {
+            let path = app
+                .path()
+                .resource_dir()
+                .map_err(|_| "Missing app resources")?
+                .join("THIRD-PARTY-NOTICES.txt");
+            let text = std::fs::read_to_string(path).map_err(|_| "Missing notices")?;
+            return Ok(json!({"notices":text}));
+        }
+        "check_update"
+            if window.window().label() == "main" && clients.is_empty() && prompt.is_empty() =>
+        {
+            let resume = {
+                let mut s = session()?;
+                if s.opening || s.updating || s.job.is_some() {
+                    return Err("Setup busy");
+                }
+                let resume = s.restore.ok_or("Save this session first")?;
+                s.updating = true;
+                resume
+            };
+            let handle = app.clone();
+            let result = tauri::async_runtime::spawn_blocking(move || {
+                menu::player_update(&handle, en, resume)
+            })
+            .await;
+            if !result.as_ref().is_ok_and(|done| *done) {
+                session()?.updating = false;
+            }
+            return result.map(|_| json!({})).map_err(|_| "Update failed");
+        }
         "analysis_packs" if prompt.is_empty() => {
             pack_action(&clients)?;
             {
                 let mut s = session()?;
-                if !s.can_change_installation(window.window().label()) {
-                    return Err("Close the player before managing analysis packs");
+                if !s.can_manage(window.window().label(), &action) {
+                    return Err("Analysis pack management is busy");
                 }
                 s.job = Some(Arc::new(Job::default()));
             }
@@ -578,6 +655,15 @@ pub(crate) async fn setup_request(
                         if let Some(view) = target.get_webview_window("setup") {
                             let _ = view.show();
                             let _ = view.set_focus();
+                            #[cfg(not(feature = "probe"))]
+                            if std::env::var_os("BAKTUNE_RESUME_SAVED").as_deref()
+                                == Some(std::ffi::OsStr::new("1"))
+                                && let Some(home) = std::env::home_dir()
+                            {
+                                std::thread::spawn(move || {
+                                    let _ = open_library(&target, &home, true);
+                                });
+                            }
                         }
                     });
                 });
@@ -659,14 +745,15 @@ pub(crate) async fn setup_request(
         let mut s = session()?;
         // Re-check under the same lock used by player startup. An old
         // setup webview may still have IPC queued during its teardown.
-        if !s.can_change_installation(window.window().label()) {
+        if !s.can_manage(window.window().label(), &action) {
             return Err("Close the player before changing connections");
         }
         s.job = Some(task.clone());
         s.activated = None;
     }
+    let live = window.window().label() == "main";
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let mut reply = execute(&home, &resources, &action, &clients, en, &task);
+        let mut reply = execute(&home, &resources, &action, &clients, en, &task, live);
         if action == "connect" && !task.stopped() {
             Client::from_key(&clients[0])
                 .expect("validated client")
@@ -874,7 +961,7 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn embedded_and_retiring_setup_views_cannot_mutate_connections() {
+    fn embedded_home_allows_only_live_actions_and_rejects_retiring_views() {
         let mut state = Session::default();
         assert!(state.can_change_installation("setup"));
         assert!(!state.can_change_installation("main"));
@@ -884,6 +971,19 @@ mod tests {
         state.opening = false;
         assert!(!state.can_change_installation("setup"));
         assert!(!state.can_change_installation("main"));
+        for op in ["analysis_packs", "connect", "terminal"] {
+            assert!(state.can_manage("main", op));
+            assert!(!state.can_manage("setup", op));
+            state.updating = true;
+            assert!(!state.can_manage("main", op));
+            state.updating = false;
+            state.job = Some(Arc::new(Job::default()));
+            assert!(!state.can_manage("main", op));
+            state.job = None;
+        }
+        for op in ["remove", "folder", "demo", "update", "other"] {
+            assert!(!state.can_manage("main", op));
+        }
     }
 
     #[test]

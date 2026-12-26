@@ -7,6 +7,7 @@ Dry == <<3,5,6,10>>
 Targets == <<3,7>>
 Pocket == <<0,1>>
 Protected == 8
+ScreenOnly == 1
 Dist(a,b) == IF a > b THEN a-b ELSE b-a
 Unique(i,r) ==
     IF r=0 THEN TRUE
@@ -31,6 +32,7 @@ Step == /\ N < 4
            /\ Guard("Stable", d=0 \/ Unique(N+1,r))
            /\ Guard("Residual", Improves(N+1,d,r))
            /\ Guard("NoCollateral", d=0 \/ Clear(N+1,w))
+           /\ Guard("Rechecked", d=0 \/ Dist(Dry[N+1],ScreenOnly) > w)
            /\ left'=Append(left,d) /\ right'=Append(right,e)
            /\ refs'=Append(refs,r)
            /\ widths'=Append(widths,w)
@@ -43,4 +45,5 @@ Monotone == \A i,j \in 1..N : (i<j /\ refs[j] # 0) => refs[i]<refs[j]
 Stable == \A i \in 1..N : left[i] # 0 => Unique(i,refs[i])
 Residual == \A i \in 1..N : Improves(i,left[i],refs[i])
 NoCollateral == \A i \in 1..N : left[i] # 0 => Clear(i,widths[i])
+Rechecked == \A i \in 1..N : left[i] # 0 => Dist(Dry[i],ScreenOnly) > widths[i]
 =============================================================================

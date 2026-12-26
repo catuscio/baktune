@@ -5,7 +5,9 @@ import {
   type Timing,
   type Track,
   type Section,
+  bassListeningTimes,
   fallbackMessage,
+  modelOutcomes,
   referenceDelta,
   referenceRoles,
   roleLabel,
@@ -41,6 +43,8 @@ export default function TimingPanel({
   const recheck = btn(t("다시 확인", "Recheck"), analyze);
   if (!analysis) return busy ? null : recheck;
   const fallback = fallbackMessage(analysis.model_evidence, t);
+  const times = bassListeningTimes(analysis);
+  const guitar = analysis.model_evidence?.guitar;
   const grid = t("박자 눈금", "Beat grid");
   return (
     <Group
@@ -57,6 +61,34 @@ export default function TimingPanel({
         `Measured ${analysis.count.toLocaleString()} note starts across the song. The largest differences in ${analysis.bars} bars come first. − is early, + is late.`,
       )}
     >
+      {modelOutcomes(analysis.model_evidence)?.drums?.status === "evidence" && (
+        <p>
+          {t(
+            "Drum Bleed로 일반 목록을 걸렀어요. 실제 약한 타격도 빠질 수 있어요. 상세 정보와 편집 보호는 유지돼요.",
+            "Drum Bleed filtered the main list. Some real soft hits may be hidden. Details and edit protection are unchanged.",
+          )}
+        </p>
+      )}
+      {times.length > 0 && (
+        <p>
+          {t(
+            `Basic Pitch가 베이스에서 추가로 찾은 곳을 들어보세요. 곡 시작 기준 ${times.join("초, ")}초입니다. 이동 제안에는 쓰지 않았어요.`,
+            `Listen for possible bass notes at ${times.join("s, ")}s from the start. These Basic Pitch cues stay out of timing proposals.`,
+          )}
+        </p>
+      )}
+      {guitar?.pack === "guitar" &&
+        guitar.status === "evidence" &&
+        typeof guitar.sustained === "number" &&
+        typeof guitar.corroborated === "number" &&
+        guitar.corroborated > 0 && (
+          <p>
+            {t(
+              `기본 분석과 Basic Pitch가 함께 찾은 기타 음 ${guitar.corroborated}개 중 ${guitar.sustained}개에서 같은 음높이가 이어졌어요.`,
+              `Of ${guitar.corroborated} guitar starts that matched Basic Pitch, ${guitar.sustained} also had evidence of a sustained pitch.`,
+            )}
+          </p>
+        )}
       {fallback && <p role="status">{fallback}</p>}
       {!analysis.candidates.length && (
         <p>

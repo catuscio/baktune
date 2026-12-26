@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from statistics import median
 
-DETECTOR_VERSION = "dual-flux-4"
+DETECTOR_VERSION = "dual-flux-5"
 NORMAL_CONFIDENCE = 0.65
 
 
@@ -20,6 +20,8 @@ class OnsetEvent:
     editable: bool
     # Mean-square level over the first 24 ms. Zero means unavailable.
     power: float = 0.0
+    # A display filter must not free a neighbour to move, even within 8 ms.
+    guard_neighbors: bool = False
 
 
 def accent_power(levels):

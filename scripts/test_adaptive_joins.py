@@ -10,7 +10,17 @@ from unittest.mock import patch
 import numpy as np
 
 import projects
-from adaptive_joins import _candidates, _joint, _prefer, join_risk, refine
+from adaptive_joins import (
+    _candidates,
+    _deviation,
+    _fade_power,
+    _joint,
+    _low_changes,
+    _prefer,
+    join_risk,
+    refine,
+)
+from core.audio import envelope
 from delivery import render_performance
 from group_edits import sections
 from performance_quality import check_joins
@@ -37,6 +47,160 @@ def layout(request=REQUEST):
 
 
 class Placement(unittest.TestCase):
+    def test_backup_requires_a_complete_pass_and_returns_the_reviewed_audio(self):
+        original = layout()
+        a, b = deepcopy(original), deepcopy(original)
+        a[0][0] -= 12
+        b[0][0] += 12
+        x = pulse_train()
+        evidence = check_joins(
+            x, render_performance(x, original), original, RATE, 120, HITS, {}, "drums"
+        )
+        review = {**evidence, "status": "REVIEW", "warnings": ["tail"]}
+        unknown = {**evidence, "status": "UNKNOWN", "warnings": []}
+        passed = {**evidence, "status": "PASS", "warnings": []}
+
+        def propose(*args):
+            args[-1].extend([a, b])
+            return original
+
+        for first in (unknown, review):
+            for last in (unknown, review, passed):
+                reports = [first, review, last]
+                with (
+                    patch("adaptive_joins._placement", side_effect=propose),
+                    patch("adaptive_joins.check_joins", side_effect=reports) as check,
+                ):
+                    selected, audio, report = refine(
+                        x, original, RATE, HITS, "drums", TARGET, with_audio=True
+                    )
+                self.assertEqual(check.call_count, 3)
+                self.assertEqual(selected, b if last is passed else original)
+                self.assertIs(report, passed if last is passed else first)
+                np.testing.assert_array_equal(audio, render_performance(x, selected))
+
+    def test_unmeasurable_first_choice_retries_only_a_verified_near_tie(self):
+        original = layout()
+        first, backup = deepcopy(original), deepcopy(original)
+        first[0][0] += 12
+        backup[0][0] += 48
+        x = pulse_train()
+        checked = check_joins(
+            x, render_performance(x, original), original, RATE, 120, HITS, {}, "drums"
+        )
+        passed = {**checked, "status": "PASS", "warnings": []}
+        unknown = {**checked, "status": "UNKNOWN", "warnings": []}
+        review = {**checked, "status": "REVIEW", "warnings": ["decay"]}
+
+        def propose(*args):
+            args[-1].append(backup)
+            return first
+
+        for last in (unknown, review, passed):
+            with (
+                patch("adaptive_joins._placement", side_effect=propose),
+                patch(
+                    "adaptive_joins.check_joins", side_effect=[passed, unknown, last]
+                ) as check,
+            ):
+                chosen, y, report = refine(
+                    x, original, RATE, HITS, "drums", TARGET, with_audio=True
+                )
+            self.assertEqual(check.call_count, 3)
+            self.assertEqual(chosen, backup if last is passed else original)
+            self.assertIs(report, passed)
+            np.testing.assert_array_equal(y, render_performance(x, chosen))
+
+    def test_subsampled_curve_ranking_matches_the_actual_render(self):
+        for size in (2, 125, 576, 2205):
+            points = np.linspace(-21, size + 27, 67, dtype=int)
+            idx = np.clip(points, 0, size - 1)
+            weight, power = _fade_power(idx / (size - 1))
+            for gains, curve in zip(
+                power, ("linear_sum", "half", "power"), strict=True
+            ):
+                left, right = envelope(size, curve)
+                np.testing.assert_allclose(
+                    (1 - weight) * np.sqrt(gains), left[idx, 0], atol=1e-14
+                )
+                np.testing.assert_allclose(
+                    weight * np.sqrt(gains), right[idx, 0], atol=1e-14
+                )
+        self.assertGreater(_deviation(2.0, 1.0), _deviation(0.5, 1.0))
+        self.assertEqual(_deviation(0.0, 0.0), 0.0)
+
+    def test_filter_after_fade_counts_coherent_amplification_and_nulls(self):
+        for rate in (22050, 44100, 48000, 96000, 192000):
+            context = round(rate * 0.035)
+            length = round(rate * 0.012)
+            pos = np.array([0, length])
+            t = np.arange(2 * (length + context)) / rate
+            x = np.stack(
+                (np.sin(2 * np.pi * 95 * t), np.cos(2 * np.pi * 595 * t)), axis=1
+            )
+            agree = _low_changes(rate, pos, context, length, x, x)
+            oppose = _low_changes(rate, pos, context, length, x, -x)
+            np.testing.assert_allclose(agree[0], 0, atol=1e-12)
+            self.assertTrue(np.all(agree[2] > agree[1]))
+            self.assertTrue(np.all(oppose[0] > 0.1))
+
+    def test_packed_lows_match_each_independent_window_and_channel(self):
+        rng = np.random.default_rng(18027)
+        for rate in (44100, 48000):
+            length = round(0.013 * rate)
+            context = round(0.035 * rate)
+            n = 2 * (context + length)
+            a, b = rng.normal(size=(2, n, 17))
+            starts = np.array([0, 31, length])
+            reference = np.empty((a.shape[1], 3, len(starts)))
+            for i in range(a.shape[1]):
+                arms = a[:, i : i + 1], b[:, i : i + 1]
+                for j, pos in enumerate(starts):
+                    reference[i, :, j] = _low_changes(
+                        rate, np.array([pos]), context, length, *arms
+                    )[:, 0]
+            for count in (1, 3, 7, 13, 16, 17):
+                actual = _low_changes(
+                    rate, starts, context, length, a[:, :count], b[:, :count]
+                )
+                np.testing.assert_allclose(
+                    actual, np.maximum.reduce(reference[:count]), rtol=1e-12, atol=1e-12
+                )
+
+    def test_clipped_banks_accept_readonly_sources_and_cache_no_signal(self):
+        rng = np.random.default_rng(571)
+        x = rng.normal(0, 0.1, (RATE, 4)).astype("f")[:, ::2]
+        dry = x.copy()
+        x.flags.writeable = False
+        delay = round(0.12 * RATE)
+        width = round(0.008 * RATE)
+        for bounds, edit, old in (
+            ((delay, delay + 600), [delay, delay, width, "linear_sum"], 0),
+            ((RATE - 600, RATE), [RATE - width, 0, width, "linear_sum"], delay),
+        ):
+            args = RATE, bounds, edit, old, "bass"
+            before = _candidates(x, *args)
+            self.assertGreater(len(before), 1)
+            self.assertEqual(_candidates(np.zeros_like(x), *args), [(0.0, edit)])
+            self.assertEqual(_candidates(x, *args), before)
+            np.testing.assert_array_equal(x, dry)
+
+    def test_backups_must_sample_new_material_inside_the_cost_bound(self):
+        enter = [1100, 30, 144, "half"]
+        leave = [5000, 0, 144, "power"]
+        near = [1102, 30, 144, "power"]
+        left = [850, 30, 144, "linear_sum"]
+        right = [5260, 0, 144, "half"]
+        backups = []
+        best = _joint(
+            [(0, enter), (0.01, near), (0.05, left)],
+            [(0, leave), (0.1, right), (0.4, [5500, 0, 108, "half"])],
+            RATE,
+            backups,
+        )
+        self.assertEqual(best, [enter, leave])
+        self.assertEqual(backups, [[left, leave], [enter, right], [left, right]])
+
     def test_risk_includes_both_handles_and_protects_neighbors(self):
         for d in (288, -288):
             self.assertEqual(join_risk(TARGET, d, [TARGET], RATE, 2 * RATE), 0)

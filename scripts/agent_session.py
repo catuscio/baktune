@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
+from pydantic import StrictBool
 
 from agent_player import launch_env, paired_binary, register_player
 from connection import SUPPORT, active, progress, reporting
@@ -17,8 +18,9 @@ from desktop_review import register as register_example
 from live_review import measuring, take_arguments
 from local_agent import PairedMCP
 from mcp_server import bridge
+from models import registry
 from session_guidance import GUIDE, GuideTopic, controls
-from session_setup import suggest
+from session_setup import beat_settings, retire_estimate, suggest
 from tempo_estimate import Estimate, estimate
 from track_index import TrackIndex
 
@@ -97,6 +99,56 @@ async def choose_native(home: Path) -> Path | None:
     return folder
 
 
+def _pack_status() -> dict[str, Any]:
+    """Read only the fixed local catalog. Never forward paths or diagnostics."""
+    try:
+        before = registry.snapshot()
+        listing = registry.listing()
+        if registry.snapshot() != before:
+            return {"status": "unavailable"}
+    except (OSError, ValueError, RuntimeError):
+        return {"status": "unavailable"}
+
+    rows = {item["key"]: item for item in listing["packs"]}
+    supported = listing["supported"]
+    ready = supported and rows["runtime"]["state"] == "installed"
+    files = {}
+    for key in registry.PACKS:
+        item = rows[key]
+        entry = {
+            "state": item["state"],
+            "download": item["download"],
+            "available": ready and item["state"] == "installed",
+        }
+        if key != "runtime":
+            entry["enabled"] = item["enabled"]
+        files[key] = entry
+    modes = {
+        key: {
+            "enabled": listing["modes"][key],
+            "available": all(files[k]["available"] for k in registry.dependencies(key)),
+        }
+        for key in registry.MODES
+    }
+    return {"supported": supported, "files": files, "modes": modes}
+
+
+def _measure_tempo(index):
+    settings = beat_settings()
+    try:
+        result = estimate(index)
+    except (OSError, RuntimeError, ValueError, ArithmeticError):
+        # A failed pulse check must not prevent manual setup.
+        return Estimate(), settings[0]
+    if settings != beat_settings() or not registry.models_match(
+        result.summary(), "beats", settings[0], cached=False
+    ):
+        # Drop results that straddle a change, even when the user switched back.
+        return Estimate(), None
+    retry = result.evidence and result.evidence.get("status") == "dsp_fallback"
+    return result, None if retry else settings[0]
+
+
 class Conversation(FastMCP):
     """Keep the tool list stable even in clients that cache it on startup."""
 
@@ -108,6 +160,8 @@ class Conversation(FastMCP):
         self.selected: PairedMCP | None = None
         self.mode = "unselected"
         self.tempo = Estimate()
+        self.tempo_index: TrackIndex | None = None
+        self.tempo_key: tuple | None = None
         self.switch = asyncio.Lock()
 
         @self.tool()
@@ -123,21 +177,25 @@ class Conversation(FastMCP):
         async def choose_recordings(
             source: Literal["folder", "example", "disconnect"] = "folder",
         ) -> dict[str, Any]:
-            """Start or change songs using the Mac picker. No paths. Cancel preserves previous scope. Returns role hints and a local tempo estimate. Prefer the musician's BPM, else use a suggested tempo, ask once for ambiguous or unknown. Use inventory(compact=true,offset=next) for more. Disconnect revokes access."""
+            """Start or change songs using the Mac picker. No paths. Cancel preserves previous scope. Returns role hints and a local tempo estimate. Saving or opening a matching ready project automatically links its summary to this connection. Prefer the musician's BPM, else use a suggested tempo, ask once for ambiguous, conflicted or unknown. Use inventory(compact=true,offset=next) for more. Disconnect revokes access."""
             return await self.choose(source)
 
         @self.tool()
         def connection_status(
-            guide: GuideTopic | None = None, language: Literal["ko", "en"] = "en"
-        ) -> dict[str, str]:
-            """Check the connection or explain BakTune UI, buttons, shortcuts and privacy. For help, choose a guide topic and language (ko or en), even before choosing recordings. The guide describes this build. It cannot see the screen, drafts or recordings. Do not open the picker for help."""
-            result = {"mode": self.mode}
+            guide: GuideTopic | None = None,
+            language: Literal["ko", "en"] = "en",
+            include_packs: StrictBool = False,
+        ) -> dict[str, Any]:
+            """Check the connection or explain BakTune controls, shortcuts and privacy. Use guide='packs' for download and setup help, language='ko' or 'en'. Only when asked about local installation or activation, pass include_packs=true to verify pack files and settings. Availability means prerequisites are present. See model_evidence for actual use. No picker, song access, downloads, setting changes or inference."""
+            result: dict[str, Any] = {"mode": self.mode}
             if guide:
                 result["guide"] = controls(guide, language)
+            if include_packs:
+                result["packs"] = _pack_status()
             return result
 
         @self.tool()
-        def suggest_setup(
+        async def suggest_setup(
             instrument: Literal["drums", "guitar", "bass"],
             recordings: list[str],
             bpm: float | None = None,
@@ -150,7 +208,25 @@ class Conversation(FastMCP):
                 raise ValueError("Choose a recording folder first.")
             self.selected._ensure_current()
             automatic = bpm is None
+            settings = None
             if automatic:
+                settings = beat_settings()
+                if self.tempo_key != settings[0]:
+                    retire_estimate(self.session)
+                    index = self.tempo_index
+                    if index is None:
+                        raise ValueError("Choose a recording folder first.")
+                    try:
+                        for source in self.tempo.sources:
+                            index.resolve(source)
+                    except (OSError, ValueError) as exc:
+                        raise ValueError(
+                            "The recordings changed. Refresh the inventory."
+                        ) from exc
+                    self.tempo, self.tempo_key = await asyncio.to_thread(
+                        _measure_tempo, index
+                    )
+                    self.selected._ensure_current()
                 bpm = self.tempo.bpm
                 if bpm is None:
                     return {"requires_bpm": True, "tempo": self.tempo.summary()}
@@ -163,13 +239,14 @@ class Conversation(FastMCP):
                 roles,
                 style,
                 estimated_from=self.tempo.sources if automatic else (),
+                settings=settings,
             )
             progress(self.session, "setup", RUNTIME)
             return {
                 **result,
                 "bpm": bpm,
                 "estimated": automatic,
-                "next_step": "Call open_player for review. Wait for the musician to choose whether to share.",
+                "next_step": "Call open_player for review. Explain that saving or opening a ready project for this connected folder automatically links its summary and track names. Wait for the musician.",
             }
 
         @self.tool()
@@ -198,6 +275,7 @@ class Conversation(FastMCP):
         self.session = self.selected = None
         self.mode = "unselected"
         self.tempo = Estimate()
+        self.tempo_index = self.tempo_key = None
         if session and session.resolve() == session and session.is_dir():
             # Never walk through a replaced connection directory during cleanup.
             # Drop the capability before removing transient player and link files.
@@ -225,6 +303,7 @@ class Conversation(FastMCP):
         session = parent / secrets.token_hex(16)
         session.mkdir(mode=0o700)
         tempo = Estimate()
+        index = tempo_key = None
         try:
             (session / "folder.txt").write_text(str(root) if root else "")
             if root is None:
@@ -239,11 +318,7 @@ class Conversation(FastMCP):
                 page = index.compact()
                 if not page["total"]:
                     raise ValueError("No recordings. Choose a WAV folder.")
-                try:
-                    tempo = await asyncio.to_thread(estimate, index)
-                except (OSError, RuntimeError, ValueError, ArithmeticError):
-                    # A failed pulse check must not prevent manual setup.
-                    tempo = Estimate()
+                tempo, tempo_key = await asyncio.to_thread(_measure_tempo, index)
                 result.update(page)
                 result["suggested_roles"] = [
                     suggest_role(Path(name).stem) for _, name, _ in page["tracks"]
@@ -252,8 +327,8 @@ class Conversation(FastMCP):
                 result["next_step"] = (
                     "Confirm only missing parts of the setup. Prefer a supplied BPM. "
                     "Otherwise omit bpm for a suggested tempo, ask between ambiguous candidates "
-                    "or ask for BPM if unknown. Use suggest_setup then open_player. "
-                    "Wait for explicit sharing before current_project."
+                    "or ask for BPM if conflicted or unknown. Use suggest_setup then open_player. "
+                    "Use current_project after the musician saves or opens a ready project for this folder. Its summary links automatically."
                 )
                 server = bridge(
                     root, session / "Reviews", session=session, runtime=RUNTIME
@@ -268,6 +343,8 @@ class Conversation(FastMCP):
         self.selected = server
         self.mode = source
         self.tempo = tempo
+        self.tempo_index = index
+        self.tempo_key = tempo_key
         return result
 
     async def list_tools(self):
@@ -301,7 +378,13 @@ class Conversation(FastMCP):
                     )
                 return await super().call_tool(name, arguments)
             if (
-                name == "connection_status" and set(arguments) - {"guide", "language"}
+                name == "connection_status"
+                and type(arguments.get("include_packs", False)) is not bool
+            ):
+                raise ValueError("include_packs must be a boolean.")
+            if (
+                name == "connection_status"
+                and set(arguments) - {"guide", "language", "include_packs"}
             ) or (name == "choose_recordings" and set(arguments) - {"source"}):
                 raise ValueError("No paths or extra arguments are accepted.")
             handler = super().call_tool

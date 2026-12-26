@@ -12,6 +12,7 @@ from unittest.mock import patch
 from agent_session import Conversation
 from demo import RATE, synth
 from mcp_server import bridge
+from session_setup import retire_estimate
 from studio import audio_io
 
 
@@ -90,6 +91,7 @@ async def probe(args, home):
         )
         try:
             assert client.stdout
+            data = None
             async with asyncio.timeout(150):
                 async for line in client.stdout:
                     text = line.decode(errors="replace").strip()
@@ -99,13 +101,15 @@ async def probe(args, home):
                     if text == "PROBE SETUP":
                         assert args.instrument == "drums"
                         await call("suggest_setup", **setup)
+                    if text == "PROBE EXPIRE":
+                        assert args.instrument == "drums"
+                        retire_estimate(server.session)
+                    if text == "PROBE REGROUP":
+                        assert args.instrument == "drums"
+                        await call("suggest_setup", **setup, bpm=126)
                     if text == "PROBE COMPARISON":
                         assert (server.session / "progress").read_text() == (
                             "runtime.example\ncomparison"
-                        )
-                    if text == "PROBE SCREEN queued":
-                        assert (server.session / "progress").read_text() == (
-                            "runtime.example\nproposed"
                         )
                     if text == "PROBE INSPECT":
                         assert (
@@ -126,7 +130,14 @@ async def probe(args, home):
                         )
                         assert page1["rows"]
                     if text in ("PROBE QUEUE", "PROBE PLAYING", "PROBE AUTO"):
+                        assert data is not None
                         latest = await call("current_project")
+                        assert latest["instrument"] == args.instrument
+                        if text == "PROBE QUEUE":
+                            assert latest["token"] == data["token"]
+                        else:
+                            assert latest["token"] != data["token"]
+                        data = latest
                         row = {
                             "first": 1,
                             "last": 2,
@@ -142,6 +153,10 @@ async def probe(args, home):
                         await call(
                             "propose_sections", token=latest["token"], sections=[row]
                         )
+                    if text == "PROBE DECISION":
+                        saved = await call("current_project")
+                        assert saved["choices"][0]["revisit"]
+                        assert not saved["choices"][0]["selected"]
                     if text == "PROBE DONE live":
                         return
                     if text.startswith("PROBE ERROR"):

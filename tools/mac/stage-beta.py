@@ -13,6 +13,8 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
+from pack_policy import contains_pack, is_stdlib
+
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "catuscio/baktune"
 ZIP = "BakTune-arm64.zip"
@@ -55,8 +57,11 @@ def validate(folder, temp, sha, version, team):
                 and not stat.S_ISLNK(item.external_attr >> 16),
                 "Unsafe ZIP path",
             )
+            if is_stdlib(package, item):
+                continue
             require(
-                Path(name).suffix.lower()
+                not contains_pack(name)
+                and Path(name).suffix.lower()
                 not in {
                     ".wav",
                     ".aif",
@@ -65,8 +70,8 @@ def validate(folder, temp, sha, version, team):
                     ".flac",
                     ".m4a",
                     ".env",
-                    ".onnx",
                     ".zip",
+                    ".whl",
                 },
                 "Unexpected media or archive",
             )

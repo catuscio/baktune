@@ -20,16 +20,27 @@ def chunk(name: bytes, data: bytes) -> bytes:
 
 
 def fixture(
-    samples: bytes, tag: int = 1, bits: int = 24, *, extended: bool = False
+    samples: bytes,
+    tag: int = 1,
+    bits: int = 24,
+    *,
+    extended: bool = False,
+    channels: int = 1,
 ) -> io.BytesIO:
-    width = bits // 8
+    width = channels * (bits // 8)
     fmt = struct.pack(
-        "<HHIIHH", 65534 if extended else tag, 1, 48000, 48000 * width, width, bits
+        "<HHIIHH",
+        65534 if extended else tag,
+        channels,
+        48000,
+        48000 * width,
+        width,
+        bits,
     )
     if extended:
-        fmt += struct.pack("<HHII", 22, bits, 4, tag) + bytes.fromhex(
-            "00001000800000aa00389b71"
-        )
+        fmt += struct.pack(
+            "<HHII", 22, bits, 4 if channels == 1 else 0, tag
+        ) + bytes.fromhex("00001000800000aa00389b71")
     body = (
         b"WAVE" + chunk(b"JUNK", b"pad") + chunk(b"fmt ", fmt) + chunk(b"data", samples)
     )
@@ -37,6 +48,82 @@ def fixture(
 
 
 class WaveIO(unittest.TestCase):
+    def test_interleaved_conversion_across_partial_frame_blocks(self):
+        rng = np.random.default_rng(308)
+        for tag, bits in ((1, 8), (1, 16), (1, 24), (1, 32), (3, 32), (3, 64)):
+            if tag == 1:
+                raw = rng.bytes(41 * 3 * (bits // 8))
+                values = np.array(
+                    [
+                        (
+                            int.from_bytes(
+                                raw[i : i + bits // 8], "little", signed=bits != 8
+                            )
+                            - (128 if bits == 8 else 0)
+                        )
+                        << (32 - bits)
+                        for i in range(0, len(raw), bits // 8)
+                    ],
+                    dtype=np.int32,
+                )
+            else:
+                values = rng.normal(size=41 * 3).astype(f"<f{bits // 8}")
+                values[0] = -0.0
+                raw = values.tobytes()
+            for dtype in ("int32", "float32", "float64"):
+                expected = values.astype(dtype).reshape(-1, 3)
+                if tag == 1 and dtype != "int32":
+                    expected *= 2.0**-31
+                for extended in (True, False):
+                    buf = fixture(raw, tag, bits, extended=extended, channels=3)
+                    with (
+                        self.subTest(
+                            bits=bits, tag=tag, dtype=dtype, extended=extended
+                        ),
+                        patch.object(audio_io, "_BLOCK_SAMPLES", 7),
+                        audio_io.reader(buf) as reader,
+                    ):
+                        for start, count in (
+                            (0, -1),
+                            (3, 0),
+                            (11, 7),
+                            (36, 9),
+                            (41, -1),
+                        ):
+                            reader.seek(start)
+                            actual = reader.read(count, dtype=dtype)
+                            end = 41 if count < 0 else min(41, start + count)
+                            self.assertEqual(reader.tell(), end)
+                            self.assertEqual(actual.shape, (end - start, 3))
+                            self.assertEqual(
+                                actual.tobytes(), expected[start:end].tobytes()
+                            )
+
+    def test_pcm24_one_code_tail_and_truncation_after_open(self):
+        n = audio_io._BLOCK_SAMPLES + 1
+        raw = bytes((n - 1) * 3) + bytes.fromhex("000080")
+        with audio_io.reader(fixture(raw)) as reader:
+            y = reader.read(dtype="float32")
+            self.assertEqual(y[-1], -1)
+            self.assertEqual(np.count_nonzero(y), 1)
+            self.assertEqual(reader.tell(), n)
+        for tag, bits, dtype in (
+            (1, 24, "float32"),
+            (1, 32, "int32"),
+            (3, 32, "float32"),
+            (3, 64, "float64"),
+            (3, 64, "float32"),
+        ):
+            buf = fixture(bytes(30 * (bits // 8)), tag, bits)
+            with (
+                self.subTest(tag=tag, bits=bits, dtype=dtype),
+                patch.object(audio_io, "_BLOCK_SAMPLES", 7),
+                audio_io.reader(buf) as reader,
+            ):
+                buf.truncate(len(buf.getvalue()) - 1)
+                with self.assertRaisesRegex(OSError, "Truncated WAV"):
+                    reader.read(dtype=dtype)
+
     def test_read_group_preserves_channel_order_and_rejects_short_sources(self):
         rng = np.random.default_rng(518)
         mono, stereo = io.BytesIO(), io.BytesIO()

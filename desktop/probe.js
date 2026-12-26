@@ -75,7 +75,9 @@
       await until(() => window.acceptFolder);
       window.acceptFolder(existing);
       const resume = await until(() =>
-        document.querySelector(".panel button:not(:disabled)"),
+        document.querySelector(
+          "#session-panel:not([inert]) .panel button:not(:disabled)",
+        ),
       );
       resume.click();
       const frame = await until(() => document.querySelector(".live iframe"));
@@ -102,7 +104,10 @@
     }
     const shiftInput = () => document.querySelectorAll(".sf-range input")[4];
     async function typeShift(ms) {
-      const field = await until(shiftInput);
+      const field = await until(() => {
+        const input = shiftInput();
+        return input && !input.closest("[inert]") && input;
+      });
       field.focus();
       Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
@@ -236,7 +241,9 @@
       });
       window.acceptFolder(project);
       const resume = await until(() =>
-        document.querySelector(".panel button:not(:disabled)"),
+        document.querySelector(
+          "#session-panel:not([inert]) .panel button:not(:disabled)",
+        ),
       );
       await log(resume.innerText);
       resume.click();
@@ -306,13 +313,15 @@
               "][aria-selected=true]",
           ),
         );
-        if (
-          document
-            .querySelector("#session-panel")
-            .getAttribute("aria-labelledby") !==
-            "tab-" + key ||
-          document.documentElement.scrollWidth > innerWidth
-        )
+        // The tab and its lazy panel are separate Suspense boundaries.
+        await until(
+          () =>
+            document
+              .querySelector("#session-panel:not([inert])")
+              ?.getAttribute("aria-labelledby") ===
+            "tab-" + key,
+        );
+        if (document.documentElement.scrollWidth > innerWidth)
           throw Error("Tab " + key);
       }
       document.querySelector("[data-tab-value=ai]").click();
@@ -321,12 +330,12 @@
       );
       if (document.querySelector("textarea"))
         throw Error("Unexpected handoff field");
-      await clickLabel("Share snapshot");
+      await until(() => document.body.innerText.includes("Stop sharing"));
       for (let attempt = 0; attempt < 100; attempt++) {
         if ((await call("inbox")).song_notes?.length) break;
         await wait(100);
       }
-      await clickLabel("Check for proposals");
+      // Notes also arrive via the live link. No manual request is needed.
       await until(() =>
         document.body.innerText.includes("Follow the arpeggio"),
       );
@@ -341,8 +350,18 @@
       if ((await call("inbox")).song_notes[0]?.status !== "confirmed")
         throw Error("Note confirmation missing");
       await clickLabel("Stop sharing");
-      await until(() => !document.querySelector(".track-summary"));
-      await clickLabel("Share snapshot");
+      await until(
+        () =>
+          !document.querySelector(".track-summary") &&
+          document.body.innerText.includes("Sharing stopped."),
+      );
+      await clickLabel("‹ Sessions");
+      await until(() => document.querySelector(".library-title"));
+      window.acceptFolder(project);
+      await until(() =>
+        document.querySelector(".tabs:not([inert]) [data-tab-value=ai]"),
+      );
+      document.querySelector("[data-tab-value=ai]").click();
       const notes = await until(() => document.querySelector(".track-summary"));
       if (!notes.open) notes.querySelector("summary").click();
       await until(() => document.body.innerText.includes("Confirmed by me"));
@@ -523,8 +542,7 @@
           targets.join() !== names.map((n) => n + ".wav").join()
         )
           throw Error(name + " group");
-        await clickLabel("Share snapshot");
-        await until(() => document.body.innerText.includes("Refresh snapshot"));
+        await until(() => document.body.innerText.includes("Stop sharing"));
         if (Object.keys(await call("inbox")).length)
           throw Error("Previous session read the current proposal");
         const snapshot = await load("share_status");

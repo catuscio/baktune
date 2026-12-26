@@ -36,6 +36,7 @@ def source(root, minutes, channels):
     import numpy as np
 
     tracks = {}
+    labels = {}
     with ExitStack() as stack:
         writers = []
         for i, role in enumerate(CHANNELS[:channels]):
@@ -67,6 +68,9 @@ def source(root, minutes, channels):
             for role, slots in schedule.items():
                 for slot in slots:
                     point = round(RATE * (0.04 + slot / 8 + rng.uniform(-0.008, 0.008)))
+                    if role in CHANNELS[:channels]:
+                        voice = "hat" if role == "ride" else role
+                        labels.setdefault(voice, []).append(bar * RATE * 2 + point)
                     gain = rng.uniform(0.5, 0.9)
                     for i, mic in enumerate(CHANNELS[:channels]):
                         main = mic == role or (mic == "bottom" and role == "snare")
@@ -80,6 +84,7 @@ def source(root, minutes, channels):
                 output.writeframesraw(pcm.view("u1").reshape(-1, 4)[:, :3].tobytes())
     cfg = {"instrument": "drums", "bpm": 120, "downbeat_sec": 0, "tracks": tracks}
     (root / "config.json").write_text(json.dumps(cfg))
+    return {role: sorted(points) for role, points in labels.items()}
 
 
 def worker(root, started):

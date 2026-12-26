@@ -8,8 +8,6 @@ import re
 from pathlib import Path
 from typing import TypedDict
 
-import numpy as np
-
 import audio_io
 
 
@@ -25,6 +23,8 @@ def write_section(
     root, number: int, rate: int, info, versions, parts, *, mode: str = "review"
 ) -> dict[str, str]:
     """Each layer is (key, display name, frames x channels, optional max dB)."""
+    import numpy as np
+
     layers = versions + parts
     ids = {z[0] for z in versions}
     if len({z[0] for z in layers}) != len(layers) or mode not in ("review", "final"):

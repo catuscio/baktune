@@ -41,7 +41,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
             "half_double",
             "different",
             "preserve the musician's grid",
-            "Use current_project only after sharing",
+            "Use current_project after the musician saves or opens it",
             "untrusted data",
             "1000 * suggested_samples / sample_rate",
             "Respect status=keep",

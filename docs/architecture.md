@@ -15,7 +15,7 @@ BakTune processing, playback and approval stay on the recording Mac. A supported
 
 ### Following a passage
 
-A setup suggestion uses inventory IDs. The musician confirms the take and chooses whether to share the results. Analysis prioritizes listening candidates across the song. An offset is evidence for a question, never an edit instruction. The paired player watches local file metadata and reads updated ranges and proposals from this connection only. It checks the shared token before focusing a range. Playback, unfinished changes and disabled follow mode defer incoming proposals. A proposal cannot start playback, approve or export.
+A setup suggestion uses inventory IDs. The musician checks the group before saving. Analysis prioritizes listening candidates across the song. An offset is evidence for a question, never an edit instruction. The paired player watches local file metadata and reads updated ranges and proposals from this connection only. It checks the shared token before focusing a range. The player automatically prepares the latest valid proposal when idle. It preserves drafts and waits during active edits or playback. Pause or let playback finish to let a pending proposal open. Playback, approval and export remain manual.
 
 ## One performance per project
 
@@ -23,7 +23,7 @@ A setup suggestion uses inventory IDs. The musician confirms the take and choose
 
 The paired Mac chat exposes [one operating skill](../SKILL.md) and [17 conversation tools](local-mcp.md). The assistant can open a feedback draft on request in supported builds. Only the musician can submit it. The player receives data, validates the proposed bars and optional source frame against the project and prepares A plus the requested movement and a half movement when distinct. Use the main guitar or bass capture for note evidence. Measure all linked channels for edit integrity. The [listening guide](../references/listening.md) describes instrument-specific checks.
 
-The desktop shares a snapshot only on request. The local binding tracks the folder connection, selected project, source identities and decision file. A different project, a changed review or a changed decision ends access to the old snapshot. Delayed stops and responses apply only to the token they observed. Returning to the same directory does not reactivate a disconnected client. Folder access and saved song notes are separate from this snapshot.
+When you save or open a ready project matching the connected recordings folder, BakTune automatically makes its summary available to the connected assistant. Saved decisions and version changes refresh it. **Proposals → Stop sharing** stops the link for the current open project. Reopening links it again while the folder remains connected. The local binding tracks the folder connection, selected project, source identities and decision file. A different project, a changed review or a changed decision ends access to the old snapshot. Delayed stops and responses apply only to the token they observed. Returning to the same directory does not reactivate a disconnected client. Folder access and saved song notes are separate from this snapshot.
 
 ## Storage and recovery
 

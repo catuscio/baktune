@@ -924,6 +924,9 @@ async function init() {
         gain.push(g);
         return x;
       });
+      // Visible waveforms already own their PCM. Hidden lanes can recover it
+      // exactly from the unmodified AudioBuffer on first display.
+      if (buf.every((b) => typeof b.copyFromChannel === "function")) decoded.length = 0;
       if (!clicks.length) {
         // Render from absolute beat indices to avoid drift at fractional sample periods.
         const tick = ctx.createBuffer(1, frames, rate);

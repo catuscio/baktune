@@ -128,6 +128,25 @@ class SkillLifecycle(unittest.TestCase):
         self.configure("claude")
         self.assertFalse((self.codex / "baktune").exists())
 
+    def test_refresh_requires_a_present_unmodified_main_skill(self):
+        self.legacy(self.codex, self.claude)
+        (self.app / "folder.txt").write_text(str(self.song))
+        (self.codex / "baktune").rename(self.home / "Removed")
+        (self.claude / "baktune/SKILL.md").write_text("My instructions")
+        before = [old_digest(p) for p in (self.codex, self.claude)]
+        with patch("lifecycle.install", side_effect=AssertionError):
+            connect.configure(self.home, None, [], refresh=True)
+            connect.configure(self.home, None, ["desktop"], chat=True)
+        self.assertEqual([old_digest(p) for p in (self.codex, self.claude)], before)
+        self.assertFalse((self.codex / "baktune").exists())
+        self.assertFalse((self.home / ".Trash").exists())
+        # Explicit reconnection to the missing client can restore its own copy.
+        connect.configure(self.home, None, ["codex"], chat=True)
+        self.assertTrue((self.codex / "baktune/SKILL.md").is_file())
+        self.assertEqual(
+            (self.claude / "baktune/SKILL.md").read_text(), "My instructions"
+        )
+
     def test_manual_installs_keep_all_four_cli_names_and_are_not_claimed(self):
         for name in NAMES:
             subprocess.run(

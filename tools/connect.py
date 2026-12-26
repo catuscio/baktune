@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import tempfile
 import tomllib
 from pathlib import Path
@@ -43,6 +44,37 @@ def apply_settings(pending):
                 else:
                     write(path, old)
         raise
+
+
+def _existing_pair(root):
+    """Recheck ownership under the setup lock, including for older updaters.
+
+    Preview 11 used a local venv. Its bundled launcher copy and player receipt
+    are still present even if the original app or interpreter is gone.
+    """
+
+    def read(path):
+        if (
+            path.resolve() != path
+            or not path.is_file()
+            or not 0 < path.stat().st_size <= 16384
+        ):
+            raise ValueError("Missing or linked BakTune installation")
+        return path.read_bytes()
+
+    active = read(root / "active")
+    previous = Path(os.fsdecode(active))
+    if (
+        previous.parent != root
+        or not re.fullmatch(r"runtime\.[A-Za-z0-9]{8}", previous.name)
+        or os.fsencode(previous) != active
+    ):
+        raise ValueError("Unexpected BakTune installation")
+    read(previous / ".player.json")
+    launcher = read(root / "launch")
+    if launcher != read(previous / "tools/mac/launch"):
+        raise ValueError("Preserving customized BakTune launcher")
+    return {"launch": launcher, "active": active}
 
 
 def configure(home, folder, clients, *, remove=False, chat=False, refresh=False):
@@ -139,6 +171,7 @@ def configure(home, folder, clients, *, remove=False, chat=False, refresh=False)
             write(backups / path.name, old)
     release = Path(__file__).resolve().parents[1]
     if not remove:
+        prior = {}
         state = {"folder.txt": b"" if folder is None else os.fsencode(folder)}
         if refresh:
             # A disconnected external drive must not block an app update.
@@ -146,6 +179,8 @@ def configure(home, folder, clients, *, remove=False, chat=False, refresh=False)
             scope = root / "folder.txt"
             if scope.is_symlink() or not scope.is_file():
                 raise ValueError("Missing recording scope")
+            if (release / ".embedded").is_file():
+                prior = _existing_pair(root)
             state.clear()
         if chat and (root / "folder.txt").is_file():
             # Never read or grant an earlier client's recording folder on launch.
@@ -159,6 +194,8 @@ def configure(home, folder, clients, *, remove=False, chat=False, refresh=False)
             if path.is_symlink():
                 raise ValueError(f"Linked installation setting: {name}")
             before = path.read_bytes() if path.exists() else None
+            if name in prior and before != prior[name]:
+                raise ValueError("Installation changed during setup")
             if before != content:
                 pending[path] = (before, content)
     if remove:

@@ -61,6 +61,14 @@ class JoinTests(unittest.TestCase):
         z = render(x, edits)
         self.assertEqual(risks(x, z, hits, edits, 10000, 120), ["spacing"])
         self.assertFalse(risks(x, z, hits, edits, 10000, 240))
+        # Arrival duplicates must not reduce the guard to a fraction of
+        # a sample. A distinct fast pulse still supplies local context.
+        for offset in (1, 80):
+            for repeat in (1800 - offset, 3100 + offset):
+                marked = np.union1d(hits, [repeat])
+                self.assertEqual(risks(x, z, marked, edits, 10000, 120), ["spacing"])
+        for extra in ([1100, 1799], [3101, 3800]):
+            self.assertFalse(risks(x, z, np.union1d(hits, extra), edits, 10000, 120))
 
     def test_unmixed_reuse_without_peaks(self):
         x = np.arange(1000)[:, None] * np.array([0.0002, -0.0002])

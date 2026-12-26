@@ -142,7 +142,7 @@ if __name__ == "__main__":
     cli.add_argument(
         "--phase-windows",
         action="store_true",
-        help="Check mic-pair summation over 60 and 100 ms with neighboring edits.",
+        help="Check mic-pair sums over 60 and 100 ms and, with default bands, at short fade centers.",
     )
     cli.add_argument(
         "--decay-context",

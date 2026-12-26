@@ -145,6 +145,7 @@ def study(
     locale="en",
     expected=None,
     seconds=None,
+    estimate_id=None,
 ):
     if dest is not None:
         dest = Path(dest).absolute()
@@ -174,6 +175,7 @@ def study(
             raise ValueError("Check the first downbeat frame against recording length.")
         offset = round(seconds * rate)
     grid = SongGrid(changes, rate, offset, frames)
+    projects.check_tempo_estimate(estimate_id, scan, grid.fields["bpm"])
     sections = _windows(spec, grid, frames)
     paths = [Path(t["path"]) for t in sources]
     for p in [*paths, *outputs]:
@@ -239,6 +241,7 @@ def study(
                     raise FileExistsError(dest)
                 if any(sha(path) != digest for path, digest in pinned.items()):
                     raise ValueError("Archive or source changed during import")
+                projects.check_tempo_estimate(estimate_id, scan, grid.fields["bpm"])
                 Path(project).rename(dest)
             result["project"] = str(dest)
     return result

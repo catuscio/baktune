@@ -17,6 +17,12 @@ def check(app):
         path = root / "THIRD-PARTY-NOTICES.txt"
         data = path.read_text()
         for marker in (
+            "Python · numpy-",
+            "Python · scipy-",
+            "CPython 3.12",
+            "Optional analysis packs",
+            (script.parents[2] / "LICENSE").read_text().strip(),
+            (root / "runtime/lib/python3.12/LICENSE.txt").read_text().strip(),
             "OpenSSL",
             "Figtree",
             "npm · react ",

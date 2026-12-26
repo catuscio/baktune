@@ -6,6 +6,120 @@
 
 [Preview 12 checklist](timing-todo.md) · [Preview 12 package checks](#preview-12-package-checks) · [Preview 11](#preview-11-package-checks)
 
+### December 20, 2026 · Player home / 플레이어 홈
+
+Local Preview 12 development build. TypeScript, Vite and 40 native tests passed with one ignored. Tests cover the embedded home action allowlist and busy states. A signed cross-version restart with a live recording remains unverified.
+
+Preview 12 로컬 개발본에서 TypeScript와 Vite 빌드, 네이티브 테스트 40건을 통과했습니다. 1건은 제외됐습니다. 플레이어 홈에서 허용한 작업과 중복 실행 방지를 확인했습니다. 실제 녹음을 연 상태에서 서명된 다음 버전으로의 재시작은 아직 검증하지 않았습니다.
+
+### December 20, 2026 · Offline licenses / 오프라인 라이선스
+
+Development source only. TypeScript, Vite and offline locked Cargo check passed. Using the installed Preview 12 runtime (f1d5161), `tools/mac/check-notices.py` verified deterministic generation, bundled license text and rejection of an altered file. The new settings dialog has not been exercised in a packaged Mac app.
+
+개발 소스에서 TypeScript, Vite 빌드와 오프라인 Cargo 검사를 통과했습니다. 설치된 Preview 12(f1d5161)의 런타임으로 고지 재생성 결과와 라이선스 본문을 대조하고 변조된 파일이 거부됨을 확인했습니다. 새 설정 창은 패키징된 앱에서 아직 검증하지 않았습니다.
+
+### December 20, 2026 · Automatic project link / 프로젝트 자동 연결
+
+Local Apple silicon development build based on Preview 12 `e955d16`.
+The synthetic Mac player opened a proposal from the linked song, kept
+the playing take through a seek, then prepared the waiting proposal on
+pause. No transport start or approval was inferred. The folder, group and
+origin checks still apply. The Python suites passed 569 engine, 86 tools
+and 33 player tests. Node passed 16 tests. TLC explored 104 distinct
+Conversation states and detected all eight deliberately omitted guards.
+No real recordings, hosted chats or public update were used for this check.
+
+Preview 12 `e955d16` 기반 로컬 개발본에서 합성 곡으로 확인했다. 연결된
+곡의 제안이 자동으로 열렸고, 재생 중 위치를 옮겨도 듣던 버전이 유지됐다.
+일시정지하면 대기하던 제안이 열렸으며 재생과 승인은 자동으로 실행되지
+않았다. 폴더와 동시 녹음 그룹, 원본 대조를 유지했다. Python 엔진 569개,
+개발 도구 86개, 플레이어 33개와 Node 16개가 통과했다. 대화 모델은
+104개 상태를 확인했고 보호 조건을 하나씩 뺀 8개 시험에서 모두 반례를
+찾았다. 개인 녹음, 외부 채팅과 공개 업데이트는 이 시험 범위에 포함하지 않았다.
+
+<a id="development-audio"></a>
+
+### December 20, 2026 · Local audio development build / 로컬 오디오 개발 빌드
+
+Apple silicon development work after Preview 12 `e955d16`. This entry
+covers local builds only. The public download has not changed. See the
+[paired results and limitations](../research/accuracy_next.md) and
+[Mac benchmarks](../research/runtime_next.md) for the individual source
+fingerprints and input sets. The measurements span successive builds.
+
+The setup follow-up adds **Download packs** in the start window and the
+read-only `connection_status` pack guide and status option. The native
+setup probe covers both languages, both entry points, focus return and
+the absence of pack writes in a fresh home. Use
+`tools/mac/check-upgrade.py OLD.app NEW.app` with trusted local builds to
+check a replacement offline. It creates synthetic drum, guitar and bass
+projects in a disposable home. It checks three assistant configurations,
+two launches of the repair path, saved comparisons, drafts, decisions,
+verified exports and the original WAV bytes. This is a local bundle
+replacement test. It does not exercise a public update service.
+
+시작 화면에 **추가 팩 다운로드**를 추가했다. `connection_status`에서
+팩 도움말과 읽기 전용 상태 조회를 제공한다. Mac 화면 시험은 한국어와
+영어로 두 진입점, 키보드 초점 복귀, 목록 조회 후 미설치 상태를 확인한다.
+위 교체 시험은 임시 홈에서 세 AI 연결 설정과 두 번의 연결 복구,
+드럼·기타·베이스 합성 프로젝트의 초안·비교본·승인·검증된 내보내기 및
+원본 WAV를 확인한다. 공개 업데이트 서버는 시험 범위에서 제외한다.
+
+Preview 12 `e955d16` 이후 Apple Silicon에서 검증한 로컬 개발 소스다.
+공개 다운로드는 그대로다. [정확도와 한계](../research/accuracy_next.md),
+[Mac 측정](../research/runtime_next.md)에 각 실험의 입력과 소스 지문을
+기록했다. 단계별로 서로 다른 개발 빌드를 측정했다.
+
+| Check / 검증 | Observation / 결과 |
+|---|---|
+| [Groove](../research/pocket_next.md) | Three repeated four-bar patterns at 120 BPM, 0/8/16 → 0/0/0 unwanted moves, with and without a guide. Fewer injected slips corrected on the grid alone. / 기준 악기 유무와 관계없이 과잉 이동을 없앴지만 그리드만 사용하면 실제로 고친 주입 오류도 줄었다. |
+| [Drums](../research/kit_balance.md) | ENST-Drums, 146 close-mic triplets, ±20 ms F1 66.48% → 73.62% built in → 78.43% with the separate pack. The pack also lost 293 matches. / 실제 근접 마이크 시험에서 선택 팩은 정검출 293개도 놓쳤다. |
+| [Strings](../research/bass_attack.md) | FiloBass 48 stems, ±5 ms F1 40.35%. [Guitar](../research/guitar_next.md) 93.30% on 319 AG-PT-set clips. Different instruments, data and annotation limits. / 두 자료의 악기와 주석 정밀도가 달라 직접 비교할 수 없다. |
+| [Tempo](../research/beat_ensemble.md) | Conflicts leave the automatic BPM blank. An expired estimate cannot authorize a save. Manual values survive. A window with multiple quarter-note rates has no single comparison tempo. / 충돌 시 자동 BPM을 비우고 만료된 추정값은 저장 전에 다시 확인한다. 수동 입력은 유지하며 템포가 여러 개인 구간은 일치 여부를 보류한다. |
+| [Joins](../research/joins_next.md) | Median worst band deviation in 350 cases fell from 1.877 to 0.774 dB. [Linked microphones](../research/joins_mics.md) still include a 10.841 dB loss flagged for review. / 연결 마이크에서 검토가 필요한 큰 상쇄가 남았다. |
+| [Costs](../research/runtime_next.md) | The measured archive fell from 61.64 to 40.43 MB. A fresh 15-minute 12-mic analysis fell from 10.14 to 8.29 s, process CPU from 29.15 to 15.48 s and peak RSS from 245.25 to 180.13 MiB. Same-engine report reuse and actual agent calls are reported separately. / 처리 비용은 합성 입력 기준이며 반복 보고서와 에이전트 호출은 따로 측정했다. |
+| Packs / 선택 팩 | Base builds exclude the neural runtime and weights. A fresh temporary home had no active packs. [Drum Bleed](../research/drum_bleed.md) requires local import. Bass listening cues and the two-model beat mode each require explicit activation. / 신경망 파일·런타임은 기본 앱에서 제외했다. 드럼은 가져오기 전용이고 베이스와 앙상블은 따로 켜야 한다. |
+| [Neighbour protection](../research/preview_neighbors.md) | Across 448 synthetic cases, 400 proposed snare moves yielded 374 → 256 playable comparisons. Comparisons altering the adjacent hat fell from 131 to 0. / 인접 하이햇을 보존한 비교는 243→256건, 제안 이후 보류는 26→144건이었다. |
+| [WAV reading](../research/pcm_read.md) | 60 s stereo at 384 kHz, PCM24 to float32, peak RSS 516.97 → 211.03 MiB. The optional [channel selection](../research/channel_cost.md) check measured workspace separately. / 단일 판독 시험이며 모델 채널 선택 메모리와 합산하지 않는다. |
+| Listening order / 청취 순서 | On identical 7,746-row reports, resolving CSV fields once per file cut the [ranking time](../research/runtime_next.md#listening-order) by 39%. All 384 generated reports kept the same ordered candidates. / 합성 보고서 384개의 후보와 순서가 유지됐다. |
+| Automated checks / 자동 검증 | `make check` passed 80 tool and 562 engine tests. Player passed 30 with three optional decoder skips, then 33/33 with `make check-formats`. Node session tests 9/9. Rust release tests 40 desktop and four updater passed, one ignored in each. / 기본 환경에서 제외한 포맷 검사 세 개도 별도 환경에서 통과했다. |
+| [Finite models](../formal/README.md) | 24 TLC models, 137 expected counterexamples with individual guards disabled. Pack lifecycle reached 5,424 states, tempo setup 166 and timing proposals 1,002. / 보호 조건을 하나씩 해제해 반례를 확인했다. |
+| Local Mac / 로컬 Mac | English and Korean setup and playback probes used synthetic audio and disposable homes. Forced exit, recovery, menu saves and export checks passed. Both locales blocked a withdrawn automatic BPM until manual confirmation. Reviewing a replacement 126 BPM group preserved the confirmed 120 BPM, first downbeat and two meter rows, and required fresh group confirmation. / 저장·강제 종료 후 복구·내보내기와 추정 만료를 검증했다. 126 BPM의 새 구성을 검토해도 확정한 120 BPM과 첫 박, 두 행의 박자표를 유지하고 트랙 묶음은 다시 확인했다. |
+
+The [setup replay](../research/tempo_setup.md) matched all 720 recorded
+decisions across two environments. We ran the engine suite with a
+disposable copy of the embedded interpreter and a complete source tree.
+Three tests use the repository-only CLI, which starts the locked
+development environment. Running tests inside the signed app had failed
+those three cases and produced bytecode in a test copy. That copy was
+discarded from package verification. Verify a fresh package separately.
+
+[설정 실험](../research/tempo_setup.md)은 두 환경에서 720건의 판정이
+일치했다. 내장 인터프리터 복사본과 전체 소스에서 엔진 검사를 실행했다.
+세 검사는 저장소 전용 CLI가 별도 개발 환경을 호출한다. 서명 앱 안에서
+직접 시험한 복사본은 이 세 검사에서 실패하고 바이트코드가 생겨 패키지
+검증에서 제외했다. 실제 패키지는 새로 빌드해 따로 검증한다.
+
+No artist approvals, publication, notarization, blind listener scores or
+cross-product sound-quality ranking. [GPU readings](../research/player_gpu.md)
+were system-wide with an occluded window. These checks cannot establish a
+tenfold speedup throughout the app or best-in-class performance in every field.
+
+실제 테이크 승인, 공개 배포, 공증, 사람의 블라인드 청취 평가는 하지 않았다.
+[GPU](../research/player_gpu.md)는 창이 가려진 상태에서 시스템 전체를 측정했다.
+앱 전체 10배 성능이나 전 분야 최고 성능은 입증하지 못했다.
+
+### December 20, 2026 · Preview 12 source audit
+
+At `e955d16`, reran timing, snare decay, onset holdout, IDMT style checks
+and development kit and spill probes. See [groove and onset results](../research/pocket_audit.md),
+[tempo probes](../research/beat_sources.md), [MDB Drums](../research/mdb_audit.md)
+and [FiloBass](../research/bass_sources.md). Research only. No release
+change, listening test, live multichannel validation or package rebuild.
+
+동일 소스에서 그루브·어택·템포를 재검증하고 공개 주석을 조사했다.
+연구 단계이며 배포 변경, 청취 시험, 실제 멀티마이크 검증 및 패키지 재빌드는 하지 않았다.
+
 ### Preview 12 timing and comparison proposals
 
 December 19, 2026 · Source comparison against `2aedac1`. See the [Korean decision record](timing-decisions.ko.md).
@@ -18,7 +132,7 @@ December 19, 2026 · Source comparison against `2aedac1`. See the [Korean decisi
 - On local string takes the bass preview passed 124 proposals as given and 18 after a retry, keeping 6 unchanged. Strum passed 3 as given. Picked passed 38 as given and 1 on retry. The checks used in-memory one-second clips, independent sample verification and source digests. They never changed the source recordings or recorded a listener decision. No hand-labelled references were available for either local performance.
 - `performance_events` and window pages retain their measurement columns. `matched_sample` comes from monotone assignment to eligible anchors and can differ from the original grid-slot reference. `groove_ms` is the local median offset for similar attacks, relative to the assigned reference when present or the grid otherwise. `suggested_samples` is an unverified signed shift for the linked performance. Positive means later. Zero means keep. Confidence and uncertainty are heuristics.
 - Only automatic temporary previews use the smaller-move retry. A non-passing or unknown result has no automatic listening link. Manual comparisons still report warnings. Timing proposals never approve audio. The perceptual landmark remains an experiment. A synthetic 40 ms linear ramp yields a centroid near 20 ms, while an immediate step yields zero delay. This does not validate perceived timing in music.
-- `make check-tla` passed, including 1,389 distinct timing states and eight expected counterexamples with guards disabled. The pack lifecycle model reached 140 states with four negative controls. These finite models cover ordering, protection, eligibility and consent. They cannot verify waveform quality. Python tests independently compare small monotone assignments and minimum-cost paths to exhaustive search.
+- `make check-tla` passed, including 1,389 distinct timing states and eight expected counterexamples with guards disabled. The Preview 12 pack lifecycle model reached 140 states with four negative controls. The [source-only extension](../formal/README.md) for import-only Drum Bleed reached 1,408 states with five expected counterexamples in a separate TLC run. These finite models cover ordering, protection, eligibility and consent. They cannot verify waveform quality. Python tests independently compare small monotone assignments and minimum-cost paths to exhaustive search.
 
 ### Preview 12 processing cost
 

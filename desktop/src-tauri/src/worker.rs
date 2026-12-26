@@ -518,13 +518,14 @@ mod tests {
 /// Watch only fixed, tiny metadata. Idle windows must not wake Python, inspect
 /// recordings or keep the audio engine alive for assistant activity.
 #[tauri::command]
-pub fn link_revision() -> Option<String> {
+pub fn link_revision(watch_tempo: Option<bool>) -> Option<String> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     #[cfg(feature = "probe")]
     let home = crate::probe_home();
     #[cfg(not(feature = "probe"))]
     let home = std::env::home_dir()?;
     let support = home.join("Library/Application Support/BakTune");
+    let packs = support.join("AnalysisPacks");
     #[cfg(target_os = "macos")]
     let support = {
         #[cfg(feature = "probe")]
@@ -538,8 +539,8 @@ pub fn link_revision() -> Option<String> {
         return None;
     }
     let mut revision = DefaultHasher::new();
-    for name in ["setup.json", "shared.json", "reply.json", "activity.json"] {
-        if let Ok(meta) = base.join(name).symlink_metadata()
+    let mut collect = |dir: &std::path::Path, name: &str| {
+        if let Ok(meta) = dir.join(name).symlink_metadata()
             && meta.is_file()
         {
             name.hash(&mut revision);
@@ -550,6 +551,16 @@ pub fn link_revision() -> Option<String> {
                 use std::os::unix::fs::MetadataExt;
                 meta.ino().hash(&mut revision);
             }
+        }
+    };
+    for name in ["setup.json", "shared.json", "reply.json", "activity.json"] {
+        collect(&base, name);
+    }
+    // A live estimate can expire outside its conversation. Only poll pack
+    // metadata while the import form has an automatic tempo to display.
+    if watch_tempo == Some(true) && !packs.is_symlink() {
+        for name in ["active.json", "runtime.zip", "small0.onnx", "final0.onnx"] {
+            collect(&packs, name);
         }
     }
     Some(format!("{:x}", revision.finish()))

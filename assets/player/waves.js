@@ -58,6 +58,22 @@ const scope = (() => {
   /* PEAKS */
   const data = new Map();
   function pcm(index) {
+    // PCM16 / 32768 is exactly representable as Float32. Read dormant
+    // lanes in small chunks without retaining a duplicate channel array.
+    if (buf?.[index] && !decoded[index]) {
+      const buffer = buf[index], channels = buffer.numberOfChannels;
+      const samples = new Int16Array(frames * channels);
+      const chunk = new Float32Array(Math.min(frames, 8192));
+      for (let channel = 0; channel < channels; channel++) {
+        for (let i = 0; i < frames; i += chunk.length) {
+          buffer.copyFromChannel(chunk, channel, i);
+          const count = Math.min(frames - i, chunk.length);
+          for (let j = 0; j < count; j++)
+            samples[(i + j) * channels + channel] = chunk[j] * 32768;
+        }
+      }
+      return samples;
+    }
     const bytes = trackBytes(index);
     const view = new DataView(bytes.buffer);
     if (
@@ -204,7 +220,13 @@ const scope = (() => {
     return t >= from - 0.000001 && t < from + span;
   }
   const signed = (d) => (d > 0 ? "+" : "") + Number(d.toFixed(1));
+  let strip = null;
   function drawWave(k, y, height, color, peak, alpha, offset = 0, loX = left, hiX = right) {
+    if (strip) {
+      loX = Math.max(loX, strip.start);
+      hiX = Math.min(hiX, strip.end);
+      if (hiX <= loX) return;
+    }
     const track = get(k);
     const values = track.forView(from + offset, span, right - left);
     const factor = (height * 0.48) / peak;
@@ -307,11 +329,42 @@ const scope = (() => {
     const ratio = window.devicePixelRatio || 1;
     drawnRatio = ratio;
     resetCanvas(c, Math.round(w * ratio), Math.round(h * ratio), ratio);
+    drawScene();
+  }
+  function moveWipe(previous) {
+    const ratio = window.devicePixelRatio || 1;
+    // At fractional scales WebKit can rasterize a clipped column differently.
+    if (!mounted || !drawnRatio || !Number.isInteger(ratio) || ratio !== drawnRatio ||
+        w !== plot.clientWidth || h !== canvas.clientHeight) return draw();
+    // Only the region traversed by the blade changes. Redraw all layers
+    // there in their original order, with an integer device-pixel clip.
+    const a = Math.floor((left + Math.min(previous, split) * (right - left)) * ratio) - 1;
+    const b = Math.ceil((left + Math.max(previous, split) * (right - left)) * ratio) + 1;
+    clearHover();
+    buttons = [];
+    c.save();
+    try {
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.beginPath();
+      // In the regular view the blade ends just above the backing lanes.
+      const bottom = pair ? canvas.height : 156 * ratio;
+      c.rect(a, 0, b - a, bottom);
+      c.clip();
+      c.clearRect(a, 0, b - a, bottom);
+      c.scale(ratio, ratio);
+      strip = { start: Math.floor((a - 1) / ratio), end: Math.ceil((b + 1) / ratio) };
+      drawScene();
+    } finally {
+      strip = null;
+      c.restore();
+    }
+  }
+  function drawScene() {
     const narrow = w < 490,
       step = span / (right - left),
       tick = bar / division;
     if (mapped) {
-      $("#axis").textContent = tr("Grid") + " · " + tr("1 beat");
+      if (!strip) $("#axis").textContent = tr("Grid") + " · " + tr("1 beat");
       let nextLabel = left;
       for (const [a, end, measure, number] of mapped) {
         if (end / rate <= from || a / rate >= from + span) continue;
@@ -336,7 +389,7 @@ const scope = (() => {
       }
     } else {
       const unit = tick / step < 6 ? bar : tick / step < 23 ? beat : tick;
-      $("#axis").textContent =
+      if (!strip) $("#axis").textContent =
         tr("Grid") + " · " + (unit === bar ? tr("1 bar") : unit === beat ? tr("1 beat") : "1/" + division);
       const gridFrom = from;
       for (let i = Math.ceil(gridFrom / unit - 1e-6); i * unit < from + span - 0.000001; i++) {
@@ -365,7 +418,7 @@ const scope = (() => {
     const base = bv === "invB" ? "B Ø" : comparison();
     const offsets = [...new Set(cuts.map((cut) => cut[2]).filter(Boolean))];
     const offset = offsets.length === 1 ? " · " + signed(offsets[0]) + " ms" : "";
-    $("#legend .edited").textContent = isFinal ? tr("Drums") : "A ↔ " + base + offset;
+    if (!strip) $("#legend .edited").textContent = isFinal ? tr("Drums") : "A ↔ " + base + offset;
     function tracksAt(y, height, off, label) {
       if (fades)
         for (const [t, len] of cuts) {
@@ -409,7 +462,7 @@ const scope = (() => {
       }
     }
     if (pair) {
-      $("#windowTitle").textContent = barRange(demo.map((d) => d[0]).join(" · "));
+      if (!strip) $("#windowTitle").textContent = barRange(demo.map((d) => d[0]).join(" · "));
       for (let a = 0; a < 2; a++) {
         const [b, points] = demo[a],
           off = (b - first) * bar,
@@ -427,14 +480,14 @@ const scope = (() => {
     }
     const beginBar = beatAt(from)?.[2] ?? first + Math.floor((from + 0.000001) / bar),
       lastBar = beatAt(from + span - 0.000001)?.[2] ?? first + Math.floor((from + span - 0.000001) / bar);
-    $("#windowTitle").textContent =
+    if (!strip) $("#windowTitle").textContent =
       (beginBar === lastBar ? barText(beginBar) : barRange(beginBar + "–" + lastBar)) +
       " · " +
       span.toFixed(2) +
       " s";
     tracksAt(48, 108, 0, "");
     drawPerformance();
-    for (const [i, lane] of lanes.entries()) {
+    if (!strip) for (const [i, lane] of lanes.entries()) {
       const k = lane.key;
       const cy = 175 + 31 * i;
       c.save();
@@ -501,7 +554,7 @@ const scope = (() => {
           line(z, 45, z - 4 * dir, 48, edited);
         }
       }
-      lanes.forEach(({ index }, i) => {
+      if (!strip) lanes.forEach(({ index }, i) => {
         const d = r.other[index];
         if (d == null) return;
         const xx = x(r.grid + d / 1000),
