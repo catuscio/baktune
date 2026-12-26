@@ -8,8 +8,8 @@
 - [AI 선택](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md#clients): 한국어 사용자 시작 안내.
 - [Install on Mac](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md): Illustrated installation, first comparison, export and recovery.
 - [Mac 설치](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md): 한국어 설치와 첫 곡 듣기.
-- [Optional analysis packs](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md#packs) · [선택 분석 팩](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md#packs). Preview 12 works without packs. Only the musician should download, import or enable them in Settings on Apple silicon with macOS 14 or later. Treat model results as suggestions. Report fallback and continue with built-in analysis.
-- [Development evidence · 개발 검증](https://github.com/catuscio/baktune/blob/main/docs/verification.md#development-audio). The ensemble, separate bass mode and import-only Drum Bleed experiment require a matching development build. Check the installed guide first. For development builds use `connection_status(guide="packs")` for instructions and `include_packs=true` only on a request about local status. 공개 Preview 12와 개발 빌드를 구분하고 설치된 버전의 안내를 우선한다.
+- [Optional analysis packs](https://github.com/catuscio/baktune/blob/main/docs/free-preview.md#packs) · [선택 분석 팩](https://github.com/catuscio/baktune/blob/main/docs/free-preview.ko.md#packs). Preview 13 works without packs. Only the musician should download, import or enable them in Settings on Apple silicon with macOS 14 or later. Treat model results as suggestions. Report fallback and continue with built-in analysis.
+- [Development evidence · 개발 검증](https://github.com/catuscio/baktune/blob/main/docs/verification.md#development-audio). The ensemble, separate bass mode and import-only Drum Bleed experiment require Preview 13 or later. Check the installed guide first. Use `connection_status(guide="packs")` for instructions and `include_packs=true` only on a request about local status. Preview 12와 13을 구분하고 설치된 버전의 안내를 우선한다.
 
 ## Using a connected client
 

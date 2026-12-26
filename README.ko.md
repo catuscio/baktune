@@ -44,7 +44,7 @@ https://github.com/catuscio/baktune
 
 ## 빠른 시작
 
-[Mac용 다운로드](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.12/BakTune-preview-arm64.zip) · Apple M 시리즈 · macOS 13 이상
+[Mac용 다운로드](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.13/BakTune-preview-arm64.zip) · Apple M 시리즈 · macOS 13 이상
 
 1. 녹음이 있는 Mac에서 압축을 풀고 **BakTune** 폴더를 **응용 프로그램**으로 옮긴 뒤 **BakTune.app**을 엽니다. [Apple 공증 전인 시험판입니다.](docs/free-preview.ko.md#security)
 2. **ChatGPT로 시작하기** 또는 **Claude로 시작하기**를 누릅니다. 열린 대화에서 요청을 확인하고 보냅니다. 입력칸이 비어 있다면 박튠에서 복사해 붙여 넣습니다.
@@ -117,7 +117,7 @@ flowchart TD
 
 기본 분석에는 추가 다운로드가 필요 없어요. Apple Silicon과 macOS 14 이상에서 [선택 분석 팩](docs/free-preview.ko.md#packs)을 켜면 Beat This!로 박자와 마디 첫 박을, Basic Pitch로 기타 어택을 한 번 더 확인할 수 있어요. [기술 결정과 실험 결과](docs/timing-decisions.ko.md)
 
-**개발 빌드**에서 마디 안의 박별 그루브 보존, BPM 충돌 표시, 근접 마이크 누음 판별과 Mac 실행 환경 경량화를 [검증하고 있어요](docs/verification.md#development-audio). 기본 앱에는 신경망 가중치와 추론 런타임이 없어요. Small + Full, 베이스 듣기 안내, 실험용 Drum Bleed는 각각 따로 켜야 해요. 공개된 Preview 12의 기능은 그대로예요.
+**Preview 13**에서 마디 안의 박별 그루브 보존, BPM 충돌 표시, 근접 마이크 누음 판별과 Mac 실행 환경 경량화를 [검증했어요](docs/verification.md#development-audio). 기본 앱에는 신경망 가중치와 추론 런타임이 없어요. Small + Full, 베이스 듣기 안내, 실험용 Drum Bleed는 각각 따로 켜야 해요.
 
 </details>
 
@@ -142,4 +142,4 @@ flowchart TD
 
 [MIT](LICENSE)
 
-설치된 Mac 앱의 `BakTune.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`에 외부 구성 요소의 고지가 들어 있습니다. 개발 버전에서는 **설정 → 오픈소스 라이선스**에서 박튠과 외부 구성 요소의 라이선스, 선택 분석 팩 고지를 오프라인으로 읽을 수 있습니다. 고지를 열어도 팩은 다운로드되지 않습니다.
+설치된 Mac 앱의 `BakTune.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`에 외부 구성 요소의 고지가 들어 있습니다. **설정 → 오픈소스 라이선스**에서 박튠과 외부 구성 요소의 라이선스, 선택 분석 팩 고지를 오프라인으로 읽을 수 있습니다. 고지를 열어도 팩은 다운로드되지 않습니다.

@@ -147,7 +147,7 @@ def verify(folder):
         require(
             info["CFBundleIdentifier"] == identity
             and info["CFBundleExecutable"] == exe
-            and info["CFBundleVersion"] == "12"
+            and info["CFBundleVersion"] == "13"
             and info["BakTunePreview"] is True,
             "Wrong preview application",
         )
