@@ -45,7 +45,7 @@ A browser chat can guide you through installation. To open a song, use an [AI ap
 
 ## Quick start
 
-[Download for Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.14/BakTune-preview-arm64.zip) · Apple silicon · macOS 13+
+[Download for Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.15/BakTune-preview-arm64.zip) · Apple silicon · macOS 13+
 
 1. Unzip the download on your recording Mac, move the **BakTune** folder to **Applications** and open **BakTune.app**. [This preview has no Apple notarization.](docs/free-preview.md#security)
 2. Click **Start with ChatGPT** or **Start with Claude**. Review and send the draft. If the chat is empty, copy the prompt from BakTune.
@@ -117,6 +117,8 @@ A new connection cannot read recordings until you pick a folder. You can request
 **Preview 12** · For an automatic comparison, use a whole-song event’s absolute sample and omit `ms` in `preview_performance`. BakTune tries the proposed move and then smaller shifts if necessary. Only a version that passes the audio checks gets a listening link. You still choose what to keep.
 
 Built-in analysis needs no extra downloads. On Apple silicon with macOS 14 or later, [optional analysis packs](docs/free-preview.md#packs) add a second opinion on beats and downbeats with Beat This! and guitar attacks with Basic Pitch.
+
+**Preview 15** · [Lite Orb](https://github.com/catuscio/lite-orb/tree/v0.1.1) adjusts drawing resolution and frame rate to the display and workload. The renderer runs locally and needs no additional download.
 
 **Preview 13** · [Local tests](docs/verification.md#development-audio) cover beat-specific groove preservation, explicit tempo conflicts, close-mic bleed and a smaller Mac runtime. The base app contains no neural weights or inference runtime. Small + Full, bass listening cues and the experimental Drum Bleed pack each require a separate choice.
 

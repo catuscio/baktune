@@ -4,7 +4,7 @@
 
 ## Local checks
 
-### Lite Orb · Development after Preview 14 / Preview 14 이후 개발판
+### Preview 15 · Lite Orb / 오브 자동 렌더링 조절
 
 The desktop source pins [Lite Orb v0.1.1](https://github.com/catuscio/lite-orb/releases/tag/v0.1.1)
 at the commit recorded in `desktop/src/lite-orb/REVISION`. Production builds
@@ -20,7 +20,7 @@ Use `--check` to compare without replacing files. The desktop build, 19 Node
 tests and Korean and English WebKit setup probes at 820 × 588 passed,
 including WebGL loss in a hidden window, recovery and palette switching.
 
-데스크톱 개발판은 Lite Orb v0.1.1을 로컬에 고정해 사용한다. 실행 중 별도
+Preview 15는 Lite Orb v0.1.1을 로컬에 고정해 사용한다. 실행 중 별도
 다운로드는 없다. 박튠에서 팔레트 설정과 파형 색상, 전환 효과, 설정 화면을
 관리한다. 최대 512px, 목표 30fps 이내에서 브라우저 프레임 지연에 맞춰
 조절한다. GPU 사용량과 배터리 절감량은 측정하지 않았다. 빌드와 Node

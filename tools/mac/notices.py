@@ -145,6 +145,11 @@ def collect(resources):
         raise ValueError("Missing Apache 2.0 text")
     texts[text + end].add("OpenSSL · https://www.openssl.org/ · Apache-2.0")
     texts[read(stdlib / "LICENSE.txt")].add("CPython 3.12")
+    orb = DESKTOP / "src/lite-orb"
+    revision = read(orb / "REVISION").strip()
+    texts[read(orb / "LICENSE")].add(
+        f"Lite Orb · https://github.com/catuscio/lite-orb/tree/{revision}"
+    )
     lines = [
         "BakTune · Third-party notices",
         "",

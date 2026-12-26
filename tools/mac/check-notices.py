@@ -27,6 +27,7 @@ def check(app):
             "Figtree",
             "npm · react ",
             "Rust · tauri ",
+            "Lite Orb · https://github.com/catuscio/lite-orb/tree/",
             "numpy-",
             "scipy-",
             "mcp-",

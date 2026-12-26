@@ -44,7 +44,7 @@ https://github.com/catuscio/baktune
 
 ## 빠른 시작
 
-[Mac용 다운로드](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.14/BakTune-preview-arm64.zip) · Apple M 시리즈 · macOS 13 이상
+[Mac용 다운로드](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.15/BakTune-preview-arm64.zip) · Apple M 시리즈 · macOS 13 이상
 
 1. 녹음이 있는 Mac에서 압축을 풀고 **BakTune** 폴더를 **응용 프로그램**으로 옮긴 뒤 **BakTune.app**을 엽니다. [Apple 공증 전인 시험판입니다.](docs/free-preview.ko.md#security)
 2. **ChatGPT로 시작하기** 또는 **Claude로 시작하기**를 누릅니다. 열린 대화에서 요청을 확인하고 보냅니다. 입력칸이 비어 있다면 박튠에서 복사해 붙여 넣습니다.
@@ -116,6 +116,8 @@ flowchart TD
 **Preview 12** · 전체 곡에서 찾은 타격의 절대 샘플 위치를 지정하고 `preview_performance`에서 `ms`를 생략하면 이동량을 자동으로 제안해요. 음향 검사를 통과하지 못하면 더 작게 이동해 보고, 통과한 경우에만 듣기 링크를 제공해요. 최종 선택은 연주자가 합니다.
 
 기본 분석에는 추가 다운로드가 필요 없어요. Apple Silicon과 macOS 14 이상에서 [선택 분석 팩](docs/free-preview.ko.md#packs)을 켜면 Beat This!로 박자와 마디 첫 박을, Basic Pitch로 기타 어택을 한 번 더 확인할 수 있어요. [기술 결정과 실험 결과](docs/timing-decisions.ko.md)
+
+**Preview 15** · [Lite Orb](https://github.com/catuscio/lite-orb/tree/v0.1.1)가 화면과 부하에 맞춰 오브의 해상도와 프레임 속도를 조절해요. 추가 다운로드 없이 로컬에서 동작해요.
 
 **Preview 13**에서 마디 안의 박별 그루브 보존, BPM 충돌 표시, 근접 마이크 누음 판별과 Mac 실행 환경 경량화를 [검증했어요](docs/verification.md#development-audio). 기본 앱에는 신경망 가중치와 추론 런타임이 없어요. Small + Full, 베이스 듣기 안내, 실험용 Drum Bleed는 각각 따로 켜야 해요.
 
