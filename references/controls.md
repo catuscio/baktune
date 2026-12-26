@@ -46,6 +46,7 @@ Ask what is installed or enabled to request a local status check in supported ve
 
 - For model setup, go to BakTune home and open **Settings → Optional analysis packs**. If a model fails, **Analysis** names it and built-in analysis continues.
 - In **Analysis**, inspect measurements, show **More candidates** or reanalyze. Choose a candidate to fill in **Compare** with the range and detected attack position. Changing the target bar or beat switches to the grid.
+- In development builds, expand **Measurements** on a new candidate to see the detection cue, estimated onset uncertainty, repeated timing and whether a move needs previewing. A pattern needs support from at least three other bars at the same beat and subdivision. A difference can be intentional. The uncertainty is an estimate in milliseconds. A held proposal leaves the recording in place.
 - Positive offsets are late and negative offsets are early. If bar one is uncertain, compare similar attacks or use a reference track. Distinguish the bars the assistant inspected from the full range measured.
 - The player automatically prepares the latest valid proposal when idle. It preserves drafts and waits during active edits or playback. Pause or let playback finish to let a pending proposal open. Playback, approval and export remain manual.
 - Ask the assistant to inspect a passage to highlight it without starting playback.

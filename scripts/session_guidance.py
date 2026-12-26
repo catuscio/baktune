@@ -56,6 +56,10 @@ Never express it as a probability or percentage or use it to approve an edit.
 uncertainty_ms gives no guaranteed error bound. Articulation is an estimate.
 confidence는 청취할 곳을 찾는 참고 점수입니다. 확률이나 백분율로 표현하거나
 편집 승인에 쓰지 마세요. uncertainty_ms는 오차 범위를 보장하지 않습니다.
+detection_basis distinguishes an onset marker from a secondary cue such as bleed.
+location_basis describes the estimate only. timing_basis compares repeated placements.
+A deviation is not proof of a mistake. edit_basis=preview_needed requires listening.
+반복 패턴과 달라도 실수로 단정하지 마세요. 이동 제안은 미리 듣고 연주자가 판단합니다.
 matched_sample is a separate reference match, never the target. A missing match stays unknown.
 groove_ms estimates a timing tendency. suggested_samples is a possible group shift.
 Zero means keep. Skip editable=0 for automatic moves. Never just negate an offset."""

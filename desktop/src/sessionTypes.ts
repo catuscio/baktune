@@ -170,7 +170,72 @@ export type Candidate = {
   hold_ms?: number | null;
   gap_ms?: number | null;
   attack_db_rel?: number | null;
+  uncertainty_ms?: number | null;
+  detection_basis?: "marker" | "secondary" | "unknown";
+  location_basis?: "estimated" | "unknown";
+  timing_basis?: "within_pattern" | "deviation" | "unresolved" | "protected";
+  edit_basis?: "preview_needed" | "held" | "unknown";
 } & Record<string, string | number | null | undefined>;
+
+// Older analyses may carry raw scores without any interpretation.
+export function candidateEvidence(c: Candidate, t: Translate) {
+  const lines: string[] = [];
+  switch (c.detection_basis) {
+    case "marker":
+      lines.push(t("검출 · 시작점 표시", "Detection · onset marker"));
+      break;
+    case "secondary":
+      lines.push(t("검출 · 보조 단서", "Detection · secondary cue"));
+      break;
+    case "unknown":
+      lines.push(t("검출 · 근거 불명", "Detection · unknown basis"));
+  }
+  const ms = c.uncertainty_ms;
+  if (
+    c.location_basis === "estimated" &&
+    typeof ms === "number" &&
+    Number.isFinite(ms) &&
+    ms >= 0
+  ) {
+    lines.push(
+      t(
+        `시작 위치 · 추정 불확실성 ${ms} ms`,
+        `Onset · estimated uncertainty ${ms} ms`,
+      ),
+    );
+  } else if (
+    c.location_basis === "unknown" ||
+    c.location_basis === "estimated"
+  ) {
+    lines.push(t("시작 위치 · 불확실성 미상", "Onset · uncertainty unknown"));
+  }
+  switch (c.timing_basis) {
+    case "within_pattern":
+      lines.push(t("타이밍 · 반복 패턴 범위 안", "Timing · within pattern"));
+      break;
+    case "deviation":
+      lines.push(
+        t("타이밍 · 반복 패턴과 차이", "Timing · differs from pattern"),
+      );
+      break;
+    case "unresolved":
+      lines.push(t("타이밍 · 판단 보류", "Timing · unresolved"));
+      break;
+    case "protected":
+      lines.push(t("타이밍 · 보호 대상", "Timing · protected"));
+  }
+  switch (c.edit_basis) {
+    case "preview_needed":
+      lines.push(t("편집 · 미리듣기 필요", "Edit · preview needed"));
+      break;
+    case "held":
+      lines.push(t("편집 · 제안 보류", "Edit · proposal held"));
+      break;
+    case "unknown":
+      lines.push(t("편집 · 미평가", "Edit · not assessed"));
+  }
+  return lines;
+}
 
 type ModelOutcome = { pack: string; status: string };
 type ModelEvidence = {

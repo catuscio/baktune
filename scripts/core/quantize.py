@@ -115,6 +115,21 @@ def _check_path(shifts, anchors, mapping, clocks, margin):
                 shifts[t] = 0
 
 
+def _deadband(row):
+    """Widen the 7 ms floor only when the attack is less precisely located."""
+    value = row.get("uncertainty_ms")
+    if value is None or value == "":
+        return 7.0  # Legacy analyses have no localization estimate.
+    try:
+        width = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return math.inf
+    if not math.isfinite(width) or width < 0:
+        return math.inf
+    # Decimal pocket subtraction can round an exact tie upward by a few ulps.
+    return width + 1e-9 if width > 7 else 7.0
+
+
 def plan(
     rows,
     refs,
@@ -127,6 +142,7 @@ def plan(
     grid=None,
     origins=None,
     ref_origins=None,
+    timing_basis=None,
 ):
     from adaptive_joins import join_risk
 
@@ -169,6 +185,26 @@ def plan(
 
     grid_bias, grid_uncertain = baseline(offsets, grid_only=not references)
     ref_bias, ref_uncertain = baseline(relative) if references else ([], [])
+    if timing_basis is not None:
+        # Use the same clock, section and pocket as the plan, before pagination
+        # or display filtering. No move alone is not proof of a pattern.
+        values, bias, uncertain = (
+            (relative, ref_bias, ref_uncertain)
+            if references
+            else (offsets, grid_bias, grid_uncertain)
+        )
+        supported = set(_supported(rows, levels[-1], values, bias, clean, uncertain))
+        for i, row in enumerate(rows):
+            status = "unresolved"
+            if not clean[i]:
+                status = "protected"
+            elif i in supported and (references or not require_match):
+                distance = abs(values[i] - bias[i])
+                if distance <= 7:
+                    status = "within_pattern"
+                elif distance > _deadband(row):
+                    status = "deviation"
+            timing_basis.append(status)
     origins = origins or {}
     ref_origins = ref_origins or {}
     # Keep duplicate original positions. A tie on either clock is ambiguous.
@@ -224,7 +260,9 @@ def plan(
                 old = round(raw + (previous - t) * 1000 / rate, 1)
             else:
                 old = (previous - ref_origins.get(match, match)) * 1000 / rate
-        if abs(off) > 7 and abs(raw) > 7 and (old is None or abs(old) > 7):
+        # Compare deviations before shrinking the move for splice safety.
+        floor = _deadband(rows[i])
+        if abs(off) > floor and abs(raw) > floor and (old is None or abs(old) > floor):
             if (
                 match is not None
                 and original is not None
@@ -396,6 +434,7 @@ def write_annotated(
     hidden=(),
 ):
     """Plan with the complete neighborhood, then filter the displayed rows."""
+    timing = []
     proposals = plan(
         rows,
         refs,
@@ -407,9 +446,12 @@ def write_annotated(
         grid=grid,
         origins=origins,
         ref_origins=ref_origins,
+        timing_basis=timing,
     )
-    writer.writerow([*fields, "matched_sample", "groove_ms", "suggested_samples"])
-    for row, (match, bias, shift) in zip(rows, proposals, strict=True):
+    writer.writerow(
+        [*fields, "matched_sample", "groove_ms", "suggested_samples", *BASIS_FIELDS]
+    )
+    for row, (match, bias, shift), pattern in zip(rows, proposals, timing, strict=True):
         if hidden and (row["source"], row["sample"]) in hidden:
             continue
         blocked = (
@@ -417,7 +459,28 @@ def write_annotated(
             and bpm is not None
             and not _playable(row, shift, rate, frames, bpm, grid)
         )
-        writer.writerow([*row.values(), match, bias, 0 if blocked else shift])
+        proposed = 0 if blocked else shift
+        detection = "marker" if row.get("evidence") else "unknown"
+        if row.get("articulation") in ("bleed", "tail"):
+            detection = "secondary"
+        located = row.get("uncertainty_ms") not in (None, "") and math.isfinite(
+            _deadband(row)
+        )
+        writer.writerow(
+            [
+                *row.values(),
+                match,
+                bias,
+                proposed,
+                detection,
+                "estimated" if located else "unknown",
+                pattern,
+                "preview_needed" if proposed else "held",
+            ]
+        )
+
+
+BASIS_FIELDS = ("detection_basis", "location_basis", "timing_basis", "edit_basis")
 
 
 PROPOSAL_FIELDS = {
@@ -429,6 +492,7 @@ PROPOSAL_FIELDS = {
     "matched_sample": int,
     "groove_ms": float,
     "suggested_samples": int,
+    **dict.fromkeys(BASIS_FIELDS, str),
 }
 
 

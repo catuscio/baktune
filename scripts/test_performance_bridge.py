@@ -112,6 +112,8 @@ class HeaderReuse(unittest.IsolatedAsyncioTestCase):
                     for row in page[1]["rows"]
                 }
                 self.assertEqual(events[snare]["suggested_samples"], 461)
+                self.assertEqual(events[snare]["edit_basis"], "preview_needed")
+                self.assertEqual(events[snare]["detection_basis"], "marker")
                 self.assertEqual(hat in events, mode == "visible")
                 if hat in events:
                     self.assertEqual(events[hat]["suggested_samples"], 0)

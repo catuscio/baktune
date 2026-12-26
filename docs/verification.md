@@ -6,6 +6,28 @@
 
 [Preview 12 checklist](timing-todo.md) · [Preview 12 package checks](#preview-12-package-checks) · [Preview 11](#preview-11-package-checks)
 
+### December 26, 2026 · Marker evidence / 마커 판단 근거
+
+Local arm64 development build based on `f7ad1c5`. Extended CSV and tool
+rows append detection, location, timing and edit evidence. The player
+accepts older reports. [Paired synthetic tests](../research/location_guard.md)
+removed 24 unnecessary shifts with no missed corrections in 24 larger
+slips. Real errors inside the estimated uncertainty may also be held.
+[Grouped calibration](../research/confidence_rework.md) covered 33,631
+test markers. Presence and joint Brier improved on all three sets.
+Conditional location ECE did not beat the constant. No fitted weights
+shipped. Passed 586 engine, 86 tooling, 33 player and 19 desktop tests.
+No live listening test or external product comparison.
+
+`f7ad1c5` 기반 로컬 arm64 개발 빌드다. 확장 CSV와 도구 응답에 검출,
+위치, 타이밍, 편집 근거를 추가했다. 기존 보고서도 읽는다. 합성 실험에서
+불필요한 이동 24건을 막고 더 큰 오류 24건을 모두 보정했다. 추정 불확실성
+안에 있는 실제 연주 오류도 보류될 수 있다. 평가 마커 33,631개에서 세 자료
+모두 검출과 종합 브라이어 손실이 줄었다. 검출 후 위치의 보정 오차는 상수
+기준을 이기지 못해 학습한 가중치는 포함하지 않았다. 엔진 586개, 도구 86개,
+플레이어 33개, 데스크톱 19개 테스트를 통과했다. 실청 및 타 제품
+비교는 하지 않았다.
+
 ### December 26, 2026 · Local release candidate / 로컬 배포 후보
 
 Apple silicon, development source after `5cc1dd7`. The installed development

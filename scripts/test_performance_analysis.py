@@ -202,10 +202,10 @@ class PerformanceAnalysis(unittest.TestCase):
             expected = (
                 "seconds,bar,beat,sub,source,vs_grid_ms,flags,reference,vs_reference_ms,"
                 "sample,hold_ms,gap_ms,attack_db_rel,confidence,uncertainty_ms,"
-                "articulation,editable,evidence,matched_sample,groove_ms,suggested_samples\r\n"
-                "1.5208,1,4,1,bass1,20.8,,,,36500,,,0.0,0.96,2.5,,1,bass1,,0.0,0\r\n"
-                "2.0,2,1,1,bass1,0.0,,,,48000,,,-3.1,0.96,2.5,,1,bass1,,0.0,0\r\n"
-                "2.5,2,2,1,bass1,0.0,,,,60000,,,-8.0,0.92,2.5,,1,bass1,,0.0,0\r\n"
+                "articulation,editable,evidence,matched_sample,groove_ms,suggested_samples,detection_basis,location_basis,timing_basis,edit_basis\r\n"
+                "1.5208,1,4,1,bass1,20.8,,,,36500,,,0.0,0.96,2.5,,1,bass1,,0.0,0,marker,estimated,unresolved,held\r\n"
+                "2.0,2,1,1,bass1,0.0,,,,48000,,,-3.1,0.96,2.5,,1,bass1,,0.0,0,marker,estimated,unresolved,held\r\n"
+                "2.5,2,2,1,bass1,0.0,,,,60000,,,-8.0,0.92,2.5,,1,bass1,,0.0,0,marker,estimated,unresolved,held\r\n"
             )
             self.assertEqual(
                 (out / "hits.csv").read_bytes(), expected.encode("utf-8-sig")

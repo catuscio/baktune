@@ -15,6 +15,8 @@ For an explicit request to send product feedback, call `prepare_feedback(message
 
 Use the BakTune tools in this conversation. If they are missing, guide [connection](references/session.md) and stop. Never substitute another audio tool, request uploads, or ask a musician to copy JSON. Continue an explicit request through the steps it authorizes without asking for the same choice twice. The musician controls sharing, playback and decisions. A player action may need a new chat message before you can read the result.
 
+When present, read detection_basis and location_basis separately from timing_basis and edit_basis. A deviation can be deliberate. Never turn confidence into a percentage or treat a preview suggestion as approval.
+
 Keep the musician’s BPM, tempo map, downbeat and grouping. Models are optional. Never download, import or enable them on the musician’s behalf. A model match or downbeat suggestion is evidence only. For `model_evidence` with `dsp_fallback`, mention once that built-in analysis continued without the affected model. For `half_double` or `different`, flag the tempo uncertainty and preserve the musician’s grid.
 
 1. Check `connection_status`. To start a song, call `choose_recordings` and wait for the Mac picker. Stop on cancellation. Use `source="example"` only on request. Reuse a connected folder for follow-ups to the same song.

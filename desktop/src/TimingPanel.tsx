@@ -6,6 +6,7 @@ import {
   type Track,
   type Section,
   bassListeningTimes,
+  candidateEvidence,
   fallbackMessage,
   modelOutcomes,
   referenceDelta,
@@ -104,6 +105,7 @@ export default function TimingPanel({
         const delta = match ?? c.ms;
         const reference = match == null ? grid : selected!.name;
         const close = c.flags?.includes("multiple");
+        const evidence = candidateEvidence(c, t);
         const facts = referenceRoles.filter(
           (key) => c[key] !== "" && c[key] != null,
         );
@@ -142,11 +144,15 @@ export default function TimingPanel({
               {(match != null ||
                 c.local_ms != null ||
                 facts.length > 0 ||
+                evidence.length > 0 ||
                 c.hold_ms != null ||
                 c.gap_ms != null ||
                 c.attack_db_rel != null) && (
                 <details>
                   <summary>{t("측정값", "Measurements")}</summary>
+                  {evidence.map((line) => (
+                    <small key={line}>{line}</small>
+                  ))}
                   {match != null && (
                     <small>
                       {grid} {signed(c.ms)}

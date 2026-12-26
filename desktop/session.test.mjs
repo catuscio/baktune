@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   adjustSection,
   bassListeningTimes,
+  candidateEvidence,
   canLink,
   canReference,
   estimateExpired,
@@ -17,6 +18,80 @@ import {
   fallbackMessage,
   selectedCheck,
 } from "./src/sessionTypes.ts";
+
+test("candidate evidence separates onset, timing and edit review in both languages", () => {
+  const en = (_, value) => value;
+  const ko = (value) => value;
+  const original = {
+    bar: 2,
+    beat: 3,
+    sub: "&",
+    sample: 200,
+    confidence: 0.98,
+    uncertainty_ms: 3.25,
+  };
+  assert.deepEqual(candidateEvidence(original, en), []);
+  const row = {
+    ...original,
+    detection_basis: "secondary",
+    location_basis: "estimated",
+    timing_basis: "deviation",
+    edit_basis: "held",
+  };
+  assert.deepEqual(candidateEvidence(row, en), [
+    "Detection · secondary cue",
+    "Onset · estimated uncertainty 3.25 ms",
+    "Timing · differs from pattern",
+    "Edit · proposal held",
+  ]);
+  assert.deepEqual(candidateEvidence(row, ko), [
+    "검출 · 보조 단서",
+    "시작 위치 · 추정 불확실성 3.25 ms",
+    "타이밍 · 반복 패턴과 차이",
+    "편집 · 제안 보류",
+  ]);
+  assert.deepEqual(
+    sectionFromCandidate(row, 10),
+    sectionFromCandidate(original, 10),
+  );
+});
+
+test("candidate evidence never infers missing dimensions or displays invalid estimates", () => {
+  const en = (_, value) => value;
+  for (const uncertainty_ms of [-1, NaN, Infinity, "3", null, undefined]) {
+    assert.deepEqual(
+      candidateEvidence({ location_basis: "estimated", uncertainty_ms }, en),
+      ["Onset · uncertainty unknown"],
+    );
+  }
+  assert.deepEqual(
+    candidateEvidence(
+      {
+        detection_basis: "future",
+        location_basis: "unknown",
+        uncertainty_ms: 5,
+        timing_basis: "protected",
+      },
+      en,
+    ),
+    ["Onset · uncertainty unknown", "Timing · protected"],
+  );
+  assert.deepEqual(
+    candidateEvidence(
+      {
+        detection_basis: "marker",
+        timing_basis: "within_pattern",
+        edit_basis: "preview_needed",
+      },
+      en,
+    ),
+    [
+      "Detection · onset marker",
+      "Timing · within pattern",
+      "Edit · preview needed",
+    ],
+  );
+});
 
 test("an automatic tempo expires separately from a manual BPM", () => {
   const hint = { id: "initial", estimated: true, bpm: 112 };

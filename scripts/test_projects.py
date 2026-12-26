@@ -59,6 +59,17 @@ class ListeningReports(unittest.TestCase):
         self.assertEqual(event["confidence"], 0.875)
         self.assertEqual(event["suggested_samples"], 0)
         self.assertIsNone(event["matched_sample"])
+        self.assertIsNone(event["timing_basis"])
+
+    def test_pattern_evidence_reaches_player(self):
+        rows, _ = self.rank(
+            "sample,bar,beat,sub,source,vs_grid_ms,flags,vs_reference_ms,hold_ms,gap_ms,attack_db_rel,suggested_samples,"
+            "detection_basis,location_basis,timing_basis,edit_basis\n"
+            "12000,1,2,&,bass1,14,,0,,,,0,marker,estimated,within_pattern,held\n",
+            pitched=True,
+        )
+        self.assertEqual(rows[0]["timing_basis"], "within_pattern")
+        self.assertEqual(rows[0]["edit_basis"], "held")
 
     def test_empty_reports_and_truncated_proposals(self):
         self.assertEqual(self.rank(""), ([], 0))
