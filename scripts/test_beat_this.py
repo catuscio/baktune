@@ -13,6 +13,31 @@ class Echo:
 
 
 class BeatTests(unittest.TestCase):
+    def test_fft_slabs_match_full_projection_with_single_row_tail(self):
+        from scipy import fft, signal
+
+        from models.beat_this import RATE, _filters
+
+        rng = np.random.default_rng(846)
+        weights = signal.windows.hann(1024, sym=False).astype("f")
+        for count in (1, 127, 128, 129, 256, 257, WIDTH + 1, 2 * WIDTH + 1):
+            x = rng.standard_normal(max(1, (count - 1) * 441), dtype="f")
+            rate = RATE * 2 if count > WIDTH + 1 else RATE
+            samples = np.repeat(x, 2) if rate != RATE else x
+            if rate != RATE:
+                x = signal.resample_poly(samples, 1, 2)
+            frames = np.lib.stride_tricks.sliding_window_view(
+                np.pad(x, 512, mode="reflect"), 1024
+            )[::441]
+            expected = []
+            for i in range(0, count, WIDTH):
+                mag = abs(fft.rfft(frames[i : i + WIDTH] * weights, norm="ortho"))
+                with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+                    expected.append(np.log1p(1000 * (mag @ _filters())))
+            self.assertEqual(
+                logmel(samples, rate).tobytes(), np.vstack(expected).tobytes()
+            )
+
     def test_plateaus_preserve_exact_midpoint_and_frame_clock(self):
         from models.beat_this import _peaks
 

@@ -26,6 +26,15 @@ def _filters():
     return np.maximum(0, np.minimum(left, right)).astype("f")
 
 
+@lru_cache(maxsize=1)
+def _window():
+    from scipy import signal
+
+    weights = signal.windows.hann(1024, sym=False).astype("f")
+    weights.flags.writeable = False
+    return weights
+
+
 def logmel(samples, rate):
     from scipy import fft, signal
 
@@ -43,14 +52,35 @@ def logmel(samples, rate):
     frames = np.lib.stride_tricks.sliding_window_view(
         np.pad(x, 512, mode="reflect"), 1024
     )[::441]
-    window = signal.windows.hann(1024, sym=False).astype("f")
+    window = _window()
     result = np.empty((len(frames), 128), dtype="f")
+    # Bound FFT temporaries, keeping original BLAS batches (including a
+    # possible single-row tail) for the same floating-point rounding.
+    slab = 128
+    # Short passages cost less without a separate magnitude buffer.
+    scratch = (
+        np.empty((min(WIDTH, len(frames)), 513), dtype="f")
+        if len(frames) > 2 * slab
+        else None
+    )
     for i in range(0, len(frames), WIDTH):
-        magnitude = abs(fft.rfft(frames[i : i + WIDTH] * window, norm="ortho"))
+        block = result[i : i + WIDTH]
+        if scratch is None:
+            magnitude = abs(fft.rfft(frames * window, norm="ortho"))
+        else:
+            magnitude = scratch[: len(block)]
+            for j in range(0, len(block), slab):
+                end = min(j + slab, len(block))
+                np.abs(
+                    fft.rfft(frames[i + j : i + end] * window, norm="ortho"),
+                    out=magnitude[j:end],
+                )
         # Some bundled BLAS builds set floating-point flags even on finite
         # inputs. Check the actual projected values before sending features.
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
-            result[i : i + WIDTH] = np.log1p(1000 * (magnitude @ _filters()))
+            np.matmul(magnitude, _filters(), out=block)
+            block *= 1000
+            np.log1p(block, out=block)
     if not np.isfinite(result).all() or (result < 0).any():
         raise ValueError("Invalid mel features")
     return result

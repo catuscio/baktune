@@ -233,6 +233,9 @@ const scope = (() => {
     c.fillText(text, t, y);
   };
   function line(x1, y1, x2, y2, color, width = 1) {
+    // A wipe clips to device pixels. Keep a full stroke plus antialiasing at each edge.
+    if (strip && (Math.max(x1, x2) < strip.start - width - 1 ||
+                  Math.min(x1, x2) > strip.end + width + 1)) return;
     c.beginPath();
     c.moveTo(x1, y1);
     c.lineTo(x2, y2);
@@ -447,15 +450,17 @@ const scope = (() => {
     const bv = viewPair()?.b ?? (mode === "inv" ? "invB" : comparison());
     const peak = Math.max(get(av).peak, get(bv).peak);
     const base = bv === "invB" ? "B Ø" : comparison();
-    const offsets = [...new Set(cuts.map((cut) => cut[2]).filter(Boolean))];
-    const offset = offsets.length === 1 ? " · " + signed(offsets[0]) + " ms" : "";
-    if (!strip) $("#legend .edited").textContent = isFinal ? tr("Drums") : "A ↔ " + base + offset;
+    if (!strip) {
+      const offsets = [...new Set(cuts.map((cut) => cut[2]).filter(Boolean))];
+      const offset = offsets.length === 1 ? " · " + signed(offsets[0]) + " ms" : "";
+      $("#legend .edited").textContent = isFinal ? tr("Drums") : "A ↔ " + base + offset;
+    }
     function tracksAt(y, height, off, label) {
       if (fades)
         for (const [t, len] of cuts) {
           const a = clamp(x(t - off), left, right),
             b = clamp(x(t - off + len), left, right);
-          if (b <= a) continue;
+          if (b <= a || (strip && (b < strip.start - 2 || a > strip.end + 2))) continue;
           c.fillStyle = muted + "38";
           c.fillRect(a, y, b - a, height);
           for (let j = a; j < b; j += 4) line(j, y, Math.min(j + 3, b), y + height, muted + "88");

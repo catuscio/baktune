@@ -6,6 +6,44 @@
 
 [Preview 12 checklist](timing-todo.md) · [Preview 12 package checks](#preview-12-package-checks) · [Preview 11](#preview-11-package-checks)
 
+### December 26, 2026 · Player and optional pack / 플레이어와 선택 팩
+
+Local development after `582caa6`. Compare its extracted player directory
+with this tree using `node research/player_cost.mjs OLD assets/player`.
+Across 120 synthetic wipe moves, mock canvas strokes fell from 15,240 to
+450 in the regular view and 7,680 to 414 in pair view. Run with `--webkit`
+and pipe to the [pixel checker](../research/player_cost.swift). Across
+five pixel ratios and both views, all 130 frames matched exactly.
+The GPU window failed the visibility check in all 13 measured blocks.
+Discard its timings and utilization readings. The Korean live WebKit
+probe passed. Engine, tools, player, desktop Node and listening protocol
+suites passed 593, 86, 34, 19 and 7 tests respectively.
+
+[Optional beat preprocessing](../research/pack_cost_round.md) cut median
+traced peak allocation by 39–41% on two sets without changing feature
+bytes. A separate bundled interpreter check matched 50 synthetic inputs
+at five sample rates. No weights or ONNX runtime added to the base app.
+Keep the following as research only. [Bass localization](../research/bass_agreement.md)
+regressed on IDMT. [Beat refinement](../research/beat_adaptive.md) missed
+its primary target. [Calibration](../research/calibration_round.md) did
+not transfer consistently across 19,303 eligible markers.
+[Two-window fades](../research/join_pareto.md) improved synthetic results
+but worsened an active band in [one of 532 edits](../research/join_pareto_mics.md).
+
+로컬 개발판을 `582caa6`과 비교했다. 합성 A/B 경계를 120회 움직였을 때
+선 그리기 호출은 일반 화면 15,240→450회, 두 버전 비교 화면 7,680→414회였다.
+두 화면과 배율 5종의 WebKit 130프레임은 픽셀까지 일치했다. GPU 측정 13구간은
+창 가시성 검사를 통과하지 못해 사용량과 시간 수치를 제외했다. 한국어 WebKit
+실행 시험과 엔진 593건, 도구 86건, 플레이어 34건, 데스크톱 19건, 청취 절차
+7건을 통과했다. 선택 박자 팩 전처리에서 추적한 최대 할당량 중앙값은 두 자료에서
+39~41% 줄었다. 앱 내장 런타임에서도 5개 표본율의 합성 입력 50건이 기존 출력과
+바이트까지 같았다. 기본 앱에 신경망 가중치와 ONNX 런타임을 추가하지 않았다.
+
+베이스 위치 보정은 IDMT에서 악화됐고 박 위치 보간은 주 평가 기준을 충족하지
+못했다. 편집 후보 19,303개의 신뢰도 보정 효과도 악기별로 엇갈렸다. 두 구간을
+비교한 크로스페이드는 합성 시험에서 개선됐지만 실제 녹음 기반 532건 중 한 건에서
+활성 대역 손실이 늘었다. 이 네 가지는 연구 단계에 남겼다.
+
 ### December 26, 2026 · Linked kick evidence / 마이크 간 킥 판별
 
 Development after `d9c814b`. [The three-mic rule](../research/linked_kick_round.md)

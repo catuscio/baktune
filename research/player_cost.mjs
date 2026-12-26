@@ -129,13 +129,16 @@ function probe(before, after, real) {
       const width = real ? 735 : 1440;
       const lanes = pair ? 0 : 3;
       const runs = factories.map((factory) => {
-        let count = 0;
+        let count = 0, strokes = 0;
         const noop = () => {};
         const fake = { style: {}, clientHeight: 259, getContext: () => ctx };
         const ctx = new Proxy(
           {
             canvas: fake,
             measureText: () => ({ width: 20 }),
+            stroke() {
+              strokes++;
+            },
             fillRect() {
               count++;
             },
@@ -147,7 +150,8 @@ function probe(before, after, real) {
         return {
           ...factory(canvas, ratio, pair, width, lanes),
           canvas,
-          reset: () => (count = 0),
+          reset: () => (count = strokes = 0),
+          strokes: () => strokes,
           count: () => count,
         };
       });
@@ -194,6 +198,7 @@ function probe(before, after, real) {
         results.push({
           pair,
           counts: real ? undefined : counts,
+          strokes: real ? undefined : runs.map((r) => r.strokes()),
           medianMs: costs.map((a) => a.sort((x, y) => x - y)[3]),
         });
       }

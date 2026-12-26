@@ -229,6 +229,35 @@ class InterfaceTests(unittest.TestCase):
         )
 
     @unittest.skipUnless(shutil.which("node"), "Node required for JS regression")
+    def test_wipe_stroke_bounds(self):
+        waves = (ROOT / "waves.js").read_text()
+        line = waves[waves.index("function line(") : waves.index("function between(")]
+        subprocess.run(
+            [
+                "node",
+                "-e",
+                line
+                + """
+                const assert = require("node:assert/strict");
+                let strip = {start: 40, end: 60}, calls = 0;
+                const c = {beginPath(){}, moveTo(){}, lineTo(){}, stroke(){calls++}};
+                line(37, 0, 20, 9, "red");
+                line(80, 0, 63, 9, "red");
+                assert.equal(calls, 0);
+                line(37, 0, 37, 9, "red", 2);
+                line(62, 0, 80, 9, "red");
+                line(80, 0, 20, 9, "red");
+                line(20, 0, 80, 9, "red");
+                assert.equal(calls, 4);
+                strip = null;
+                line(80, 0, 63, 9, "red");
+                assert.equal(calls, 5);
+                """,
+            ],
+            check=True,
+        )
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for JS regression")
     def test_wipe_damage_and_fractional_fallback(self):
         waves = (ROOT / "waves.js").read_text()
         move = waves[
