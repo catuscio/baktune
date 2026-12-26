@@ -4,6 +4,21 @@
 
 ## Local checks
 
+### Preview 14 · Settings probe / 설정 화면 검사
+
+The Preview 13 setup probe failed locally and on macOS CI when the licenses
+button separated the removal row from the feedback area. The probe now
+locates the localized removal button in Settings and waits for the terminal
+control independently of the row count. Both Korean and English passed
+`desktop/check-setup.sh` locally at 820 × 588. This script runs only in
+probe builds. The shipped controls and audio engine are unchanged.
+
+Preview 13에서 라이선스 버튼 추가 후 제거 항목과 피드백 영역의 인접 여부를
+검사하던 테스트가 로컬과 macOS CI에서 실패했다. 수정 후에는 언어별 제거 버튼
+이름을 확인하고 설정 행 수와 관계없이 터미널 버튼을 기다린다. 820 × 588에서
+한국어와 영어 설정 시험을 모두 통과했다. 테스트 전용 코드로 배포 앱의 조작
+방식과 오디오 엔진은 그대로다.
+
 [Preview 12 checklist](timing-todo.md) · [Preview 12 package checks](#preview-12-package-checks) · [Preview 11](#preview-11-package-checks)
 
 ### December 26, 2026 · Player and optional pack / 플레이어와 선택 팩

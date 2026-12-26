@@ -1,6 +1,6 @@
 # Install BakTune on Mac
 
-[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 13
+[한국어](free-preview.ko.md) · Apple silicon · macOS 13 or later · Preview 14
 
 [Download](#install) · [First launch](#security) · [Connect your assistant](#clients) · [Open your recordings](#ai) · [Optional analysis packs](#packs) · [Update](#manage)
 
@@ -8,7 +8,7 @@
 
 ## 1. Open BakTune
 
-1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.13/BakTune-preview-arm64.zip) on the Mac with your recordings. The built-in audio engine can be set up offline. Cloud assistants and update downloads require internet access.
+1. [**Download BakTune for free**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.14/BakTune-preview-arm64.zip) on the Mac with your recordings. The built-in audio engine can be set up offline. Cloud assistants and update downloads require internet access.
 2. In **Finder → Downloads**, double-click **BakTune-preview-arm64.zip**. If you already see the **BakTune** folder, go to the next step.
 3. Drag the entire **BakTune** folder to **Applications** in the sidebar.
 4. In **Applications → BakTune**, double-click the **BakTune** app.
@@ -18,7 +18,7 @@ This preview has no Apple notarization. Continue only if you trust the publisher
 <details>
 <summary>Optional · Check the ZIP against the published checksum</summary>
 
-Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.13/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
+Save [**SHA256SUMS**](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.14/SHA256SUMS) and the original ZIP in Downloads. Keep both filenames. In Terminal, run the following.
 
 ```sh
 cd ~/Downloads && shasum -a 256 -c SHA256SUMS
@@ -146,7 +146,7 @@ BakTune contacts GitHub for a pack only when you choose **Download**. The runtim
 
 Analysis runs on your Mac. If a model fails, BakTune reports it and uses built-in analysis. Check the pulse by ear if the tempo sounds doubled or halved. **Disable** keeps a model on disk. **Remove → Confirm removal** deletes the installed copy. Removing the runtime disables all models. Your approvals and manual timing choices stay intact.
 
-### Preview 13 pack controls
+### Preview 14 pack controls
 
 From BakTune home, choose **Download packs** at the top right of the start window, or **Settings → Optional analysis packs**. Opening the list only checks local files. Choose **Download** or **Import** for each file. Then choose **Enable** for the mode you want. The assistant can explain the steps and, when asked, check installation and activation. It cannot change packs.
 
@@ -179,7 +179,7 @@ On first launch after replacement, BakTune refreshes existing managed connection
 
 **BakTune home → Settings → Check for updates** from the player looks for a new app version. After installation, BakTune looks for the saved project by path in recent sessions. If missing, open it manually. **Refresh AI connections** on the start screen keeps the installed app version. Enabling a pack affects the next analysis.
 
-On Preview 9 or earlier, install Preview 13 manually from the link above. From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates…**. When a newer signed preview is available, choose **Download and install**. BakTune verifies the archive, replaces the app, refreshes existing connections and reopens. Run the app from a writable Applications folder.
+On Preview 9 or earlier, install Preview 14 manually from the link above. From Preview 10, save your work, close the player and AI apps, then choose **BakTune → Check for Updates…**. When a newer signed preview is available, choose **Download and install**. BakTune verifies the archive, replaces the app, refreshes existing connections and reopens. Run the app from a writable Applications folder.
 
 If you move BakTune, quit the old copy and open the app once in its new location to refresh existing connections. Reopening the same app brings the current window forward.
 

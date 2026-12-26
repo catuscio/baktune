@@ -45,7 +45,7 @@ A browser chat can guide you through installation. To open a song, use an [AI ap
 
 ## Quick start
 
-[Download for Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.13/BakTune-preview-arm64.zip) · Apple silicon · macOS 13+
+[Download for Mac](https://github.com/catuscio/baktune/releases/download/v0.1.0-preview.14/BakTune-preview-arm64.zip) · Apple silicon · macOS 13+
 
 1. Unzip the download on your recording Mac, move the **BakTune** folder to **Applications** and open **BakTune.app**. [This preview has no Apple notarization.](docs/free-preview.md#security)
 2. Click **Start with ChatGPT** or **Start with Claude**. Review and send the draft. If the chat is empty, copy the prompt from BakTune.
